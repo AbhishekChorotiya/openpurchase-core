@@ -18,16 +18,19 @@ export interface ValidCardNumber {
   readonly certainty: "certain" | "possible";
 }
 
+const CHAR_CODE_0 = 48;
+
+function doubledDigit(digit: number): number {
+  const doubled = digit * 2;
+  return doubled > 9 ? doubled - 9 : doubled;
+}
+
 export function passesLuhn(digits: string): boolean {
   let sum = 0;
   let isDoubled = false;
   for (let index = digits.length - 1; index >= 0; index -= 1) {
-    let digit = digits.charCodeAt(index) - 48;
-    if (isDoubled) {
-      digit *= 2;
-      if (digit > 9) digit -= 9;
-    }
-    sum += digit;
+    const digit = digits.charCodeAt(index) - CHAR_CODE_0;
+    sum += isDoubled ? doubledDigit(digit) : digit;
     isDoubled = !isDoubled;
   }
   return sum % 10 === 0;

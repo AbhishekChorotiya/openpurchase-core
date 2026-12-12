@@ -16,6 +16,17 @@ const SAMPLE_RATES: Readonly<Partial<Record<TelemetryEventName, number>>> = {
   "http.client.request": 0.25,
 };
 
+// Two random bytes give a uniform value in [0, SAMPLE_RESOLUTION), compared against the rate.
+const BYTE_RANGE = 256;
+const SAMPLE_RESOLUTION = BYTE_RANGE * BYTE_RANGE;
+
+function isSampledIn(random: RandomPort, rate: number): boolean {
+  if (rate >= 1) return true;
+  if (rate <= 0) return false;
+  const [high = 0, low = 0] = random.getRandomValues(new Uint8Array(2));
+  return (high * BYTE_RANGE + low) / SAMPLE_RESOLUTION < rate;
+}
+
 export interface LoggerOptions {
   readonly clock: ClockPort;
   readonly random: RandomPort;
@@ -47,19 +58,13 @@ export function createLogger(options: LoggerOptions): Logger {
   });
   let isDestroyed = false;
 
-  const isSampledIn = (rate: number): boolean => {
-    if (rate >= 1) return true;
-    if (rate <= 0) return false;
-    const [high = 0, low = 0] = random.getRandomValues(new Uint8Array(2));
-    return (high * 256 + low) / 65536 < rate;
-  };
-
   return {
     log(name, attributes, severity = "INFO") {
       if (isDestroyed) return;
       const severityNumber = SEVERITY_NUMBERS[severity];
       if (severityNumber < minimumSeverity) return;
-      if (severityNumber < SEVERITY_NUMBERS.WARN && !isSampledIn(SAMPLE_RATES[name] ?? 1)) return;
+      if (severityNumber < SEVERITY_NUMBERS.WARN && !isSampledIn(random, SAMPLE_RATES[name] ?? 1))
+        return;
       batcher.add({
         timeUnixNano: toUnixNano(clock.now()),
         severityNumber,

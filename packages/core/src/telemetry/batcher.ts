@@ -45,18 +45,40 @@ export function createBatcher({ clock, transport, resource }: BatcherOptions): B
     idleTimer = undefined;
   };
 
+  const isOverLimit = (acceptedForName: number): boolean =>
+    acceptedForName >= MAX_RECORDS_PER_EVENT || acceptedTotal >= MAX_RECORDS_PER_SESSION;
+
+  const recordDrop = (name: TelemetryEventName): void => {
+    droppedByName.set(name, (droppedByName.get(name) ?? 0) + 1);
+  };
+
+  const takeDroppedRecord = (): TelemetryRecord => {
+    const record: TelemetryRecord = {
+      timeUnixNano: toUnixNano(clock.now()),
+      severityNumber: SEVERITY_NUMBERS.WARN,
+      severityText: "WARN",
+      eventName: "telemetry.dropped",
+      attributes: { counts: Object.fromEntries(droppedByName) },
+    };
+    droppedByName.clear();
+    return record;
+  };
+
+  const scheduleIdleFlush = (): void => {
+    stopIdleTimer();
+    idleTimer = {
+      handle: clock.setTimeout(() => {
+        idleTimer = undefined;
+        flush({ isUnloading: false });
+      }, IDLE_FLUSH_MS),
+    };
+  };
+
   const flush = ({ isUnloading }: TelemetrySendOptions): void => {
     if (isDestroyed) return;
     stopIdleTimer();
     if (droppedByName.size > 0) {
-      buffer.push({
-        timeUnixNano: toUnixNano(clock.now()),
-        severityNumber: SEVERITY_NUMBERS.WARN,
-        severityText: "WARN",
-        eventName: "telemetry.dropped",
-        attributes: { counts: Object.fromEntries(droppedByName) },
-      });
-      droppedByName.clear();
+      buffer.push(takeDroppedRecord());
     }
     if (buffer.length === 0) return;
     void sendQuietly(transport, { resource, records: buffer.splice(0) }, { isUnloading });
@@ -66,8 +88,8 @@ export function createBatcher({ clock, transport, resource }: BatcherOptions): B
     add(record) {
       if (isDestroyed) return;
       const count = acceptedByName.get(record.eventName) ?? 0;
-      if (count >= MAX_RECORDS_PER_EVENT || acceptedTotal >= MAX_RECORDS_PER_SESSION) {
-        droppedByName.set(record.eventName, (droppedByName.get(record.eventName) ?? 0) + 1);
+      if (isOverLimit(count)) {
+        recordDrop(record.eventName);
         return;
       }
       acceptedByName.set(record.eventName, count + 1);
@@ -79,13 +101,7 @@ export function createBatcher({ clock, transport, resource }: BatcherOptions): B
         flush({ isUnloading: false });
         return;
       }
-      stopIdleTimer();
-      idleTimer = {
-        handle: clock.setTimeout(() => {
-          idleTimer = undefined;
-          flush({ isUnloading: false });
-        }, IDLE_FLUSH_MS),
-      };
+      scheduleIdleFlush();
     },
     flush,
     destroy() {

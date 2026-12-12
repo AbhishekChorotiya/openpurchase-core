@@ -44,12 +44,7 @@ export function parseCredential(
 
 function parseSdkAuthorization(token: string, publishableKey: string): Credential {
   const decoded = decodeBase64Ascii(token);
-  const fields = new Map<string, string>();
-  for (const part of decoded?.split(",") ?? []) {
-    const separator = part.indexOf("=");
-    if (separator === -1) throw invalidSdkAuthorization();
-    fields.set(part.slice(0, separator).trim(), part.slice(separator + 1).trim());
-  }
+  const fields = parseTokenFields(decoded);
 
   const tokenPublishableKey = fields.get("publishable_key");
   const clientSecret = fields.get("client_secret");
@@ -69,6 +64,16 @@ function parseSdkAuthorization(token: string, publishableKey: string): Credentia
     paymentId: fields.get("payment_id") ?? paymentIdFromClientSecret(clientSecret),
     token: markSensitive(token),
   };
+}
+
+function parseTokenFields(decoded: string | undefined): Map<string, string> {
+  const fields = new Map<string, string>();
+  for (const part of decoded?.split(",") ?? []) {
+    const separator = part.indexOf("=");
+    if (separator === -1) throw invalidSdkAuthorization();
+    fields.set(part.slice(0, separator).trim(), part.slice(separator + 1).trim());
+  }
+  return fields;
 }
 
 function paymentIdFromClientSecret(clientSecret: string): string {
