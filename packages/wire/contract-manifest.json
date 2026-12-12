@@ -30,6 +30,7 @@
               "required": ["payment_method", "payment_method_type", "customer_acceptance_support"]
             }
           },
+          "customer_payment_methods": {},
           "intent_data": {
             "type": "object",
             "properties": {
@@ -42,7 +43,8 @@
               "expires_on": { "type": ["string", "null"] },
               "setup_future_usage": { "type": ["string", "null"] },
               "payment_type": { "type": ["string", "null"] },
-              "mandate_payment": {}
+              "mandate_payment": {},
+              "is_guest_customer": { "type": ["boolean", "null"] }
             },
             "required": ["payment_id", "status", "amount"]
           }

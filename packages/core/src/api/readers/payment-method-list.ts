@@ -1,6 +1,7 @@
 // Wire-to-domain reader for E1: the payment summary and its available payment methods.
 import * as z from "zod";
 
+import type { SavedPaymentMethod } from "../../public/index.js";
 import {
   type AvailablePaymentMethod,
   PAYMENT_STATUSES,
@@ -13,6 +14,7 @@ import type {
   PaymentMethodListIntentDataWire,
   ResponsePaymentMethodsEnabledForClientWire,
 } from "../wire/index.js";
+import { readSavedMethods, type SavedMethods, savedMethodsSchema } from "./saved-methods.js";
 import { readTimestamp } from "./timestamp.js";
 import { type ContractReporter, issuePath, readEnum } from "./tolerant.js";
 
@@ -28,6 +30,7 @@ const methodSchema = z.object({
 // Also exported into contract-manifest.json.
 export const paymentMethodListSchema: z.ZodType<ClientPaymentMethodsListWire> = z.object({
   payment_methods_enabled: z.array(methodSchema),
+  customer_payment_methods: savedMethodsSchema.optional(),
   intent_data: z.object({
     payment_id: z.string(),
     status: z.string(),
@@ -39,18 +42,29 @@ export const paymentMethodListSchema: z.ZodType<ClientPaymentMethodsListWire> = 
     setup_future_usage: z.string().nullish(),
     payment_type: z.string().nullish(),
     mandate_payment: z.unknown().optional(),
+    is_guest_customer: z.boolean().nullish(),
   }),
 });
 
 export interface PaymentMethodList {
   readonly payment: PaymentSummary;
   readonly paymentMethods: readonly AvailablePaymentMethod[];
+  readonly savedPaymentMethods: readonly SavedPaymentMethod[];
+  // Engine-internal, never in the snapshot: what the confirm request needs but the public types hide.
+  readonly savedWireTypes: SavedMethods["wireTypes"];
+  readonly intent: {
+    readonly paymentType: string | undefined;
+    readonly hasMandatePayment: boolean;
+    readonly isGuest: boolean;
+  };
 }
 
 // Returns undefined (and reports) when the response is unusable.
 export function readPaymentMethodList(
   body: unknown,
   report: ContractReporter,
+  // Epoch milliseconds (ClockPort.now()): saved cards expire at the end of their month.
+  now: number,
 ): PaymentMethodList | undefined {
   const parsed = paymentMethodListSchema.safeParse(body);
   if (!parsed.success) {
@@ -61,7 +75,11 @@ export function readPaymentMethodList(
     });
     return undefined;
   }
-  const { intent_data: intent, payment_methods_enabled: methods } = parsed.data;
+  const {
+    intent_data: intent,
+    payment_methods_enabled: methods,
+    customer_payment_methods: savedItems,
+  } = parsed.data;
   const expiresAt = intent.expires_on ? readTimestamp(intent.expires_on) : undefined;
 
   const payment: PaymentSummary = {
@@ -79,7 +97,18 @@ export function readPaymentMethodList(
     ...(expiresAt && { expiresAt }),
   };
   const available = methods.map((method) => toAvailableMethod(method, report));
-  return { payment, paymentMethods: mergeCardTypes(available) };
+  const saved = readSavedMethods(savedItems ?? [], report, now);
+  return {
+    payment,
+    paymentMethods: mergeCardTypes(available),
+    savedPaymentMethods: saved.methods,
+    savedWireTypes: saved.wireTypes,
+    intent: {
+      paymentType: intent.payment_type ?? undefined,
+      hasMandatePayment: intent.mandate_payment !== undefined && intent.mandate_payment !== null,
+      isGuest: intent.is_guest_customer === true,
+    },
+  };
 }
 
 function paymentKind(intent: PaymentMethodListIntentDataWire): PaymentKind {

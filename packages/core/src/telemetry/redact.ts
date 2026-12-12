@@ -41,6 +41,9 @@ const DENIED_KEY_TERMS: readonly string[] = [
   "paymentdata",
   "tokenizationdata",
   "credential",
+  "last4",
+  "nickname",
+  "savedpaymentmethod",
   "ip",
 ];
 

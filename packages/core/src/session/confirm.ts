@@ -1,6 +1,8 @@
 // Confirm flow: collect the card, confirm, classify the outcome.
 import {
   type ApiFailure,
+  type ConfirmMethodInput,
+  type PaymentMethodList,
   type PaymentsGateway,
   type PaymentUpdate,
   toOpError,
@@ -16,31 +18,47 @@ import {
   type Backoff,
   checkReturnUrl,
   err,
+  markSensitive,
+  ok,
   type Result,
   retry,
+  revealSensitive,
   type Sensitive,
   timeoutSignal,
 } from "../lib/index.js";
 import type { ClockPort, DevicePort, NextActionHost } from "../ports/index.js";
 import { type Logger, safe } from "../telemetry/index.js";
-import type { ConfirmParams, ConfirmResult } from "../public/index.js";
+import type { ConfirmResult } from "../public/index.js";
 import { runNextActions } from "./next-action/run-next-actions.js";
 import { isOutcomeOpen } from "./outcome-open.js";
+import type {
+  FieldErrors,
+  SecureFieldRef,
+  SecureInputProvider,
+  SecureParts,
+} from "./providers/secure-input.js";
 import type { SessionFlowEvent } from "./session-machine.js";
 import type { ReadableStore } from "./snapshot-store.js";
 import type { SessionSnapshot } from "./snapshot.js";
 
-export interface SecureInputProvider {
-  collect(): Promise<Result<Sensitive<CardDetails>>>;
+export interface ConfirmOptions {
+  readonly returnUrl?: string | undefined;
+  // Pays with a saved card. `cvc` names the security code element and is ignored for a card that needs none.
+  readonly paymentMethod?: {
+    readonly savedPaymentMethodId: string;
+    readonly cvc?: SecureFieldRef | undefined;
+  };
 }
-
-export type ConfirmOptions = Pick<ConfirmParams, "returnUrl">;
 export type { ConfirmResult };
 
 export interface ConfirmDeps {
   readonly snapshot: ReadableStore<SessionSnapshot>;
   readonly send: (event: SessionFlowEvent) => void;
   readonly gateway: PaymentsGateway;
+  // The loaded list, for what the public snapshot hides (wire types, mandate and guest flags).
+  readonly getList: () => PaymentMethodList | undefined;
+  readonly isRefreshing: () => boolean;
+  readonly nextId: () => string;
   readonly secureInput: SecureInputProvider | undefined;
   readonly device: DevicePort;
   readonly clock: ClockPort;
@@ -68,8 +86,8 @@ export async function runConfirm(
   options: ConfirmOptions = {},
 ): Promise<ConfirmResult> {
   const { snapshot, send, gateway, secureInput, device, clock, messages, logger, host } = deps;
-  const { state, payment } = snapshot.getState();
-  if (state === "busy") {
+  const { state, payment, savedPaymentMethods } = snapshot.getState();
+  if (state === "busy" || deps.isRefreshing()) {
     throw new IntegrationError(
       "flow_in_progress",
       "confirm(): the previous confirm has not ended.",
@@ -83,7 +101,33 @@ export async function runConfirm(
   }
   // A completed payment returns its result again without an API call, so a double click is safe.
   if (state === "completed") return toResult(payment, undefined, messages);
-  if (secureInput === undefined) {
+  // Checked before `flow.start`, against the current snapshot, so a bad choice never flickers `busy`.
+  const selection = options.paymentMethod;
+  const saved =
+    selection && savedPaymentMethods.find((method) => method.id === selection.savedPaymentMethodId);
+  if (selection !== undefined) {
+    if (saved?.card === undefined) {
+      throw new IntegrationError(
+        "unknown_payment_method",
+        "confirm(): no saved payment method has that id in this session.",
+      );
+    }
+    if (saved.card.isExpired) {
+      return {
+        status: "requires_payment_method",
+        payment,
+        error: toOpError("payment_method_unavailable", messages),
+      };
+    }
+    if (saved.requiresCvc && selection.cvc === undefined) {
+      throw new IntegrationError(
+        "required_field_missing",
+        "confirm(): this saved card needs its security code; pass the cardCvc element as `cvc`.",
+      );
+    }
+  }
+  const cvcRef = saved?.requiresCvc ? selection?.cvc : undefined;
+  if (secureInput === undefined && (saved === undefined || cvcRef !== undefined)) {
     throw new IntegrationError("unknown_payment_method", "confirm(): mount the card fields first.");
   }
 
@@ -97,7 +141,7 @@ export async function runConfirm(
   const deadline = timeoutSignal(CONFIRM_DEADLINE_MS, { clock, signal: deps.signal });
   let result: ConfirmResult;
   try {
-    result = await confirmCard(secureInput);
+    result = await confirmCard();
   } catch (error) {
     send({ type: "flow.end", payment });
     throw error;
@@ -127,9 +171,11 @@ export async function runConfirm(
   }
   return result;
 
-  async function confirmCard(provider: SecureInputProvider): Promise<ConfirmResult> {
-    const card = await provider.collect();
-    if (!card.ok) return { status: "requires_payment_method", payment, error: card.error };
+  async function confirmCard(): Promise<ConfirmResult> {
+    const list = deps.getList();
+    const collected = await collectMethod(list);
+    if (!collected.ok)
+      return { status: "requires_payment_method", payment, error: collected.error };
 
     const returnUrl = options.returnUrl ?? payment.returnUrl;
     if (returnUrl !== undefined) {
@@ -148,9 +194,16 @@ export async function runConfirm(
     }
 
     let response = await gateway.confirmCard({
-      card: card.value,
+      method: collected.value,
       returnUrl,
       browserInfo: device.browserInfo(),
+      intent: list?.intent ?? { paymentType: undefined, hasMandatePayment: false, isGuest: false },
+      // No consent UI yet, so a saved card is only requested through mandate terms (doc 10 §4.3).
+      saveConsent: {
+        isChecked: false,
+        saveSupport:
+          list?.paymentMethods.find((method) => method.type === "card")?.saveSupport ?? "no",
+      },
     });
     if (!response.ok && isOutcomeOpen(response.error)) response = await reconcile();
     if (response.ok) {
@@ -184,6 +237,46 @@ export async function runConfirm(
       return toResult({ ...payment, status, amount, currency }, update, messages);
     }
     return failureResult(response.error);
+  }
+
+  async function collectMethod(
+    list: PaymentMethodList | undefined,
+  ): Promise<Result<ConfirmMethodInput>> {
+    const flowId = deps.nextId();
+    if (saved === undefined || selection === undefined) {
+      const collected = await secureInput?.collect({
+        flowId,
+        required: ["cardNumber", "cardExpiry", "cardCvc"],
+        optional: ["cardholderName"],
+      });
+      if (collected === undefined) return err(toOpError("internal_error", messages));
+      if (!collected.ok) return err(toCollectError(collected.error));
+      const card = toCardDetails(collected.value);
+      return card === undefined
+        ? err(toOpError("internal_error", messages))
+        : ok({ kind: "newCard", card });
+    }
+    const paymentMethodType = list?.savedWireTypes.get(saved.id);
+    const base = { kind: "savedCard", paymentToken: saved.id, paymentMethodType } as const;
+    if (cvcRef === undefined) return ok({ ...base, cvc: undefined });
+    const collected = await secureInput?.collect({
+      flowId,
+      required: ["cardCvc"],
+      optional: [],
+      bindings: { cardCvc: cvcRef },
+    });
+    if (collected === undefined) return err(toOpError("internal_error", messages));
+    if (!collected.ok) return err(toCollectError(collected.error));
+    const cvc = toCvc(collected.value);
+    return cvc === undefined ? err(toOpError("internal_error", messages)) : ok({ ...base, cvc });
+  }
+
+  // Only the first field error is returned; the elements show their own.
+  function toCollectError(error: FieldErrors | OpError): OpError {
+    if ("code" in error) return error;
+    const [first] = error;
+    if (first === undefined) return toOpError("internal_error", messages);
+    return { ...toOpError(first.code, messages), field: first.field };
   }
 
   function failureResult(failure: ApiFailure): ConfirmResult {
@@ -223,7 +316,27 @@ export async function runConfirm(
   }
 }
 
-function toResult(
+// SECURITY: reveals the collected values only to assemble the typed shape the request builder takes; they are marked again at once.
+function toCardDetails(parts: Sensitive<SecureParts>): Sensitive<CardDetails> | undefined {
+  const { cardNumber, cardExpiry, cardCvc, cardholderName } = revealSensitive(parts);
+  if (cardNumber === undefined || cardExpiry === undefined || cardCvc === undefined)
+    return undefined;
+  return markSensitive({
+    number: cardNumber,
+    expiryMonth: cardExpiry.month,
+    expiryYear: cardExpiry.year,
+    cvc: cardCvc,
+    ...(cardholderName && { holderName: cardholderName }),
+  });
+}
+
+// SECURITY: see toCardDetails.
+function toCvc(parts: Sensitive<SecureParts>): Sensitive<string> | undefined {
+  const { cardCvc } = revealSensitive(parts);
+  return cardCvc === undefined ? undefined : markSensitive(cardCvc);
+}
+
+export function toResult(
   payment: PaymentSummary,
   update: PaymentUpdate | undefined,
   messages: (code: OpErrorCode) => string,

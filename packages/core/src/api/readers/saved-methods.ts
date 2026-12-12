@@ -1,0 +1,146 @@
+// Wire-to-domain reader for E1 `customer_payment_methods`: masked saved cards, read item by item.
+import * as z from "zod";
+
+import { brandFromNetworkName, isExpiryPast } from "../../domain/index.js";
+import type { CardBrand, SavedPaymentMethod } from "../../public/index.js";
+import type { CustomerPaymentMethodForClientWire } from "../wire/index.js";
+import { readTimestamp } from "./timestamp.js";
+import { type ContractReporter, issuePath } from "./tolerant.js";
+
+// Doc 07 §5.1; the snapshot schema of the web SDK repeats these caps.
+export const MAX_SAVED_METHODS = 200;
+const MAX_NAME_LENGTH = 128;
+
+const itemSchema: z.ZodType<CustomerPaymentMethodForClientWire> = z.object({
+  payment_token: z.string(),
+  payment_method: z.string(),
+  payment_method_type: z.string().nullish(),
+  default_payment_method_set: z.boolean(),
+  requires_cvv: z.boolean(),
+  last_used_at: z.string().nullish(),
+  payment_method_data: z
+    .object({
+      card: z
+        .object({
+          scheme: z.string().nullish(),
+          last4_digits: z.string().nullish(),
+          expiry_month: z.string().nullish(),
+          expiry_year: z.string().nullish(),
+          card_holder_name: z.string().nullish(),
+          nick_name: z.string().nullish(),
+          card_network: z.string().nullish(),
+        })
+        .optional(),
+    })
+    .nullish(),
+});
+
+// Items are read one by one, so the list schema only checks it is an array.
+export const savedMethodsSchema = z.custom<readonly CustomerPaymentMethodForClientWire[]>(
+  Array.isArray,
+);
+
+export interface SavedMethods {
+  readonly methods: readonly SavedPaymentMethod[];
+  // `payment_method_type` (`credit` or `debit`) per method id; the public type merges them into `card`.
+  readonly wireTypes: ReadonlyMap<string, string>;
+}
+
+// SECURITY: reports carry paths and constants only, never a token, last4, name or network value.
+export function readSavedMethods(
+  items: readonly unknown[],
+  report: ContractReporter,
+  now: number,
+): SavedMethods {
+  const methods: SavedPaymentMethod[] = [];
+  const wireTypes = new Map<string, string>();
+  for (const item of items) {
+    if (methods.length === MAX_SAVED_METHODS) break;
+    const parsed = itemSchema.safeParse(item);
+    if (!parsed.success) {
+      report({
+        kind: "schema_mismatch",
+        endpoint: "paymentMethodList",
+        path: `customer_payment_methods[].${issuePath(parsed.error)}`,
+      });
+      continue;
+    }
+    const method = toSavedMethod(parsed.data, report, now);
+    if (method === undefined) continue;
+    methods.push(method);
+    if (parsed.data.payment_method_type) wireTypes.set(method.id, parsed.data.payment_method_type);
+  }
+  return { methods, wireTypes };
+}
+
+function toSavedMethod(
+  item: CustomerPaymentMethodForClientWire,
+  report: ContractReporter,
+  now: number,
+): SavedPaymentMethod | undefined {
+  const card = item.payment_method_data?.card;
+  if (item.payment_method !== "card" || card === undefined) {
+    // Wallets and bank debits are not saved methods of this SDK yet.
+    report({
+      kind: "unknown_value",
+      location: "customer_payment_methods.payment_method",
+      value: "unsupported",
+    });
+    return undefined;
+  }
+  const expiry = readExpiry(card.expiry_month, card.expiry_year);
+  if (!card.last4_digits || !/^\d{4}$/.test(card.last4_digits) || expiry === undefined) {
+    report({
+      kind: "schema_mismatch",
+      endpoint: "paymentMethodList",
+      path: "customer_payment_methods[].payment_method_data.card",
+    });
+    return undefined;
+  }
+  const brand = readBrand(card.card_network, card.scheme);
+  if (brand === undefined) {
+    report({
+      kind: "unknown_value",
+      location: "customer_payment_methods.card_network",
+      value: "unmapped",
+    });
+  }
+  const holderName = card.card_holder_name?.trim().slice(0, MAX_NAME_LENGTH);
+  const nickname = card.nick_name?.trim().slice(0, MAX_NAME_LENGTH);
+  const lastUsedAt = item.last_used_at ? readTimestamp(item.last_used_at) : undefined;
+  return {
+    id: item.payment_token,
+    type: "card",
+    card: {
+      ...(brand && { brand }),
+      last4: card.last4_digits,
+      expiryMonth: expiry.month,
+      expiryYear: expiry.year,
+      isExpired: isExpiryPast(expiry.month, expiry.year, now),
+      ...(holderName && { holderName }),
+      ...(nickname && { nickname }),
+    },
+    isDefault: item.default_payment_method_set,
+    ...(lastUsedAt && { lastUsedAt }),
+    requiresCvc: item.requires_cvv,
+  };
+}
+
+function readBrand(
+  network: string | null | undefined,
+  scheme: string | null | undefined,
+): CardBrand | undefined {
+  const fromNetwork = network ? brandFromNetworkName(network) : undefined;
+  return fromNetwork ?? (scheme ? brandFromNetworkName(scheme) : undefined);
+}
+
+function readExpiry(
+  month: string | null | undefined,
+  year: string | null | undefined,
+): { month: number; year: number } | undefined {
+  if (!month || !year || !/^\d{1,2}$/.test(month) || !/^(\d{2}|\d{4})$/.test(year))
+    return undefined;
+  const monthNumber = Number(month);
+  if (monthNumber < 1 || monthNumber > 12) return undefined;
+  return { month: monthNumber, year: year.length === 2 ? 2000 + Number(year) : Number(year) };
+}

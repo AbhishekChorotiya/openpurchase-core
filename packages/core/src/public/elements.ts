@@ -1,4 +1,4 @@
-// Public types for secure input elements (the card element) and their factory.
+// Public types for secure input elements (the card element and the split card fields) and their factory.
 import type { OpErrorCode } from "../errors/index.js";
 import type { CardBrand } from "./card-brand.js";
 
@@ -8,23 +8,54 @@ export interface MountTarget {
   readonly nodeType: number;
 }
 
-/** Options of `elements.create('card')`. None yet; reserved so adding some is not breaking. */
-export type CardElementOptions = Readonly<Record<string, never>>;
+/**
+ * Options shared by every card field.
+ * @since 0.1.0
+ */
+export interface CardFieldOptions {
+  /** Text shown while the field is empty. */
+  readonly placeholder?: string;
+  /** Shows the field but ignores input. */
+  readonly disabled?: boolean;
+  /** Moves focus to the next field when this one is complete. Defaults to `true`. */
+  readonly autoAdvance?: boolean;
+}
 
-/** Payload of the card element's `change` event. Never contains card values or the BIN. */
-export interface CardElementChangeEvent {
-  /** True when number, expiry and security code are all valid. */
+/** Options of `elements.create('card')`. Adding options to the card element is not breaking. */
+export type CardElementOptions = CardFieldOptions;
+
+/**
+ * Options of `elements.create('cardCvc')`.
+ * @since 0.1.0
+ */
+export interface CardCvcOptions extends CardFieldOptions {
+  /** Makes this a saved-card security code field that expects this brand's code length. */
+  readonly brand?: CardBrand;
+}
+
+/**
+ * Payload of a card field's `change` event. Never contains card values or the BIN.
+ * @since 0.1.0
+ */
+export interface CardFieldChangeEvent {
+  /** True when the field's value is valid (every field, for the combined card element). */
   readonly complete: boolean;
-  /** True when every field is empty. */
+  /** True when the field is empty (every field, for the combined card element). */
   readonly empty: boolean;
-  /** Detected card network, once enough digits are typed. */
+  /** Detected card network, once enough digits are typed. Only `card` and `cardNumber` set it. */
   readonly brand?: CardBrand;
   /** First visible validation problem, if any. */
   readonly error?: { readonly code: OpErrorCode; readonly message: string };
 }
 
-/** The combined card number, expiry and security code field, rendered in an SDK-origin iframe. */
-export interface CardElement {
+/** Payload of the card element's `change` event. */
+export type CardElementChangeEvent = CardFieldChangeEvent;
+
+/**
+ * A secure input rendered in an SDK-origin iframe.
+ * @since 0.1.0
+ */
+export interface SecureFieldElement<TChange> {
   /**
    * Shows the element inside `target`.
    * @param target - a CSS selector or an element
@@ -38,14 +69,43 @@ export interface CardElement {
   /** Fires once the fields are interactive. Returns a function that removes the listener. */
   on(type: "ready", listener: () => void): () => void;
   /** Fires when the customer edits a field. Returns a function that removes the listener. */
-  on(type: "change", listener: (event: CardElementChangeEvent) => void): () => void;
+  on(type: "change", listener: (event: TChange) => void): () => void;
 }
+
+/** One of the split card fields: `cardNumber`, `cardExpiry`, `cardCvc` or `cardholderName`. */
+export type CardFieldElement = SecureFieldElement<CardFieldChangeEvent>;
+
+/** The combined card number, expiry and security code field. */
+export type CardElement = SecureFieldElement<CardElementChangeEvent>;
+
+/** Element types a session can create. */
+export type SecureFieldType = "card" | "cardNumber" | "cardExpiry" | "cardCvc" | "cardholderName";
 
 /** Creates the secure input elements of one session. */
 export interface Elements {
   /**
-   * Creates the card element. A session has one card element at a time.
-   * @throws IntegrationError `element_conflict` when one already exists
+   * Creates the combined card element.
+   * @throws IntegrationError `element_conflict` when the session already has a card element or a split card field
    */
   create(type: "card", options?: CardElementOptions): CardElement;
+  /**
+   * Creates one split card field. A session has at most one of each type.
+   * @throws IntegrationError `element_conflict` when it already has that field or a combined card element
+   * @since 0.1.0
+   * @example
+   * ```ts
+   * session.elements().create('cardNumber').mount('#card-number');
+   * ```
+   */
+  create(
+    type: "cardNumber" | "cardExpiry" | "cardholderName",
+    options?: CardFieldOptions,
+  ): CardFieldElement;
+  /**
+   * Creates the security code field. With `brand` it belongs to a saved card (one per session) and
+   * does not conflict with the new-card fields.
+   * @throws IntegrationError `element_conflict` when it already has that field, or a second branded one
+   * @since 0.1.0
+   */
+  create(type: "cardCvc", options?: CardCvcOptions): CardFieldElement;
 }

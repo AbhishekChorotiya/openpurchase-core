@@ -1,24 +1,36 @@
 // Tests for runConfirm: guards, the happy path, declines and the reconcile retry.
 import { describe, expect, it } from "vitest";
 
-import type { ApiFailure, PaymentUpdate, PaymentsGateway } from "../api/index.js";
-import type { CardDetails, PaymentSummary } from "../domain/index.js";
+import type {
+  ApiFailure,
+  PaymentMethodList,
+  PaymentsGateway,
+  PaymentUpdate,
+} from "../api/index.js";
+import type { PaymentSummary } from "../domain/index.js";
 import { IntegrationError, type OpError } from "../errors/index.js";
 import { err, markSensitive, ok, type Result, type Sensitive } from "../lib/index.js";
 import type { ClockPort, DevicePort, NextActionHost } from "../ports/index.js";
+import type { SavedPaymentMethod } from "../public/index.js";
 import type { Logger } from "../telemetry/index.js";
-import { type ConfirmDeps, runConfirm, type SecureInputProvider } from "./confirm.js";
+import { type ConfirmDeps, runConfirm } from "./confirm.js";
+import {
+  type CollectRequest,
+  type FieldErrors,
+  type SecureInputProvider,
+  type SecureParts,
+  toSecureFieldRef,
+} from "./providers/secure-input.js";
 import type { SessionFlowEvent } from "./session-machine.js";
 import type { ReadableStore } from "./snapshot-store.js";
 import type { SessionSnapshot } from "./snapshot.js";
 
 const messages = (code: string): string => `msg:${code}`;
 
-const CARD: Sensitive<CardDetails> = markSensitive({
-  number: "4242424242424242", // gitleaks:allow
-  expiryMonth: "12",
-  expiryYear: "30",
-  cvc: "123",
+const CARD: Sensitive<SecureParts> = markSensitive({
+  cardNumber: "4242424242424242", // gitleaks:allow
+  cardExpiry: { month: "12", year: "30" },
+  cardCvc: "123",
 });
 
 const BASE_PAYMENT: PaymentSummary = {
@@ -41,12 +53,21 @@ const BROWSER_INFO = {
 function fakeSnapshot(
   state: SessionSnapshot["state"],
   payment: PaymentSummary,
+  savedPaymentMethods: readonly SavedPaymentMethod[],
 ): ReadableStore<SessionSnapshot> {
-  const snapshot: SessionSnapshot = { id: payment.id, state, payment, paymentMethods: [] };
+  const snapshot: SessionSnapshot = {
+    id: payment.id,
+    state,
+    payment,
+    paymentMethods: [],
+    savedPaymentMethods,
+  };
   return { getState: () => snapshot, subscribe: () => () => undefined };
 }
 
-function fakeSecureInput(result: Result<Sensitive<CardDetails>>): SecureInputProvider {
+function fakeSecureInput(
+  result: Result<Sensitive<SecureParts>, FieldErrors | OpError>,
+): SecureInputProvider {
   return { collect: () => Promise.resolve(result) };
 }
 
@@ -133,15 +154,33 @@ function confirmDeps(options: {
   readonly secureInput: SecureInputProvider | undefined;
   readonly state?: SessionSnapshot["state"];
   readonly payment?: PaymentSummary;
+  readonly saved?: readonly SavedPaymentMethod[];
+  readonly list?: Partial<PaymentMethodList>;
+  readonly isRefreshing?: boolean;
 }): { deps: ConfirmDeps; events: SessionFlowEvent[]; logNames: string[] } {
   const events: SessionFlowEvent[] = [];
   const { logger, names: logNames } = fakeLogger();
   const deps: ConfirmDeps = {
-    snapshot: fakeSnapshot(options.state ?? "ready", options.payment ?? BASE_PAYMENT),
+    snapshot: fakeSnapshot(
+      options.state ?? "ready",
+      options.payment ?? BASE_PAYMENT,
+      options.saved ?? [],
+    ),
     send: (event) => {
       events.push(event);
     },
     gateway: options.gateway,
+    getList: () =>
+      options.list && {
+        payment: BASE_PAYMENT,
+        paymentMethods: [],
+        savedPaymentMethods: options.saved ?? [],
+        savedWireTypes: new Map(),
+        intent: { paymentType: undefined, hasMandatePayment: false, isGuest: false },
+        ...options.list,
+      },
+    isRefreshing: () => options.isRefreshing ?? false,
+    nextId: () => "flow-1",
     secureInput: options.secureInput,
     device: fakeDevice(),
     clock: fakeClock(),
@@ -224,7 +263,21 @@ describe("runConfirm", () => {
       await runConfirm(deps, { returnUrl: "https://merchant.test/custom-return" });
 
       expect(confirmCalls).toEqual([
-        { card: CARD, returnUrl: "https://merchant.test/custom-return", browserInfo: BROWSER_INFO },
+        {
+          method: {
+            kind: "newCard",
+            card: markSensitive({
+              number: "4242424242424242", // gitleaks:allow
+              expiryMonth: "12",
+              expiryYear: "30",
+              cvc: "123",
+            }),
+          },
+          returnUrl: "https://merchant.test/custom-return",
+          browserInfo: BROWSER_INFO,
+          intent: { paymentType: undefined, hasMandatePayment: false, isGuest: false },
+          saveConsent: { isChecked: false, saveSupport: "no" },
+        },
       ]);
     });
 
@@ -494,6 +547,276 @@ describe("runConfirm", () => {
       expect(result).toMatchObject({
         status: "unknown",
         error: { code: "payment_outcome_unknown" },
+      });
+    });
+  });
+
+  describe("collect request", () => {
+    function recordingInput(result: Result<Sensitive<SecureParts>, FieldErrors | OpError>) {
+      const requests: CollectRequest[] = [];
+      const provider: SecureInputProvider = {
+        collect: (request) => {
+          requests.push(request);
+          return Promise.resolve(result);
+        },
+      };
+      return { provider, requests };
+    }
+    const succeeded = (): ReturnType<typeof stubGateway> =>
+      stubGateway({
+        confirmCard: () =>
+          Promise.resolve(ok({ status: "succeeded", amount: 1000, currency: "usd" })),
+      });
+
+    it("asks for the three card parts and the optional name, under one flow id", async () => {
+      const { provider, requests } = recordingInput(ok(CARD));
+      const { gateway } = succeeded();
+      await runConfirm(confirmDeps({ gateway, secureInput: provider }).deps);
+      expect(requests).toEqual([
+        {
+          flowId: "flow-1",
+          required: ["cardNumber", "cardExpiry", "cardCvc"],
+          optional: ["cardholderName"],
+        },
+      ]);
+    });
+
+    it("sends the cardholder name to the gateway when the name element answered", async () => {
+      const { provider } = recordingInput(
+        ok(
+          markSensitive<SecureParts>({
+            cardNumber: "4242424242424242", // gitleaks:allow
+            cardExpiry: { month: "12", year: "30" },
+            cardCvc: "123",
+            cardholderName: "Jane Doe",
+          }),
+        ),
+      );
+      const { gateway, confirmCalls } = succeeded();
+      await runConfirm(confirmDeps({ gateway, secureInput: provider }).deps);
+      expect(confirmCalls[0]?.method).toMatchObject({
+        kind: "newCard",
+        card: { holderName: "Jane Doe" },
+      });
+    });
+
+    it("returns the first field error with its field, ends the flow and never calls the gateway", async () => {
+      const errors: FieldErrors = [
+        { field: "cardExpiry", code: "expiry_in_past" },
+        { field: "cardCvc", code: "cvc_incomplete" },
+      ];
+      const { provider } = recordingInput(err(errors));
+      const { deps, events } = confirmDeps({ gateway: uncalledGateway(), secureInput: provider });
+
+      const result = await runConfirm(deps);
+
+      expect(result).toEqual({
+        status: "requires_payment_method",
+        payment: BASE_PAYMENT,
+        error: {
+          type: "validation_error",
+          code: "expiry_in_past",
+          message: "msg:expiry_in_past",
+          isRetryable: false,
+          field: "cardExpiry",
+        },
+      });
+      expect(events).toEqual([{ type: "flow.start" }, { type: "flow.end", payment: BASE_PAYMENT }]);
+    });
+
+    it("returns an internal_error value when the provider omitted a required part", async () => {
+      const { provider } = recordingInput(ok(markSensitive<SecureParts>({ cardCvc: "123" })));
+      const result = await runConfirm(
+        confirmDeps({ gateway: uncalledGateway(), secureInput: provider }).deps,
+      );
+      expect(result.error?.code).toBe("internal_error");
+    });
+
+    it("rethrows what the provider throws and still ends the flow", async () => {
+      const missing = new IntegrationError("required_field_missing", "mount the rest");
+      const provider: SecureInputProvider = { collect: () => Promise.reject(missing) };
+      const { deps, events } = confirmDeps({ gateway: uncalledGateway(), secureInput: provider });
+      await expect(runConfirm(deps)).rejects.toBe(missing);
+      expect(events).toEqual([{ type: "flow.start" }, { type: "flow.end", payment: BASE_PAYMENT }]);
+    });
+  });
+
+  describe("refresh in progress", () => {
+    it("throws flow_in_progress and sends no flow event", async () => {
+      const { deps, events } = confirmDeps({
+        gateway: uncalledGateway(),
+        secureInput: fakeSecureInput(ok(CARD)),
+        isRefreshing: true,
+      });
+      await expect(runConfirm(deps)).rejects.toMatchObject({ code: "flow_in_progress" });
+      expect(events).toEqual([]);
+    });
+  });
+
+  describe("saved card", () => {
+    const savedCard = (over: Partial<SavedPaymentMethod> = {}): SavedPaymentMethod => ({
+      id: "tok_1",
+      type: "card",
+      card: {
+        brand: "visa",
+        last4: "4242",
+        expiryMonth: 12,
+        expiryYear: 2030,
+        isExpired: false,
+      },
+      isDefault: false,
+      requiresCvc: true,
+      ...over,
+    });
+    const cvcField = toSecureFieldRef("cvc-ref");
+    const select = { savedPaymentMethodId: "tok_1", cvc: cvcField };
+    const cvcParts = markSensitive<SecureParts>({ cardCvc: "456" });
+    const succeeded = (): ReturnType<typeof stubGateway> =>
+      stubGateway({
+        confirmCard: () =>
+          Promise.resolve(ok({ status: "succeeded", amount: 1000, currency: "usd" })),
+      });
+
+    it("throws unknown_payment_method for an id the snapshot lacks, before flow.start", async () => {
+      const { deps, events } = confirmDeps({
+        gateway: uncalledGateway(),
+        secureInput: fakeSecureInput(ok(cvcParts)),
+        saved: [savedCard()],
+      });
+      await expect(
+        runConfirm(deps, { paymentMethod: { savedPaymentMethodId: "gone", cvc: cvcField } }),
+      ).rejects.toMatchObject({ name: "IntegrationError", code: "unknown_payment_method" });
+      expect(events).toEqual([]);
+    });
+
+    it("returns requires_payment_method + payment_method_unavailable for an expired card", async () => {
+      const { deps, events } = confirmDeps({
+        gateway: uncalledGateway(),
+        secureInput: fakeSecureInput(ok(cvcParts)),
+        saved: [
+          savedCard({
+            card: { last4: "4242", expiryMonth: 1, expiryYear: 2020, isExpired: true },
+          }),
+        ],
+      });
+      const result = await runConfirm(deps, { paymentMethod: select });
+      expect(result).toMatchObject({
+        status: "requires_payment_method",
+        payment: BASE_PAYMENT,
+        error: { code: "payment_method_unavailable" },
+      });
+      expect(events).toEqual([]);
+    });
+
+    it("throws required_field_missing when the card needs a CVC and no element was passed", async () => {
+      const { deps } = confirmDeps({
+        gateway: uncalledGateway(),
+        secureInput: fakeSecureInput(ok(cvcParts)),
+        saved: [savedCard()],
+      });
+      await expect(
+        runConfirm(deps, { paymentMethod: { savedPaymentMethodId: "tok_1" } }),
+      ).rejects.toMatchObject({ name: "IntegrationError", code: "required_field_missing" });
+    });
+
+    it("collects only the bound CVC and confirms with the token, the wire type and the CVC", async () => {
+      const requests: CollectRequest[] = [];
+      const secureInput: SecureInputProvider = {
+        collect: (request) => {
+          requests.push(request);
+          return Promise.resolve(ok(cvcParts));
+        },
+      };
+      const { gateway, confirmCalls } = succeeded();
+      const { deps } = confirmDeps({
+        gateway,
+        secureInput,
+        saved: [savedCard()],
+        list: { savedWireTypes: new Map([["tok_1", "debit"]]) },
+      });
+
+      const result = await runConfirm(deps, { paymentMethod: select });
+
+      expect(requests).toEqual([
+        { flowId: "flow-1", required: ["cardCvc"], optional: [], bindings: { cardCvc: cvcField } },
+      ]);
+      expect(confirmCalls[0]?.method).toEqual({
+        kind: "savedCard",
+        paymentToken: "tok_1",
+        paymentMethodType: "debit",
+        cvc: markSensitive("456"),
+      });
+      expect(result).toMatchObject({ status: "succeeded" });
+    });
+
+    it.each([["cvc_required" as const], ["cvc_incomplete" as const], ["cvc_invalid" as const]])(
+      "returns %s on the cardCvc field without calling the gateway",
+      async (code) => {
+        const { deps, events } = confirmDeps({
+          gateway: uncalledGateway(),
+          secureInput: fakeSecureInput(err([{ field: "cardCvc", code }])),
+          saved: [savedCard()],
+        });
+        const result = await runConfirm(deps, { paymentMethod: select });
+        expect(result).toMatchObject({
+          status: "requires_payment_method",
+          error: { type: "validation_error", code, field: "cardCvc" },
+        });
+        expect(events).toEqual([
+          { type: "flow.start" },
+          { type: "flow.end", payment: BASE_PAYMENT },
+        ]);
+      },
+    );
+
+    it("ignores a passed CVC when the card needs none: no collect, no card_token", async () => {
+      const secureInput: SecureInputProvider = {
+        collect: () => Promise.reject(new Error("collect must not be called")),
+      };
+      const { gateway, confirmCalls } = succeeded();
+      const { deps } = confirmDeps({
+        gateway,
+        secureInput,
+        saved: [savedCard({ requiresCvc: false })],
+      });
+
+      await runConfirm(deps, { paymentMethod: select });
+
+      expect(confirmCalls[0]?.method).toEqual({
+        kind: "savedCard",
+        paymentToken: "tok_1",
+        paymentMethodType: undefined,
+        cvc: undefined,
+      });
+    });
+
+    it("needs no mounted element at all for a card that needs no CVC", async () => {
+      const { gateway } = succeeded();
+      const { deps } = confirmDeps({
+        gateway,
+        secureInput: undefined,
+        saved: [savedCard({ requiresCvc: false })],
+      });
+      await expect(
+        runConfirm(deps, { paymentMethod: { savedPaymentMethodId: "tok_1" } }),
+      ).resolves.toMatchObject({ status: "succeeded" });
+    });
+
+    it("passes the list's intent and the card's save support to the gateway", async () => {
+      const { gateway, confirmCalls } = succeeded();
+      const { deps } = confirmDeps({
+        gateway,
+        secureInput: fakeSecureInput(ok(cvcParts)),
+        saved: [savedCard()],
+        list: {
+          intent: { paymentType: "setup_mandate", hasMandatePayment: true, isGuest: true },
+          paymentMethods: [{ type: "card", category: "card", saveSupport: "yes", experience: [] }],
+        },
+      });
+      await runConfirm(deps, { paymentMethod: select });
+      expect(confirmCalls[0]).toMatchObject({
+        intent: { paymentType: "setup_mandate", hasMandatePayment: true, isGuest: true },
+        saveConsent: { isChecked: false, saveSupport: "yes" },
       });
     });
   });

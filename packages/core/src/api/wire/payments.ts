@@ -36,11 +36,18 @@ export type NextActionTypeWire =
 export type PaymentsResponseNotInSpec = `next_action.${string}`;
 
 // Not checked against the spec yet: the spec marks server-filled fields (e.g. card_holder_name) as required.
+// No index signature: the request has `deny_unknown_fields`, so a new key must be added here first.
 export interface PaymentsConfirmRequestWire {
   readonly payment_method: "card";
-  readonly payment_method_data: { readonly card: CardWire };
+  // Saved cards only: the backend derives it from the card data for a new card.
+  readonly payment_method_type?: string;
+  readonly payment_method_data?:
+    { readonly card: CardWire } | { readonly card_token: CardTokenWire };
+  readonly payment_token?: string;
   readonly return_url?: string;
   readonly browser_info: BrowserInformationWire;
+  readonly customer_acceptance?: CustomerAcceptanceWire;
+  readonly mandate_data?: { readonly customer_acceptance: CustomerAcceptanceWire };
 }
 
 interface CardWire {
@@ -49,6 +56,18 @@ interface CardWire {
   readonly card_exp_year: string;
   readonly card_cvc: string;
   readonly card_holder_name?: string;
+}
+
+// The spec's CardToken lists card_holder_name as required; doc 10 sends card_cvc only. Add the field here if the backend rejects that.
+interface CardTokenWire {
+  readonly card_cvc?: string;
+}
+
+// `deny_unknown_fields` on the backend. No ip_address although the spec lists it: the server fills it from the connection.
+export interface CustomerAcceptanceWire {
+  readonly acceptance_type: "online";
+  readonly accepted_at: string;
+  readonly online: { readonly user_agent: string };
 }
 
 interface BrowserInformationWire {

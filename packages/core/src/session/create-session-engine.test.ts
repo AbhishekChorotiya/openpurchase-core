@@ -5,6 +5,7 @@ import { IntegrationError } from "../errors/index.js";
 import { markSensitive, ok } from "../lib/index.js";
 import type { HttpRequest, HttpResponse, NextActionHost } from "../ports/index.js";
 import type { Logger } from "../telemetry/index.js";
+import type { SecureParts } from "./providers/secure-input.js";
 import { createSessionEngine, type SessionEngineConfig } from "./create-session-engine.js";
 
 const noopLogger: Logger = {
@@ -128,6 +129,7 @@ describe("createSessionEngine", () => {
       state: "expired",
       payment: { id: "pay_123", status: "expired", amount: 0, kind: "payment" },
       paymentMethods: [],
+      savedPaymentMethods: [],
     });
     result.value.destroy();
   });
@@ -150,11 +152,10 @@ describe("createSessionEngine", () => {
   });
 
   describe("confirm with a next action", () => {
-    const card = markSensitive({
-      number: "4242424242424242", // gitleaks:allow
-      expiryMonth: "12",
-      expiryYear: "30",
-      cvc: "123",
+    const card = markSensitive<SecureParts>({
+      cardNumber: "4242424242424242", // gitleaks:allow
+      cardExpiry: { month: "12", year: "30" },
+      cardCvc: "123",
     });
     const secureInput = { collect: () => Promise.resolve(ok(card)) };
     const listWithReturnUrl = listBody({ return_url: "https://merchant.test/return" });

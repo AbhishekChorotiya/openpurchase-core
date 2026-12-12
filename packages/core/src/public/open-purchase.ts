@@ -1,5 +1,6 @@
 // Public types for the OpenPurchase() entry point.
-import type { PaymentSession, PaymentSessionOptions } from "./payment-session.js";
+import type { OpError } from "../errors/index.js";
+import type { ConfirmResult, PaymentSession, PaymentSessionOptions } from "./payment-session.js";
 
 /** Page-level options: the same for every payment on the page. */
 export interface OpOptions {
@@ -8,6 +9,18 @@ export interface OpOptions {
   /** API origin; must be one of the SDK build's origins. Defaults from the key's environment. */
   readonly apiBaseUrl?: string;
 }
+
+/**
+ * Outcome of `op.retrievePayment()`: the payment's current status, or an `error` when it could not be read.
+ * @since 0.1.0
+ */
+export type RetrievePaymentResult =
+  | ConfirmResult
+  | {
+      readonly error: OpError;
+      readonly status?: undefined;
+      readonly payment?: undefined;
+    };
 
 /** Entry point of the SDK, created by `OpenPurchase(publishableKey, options)`. */
 export interface OpenPurchase {
@@ -18,6 +31,18 @@ export interface OpenPurchase {
    * @throws IntegrationError (rejects) for a malformed or mismatched credential
    */
   initPaymentSession(options: PaymentSessionOptions): Promise<PaymentSession>;
+  /**
+   * Reads a payment's outcome without a session or any UI, for example after the customer returns from a redirect.
+   * @since 0.1.0
+   * @throws IntegrationError (rejects) for a malformed or mismatched credential
+   * @example
+   * ```ts
+   * const result = await op.retrievePayment({ clientSecret });
+   * ```
+   */
+  retrievePayment(
+    options: { readonly clientSecret: string } | { readonly sdkAuthorization: string },
+  ): Promise<RetrievePaymentResult>;
 }
 
 /**

@@ -1,7 +1,7 @@
 // Tests for expiry validation with an injected clock.
 import { describe, expect, it } from "vitest";
 
-import { validateExpiry } from "./card-expiry.js";
+import { isExpiryPast, validateExpiry } from "./card-expiry.js";
 
 const NOW = Date.UTC(2026, 5, 15); // 15 June 2026
 
@@ -49,5 +49,25 @@ describe("validateExpiry", () => {
     expect(validateExpiry("06", "", NOW)).toEqual({ ok: false, error: "expiry_incomplete" });
     expect(validateExpiry("06", "2", NOW)).toEqual({ ok: false, error: "expiry_incomplete" });
     expect(validateExpiry("06", "202", NOW)).toEqual({ ok: false, error: "expiry_incomplete" });
+  });
+});
+
+describe("isExpiryPast", () => {
+  const december = Date.UTC(2026, 11, 15);
+
+  it("treats the current month as still valid, through its last day", () => {
+    expect(isExpiryPast(12, 2026, december)).toBe(false);
+    expect(isExpiryPast(12, 2026, Date.UTC(2026, 11, 31, 23, 59, 59))).toBe(false);
+  });
+
+  it("expires the card when its month is over", () => {
+    expect(isExpiryPast(11, 2026, december)).toBe(true);
+    expect(isExpiryPast(12, 2026, Date.UTC(2027, 0, 1))).toBe(true);
+    expect(isExpiryPast(1, 2025, december)).toBe(true);
+  });
+
+  it("keeps later months and years valid", () => {
+    expect(isExpiryPast(1, 2027, december)).toBe(false);
+    expect(isExpiryPast(6, 2030, december)).toBe(false);
   });
 });

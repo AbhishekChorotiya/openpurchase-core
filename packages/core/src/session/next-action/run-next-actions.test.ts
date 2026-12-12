@@ -7,7 +7,7 @@ import {
   type PaymentUpdate,
   toOpError,
 } from "../../api/index.js";
-import type { CardDetails, PaymentSummary } from "../../domain/index.js";
+import type { PaymentSummary } from "../../domain/index.js";
 import { err, markSensitive, ok, type Result } from "../../lib/index.js";
 import type {
   ClockPort,
@@ -18,6 +18,7 @@ import type {
 } from "../../ports/index.js";
 import type { Logger } from "../../telemetry/index.js";
 import { type ConfirmDeps, type ConfirmOptions, runConfirm } from "../confirm.js";
+import type { SecureParts } from "../providers/secure-input.js";
 import type { SessionFlowEvent } from "../session-machine.js";
 import type { SessionSnapshot } from "../snapshot.js";
 
@@ -33,11 +34,10 @@ const PAYMENT: PaymentSummary = {
   returnUrl: RETURN_URL,
 };
 
-const CARD = markSensitive<CardDetails>({
-  number: "4242424242424242", // gitleaks:allow
-  expiryMonth: "12",
-  expiryYear: "30",
-  cvc: "123",
+const CARD = markSensitive<SecureParts>({
+  cardNumber: "4242424242424242", // gitleaks:allow
+  cardExpiry: { month: "12", year: "30" },
+  cardCvc: "123",
 });
 
 const settle = async (): Promise<void> => {
@@ -178,7 +178,13 @@ function start(scenario: {
     },
     destroy: () => undefined,
   };
-  const snapshot: SessionSnapshot = { id: payment.id, state: "ready", payment, paymentMethods: [] };
+  const snapshot: SessionSnapshot = {
+    id: payment.id,
+    state: "ready",
+    payment,
+    paymentMethods: [],
+    savedPaymentMethods: [],
+  };
   const device: DevicePort = {
     browserName: () => "fake",
     browserInfo: () => ({
@@ -196,6 +202,9 @@ function start(scenario: {
       events.push(event);
     },
     gateway,
+    getList: () => undefined,
+    isRefreshing: () => false,
+    nextId: () => "flow-1",
     secureInput: { collect: () => Promise.resolve(ok(CARD)) },
     device,
     clock: clock.clock,

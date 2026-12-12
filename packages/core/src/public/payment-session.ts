@@ -1,7 +1,8 @@
 // Public types for a payment session.
 import type { AvailablePaymentMethod, PaymentSummary } from "../domain/index.js";
 import type { OpError } from "../errors/index.js";
-import type { Elements } from "./elements.js";
+import type { CardFieldElement, Elements } from "./elements.js";
+import type { SavedPaymentMethod } from "./saved-payment-method.js";
 
 /** Lifecycle state of a session. */
 export type SessionState = "ready" | "busy" | "completed" | "expired" | "destroyed";
@@ -16,8 +17,21 @@ export interface PaymentSessionOptions {
   readonly signal?: AbortSignal;
 }
 
+/**
+ * Pays with a saved card instead of the mounted card fields.
+ * @since 0.1.0
+ */
+export interface PaymentMethodInput {
+  /** `SavedPaymentMethod.id` from this session. */
+  readonly savedPaymentMethodId: string;
+  /** The `cardCvc` element created with the saved card's `brand`. Required when the method's `requiresCvc` is true. */
+  readonly cvc?: CardFieldElement;
+}
+
 /** Options of `session.confirm()`. */
 export interface ConfirmParams {
+  /** Pays with a saved card; without it, `confirm()` pays with the mounted card fields. */
+  readonly paymentMethod?: PaymentMethodInput;
   /** Where the customer returns after a redirect; overrides the payment's own `returnUrl`. */
   readonly returnUrl?: string;
   /** Stops waiting for the result. The payment may still go through; check it on your server. */
@@ -37,6 +51,15 @@ export type ConfirmResult =
       readonly error: OpError;
     };
 
+/**
+ * What `paymentmethodschange` delivers: the lists after a refresh.
+ * @since 0.1.0
+ */
+export interface PaymentMethodsChange {
+  readonly paymentMethods: readonly AvailablePaymentMethod[];
+  readonly savedPaymentMethods: readonly SavedPaymentMethod[];
+}
+
 /** One payment, with or without UI. Property reads are synchronous snapshots. */
 export interface PaymentSession {
   /** Payment id. */
@@ -47,14 +70,33 @@ export interface PaymentSession {
   readonly payment: PaymentSummary;
   /** Payment methods enabled for this payment. */
   readonly paymentMethods: readonly AvailablePaymentMethod[];
-  /** Creates the secure input elements (the card element) for this session. */
+  /** The customer's saved payment methods, masked. Empty for a guest or a customer without any. */
+  readonly savedPaymentMethods: readonly SavedPaymentMethod[];
+  /** Creates the secure input elements (the card element and the split card fields) for this session. */
   elements(): Elements;
   /**
-   * Pays with the card the customer entered in the mounted card element.
+   * Pays with the card the customer entered in the mounted card fields, or with a saved card.
    * Expected failures (invalid card, decline) come back in `ConfirmResult.error`.
-   * @throws IntegrationError `unknown_payment_method` when no card element is mounted, or `flow_in_progress`
+   * @throws IntegrationError `unknown_payment_method` when no card element is mounted or the saved id is unknown,
+   * `required_field_missing` when a card field or a required security code field is missing, or `flow_in_progress`
    */
   confirm(params?: ConfirmParams): Promise<ConfirmResult>;
+  /**
+   * Fetches the payment's methods again, after the merchant changed the payment on its server.
+   * A failure keeps the lists you already have.
+   * @since 0.1.0
+   * @throws IntegrationError `flow_in_progress` while a confirm or another refresh is running
+   * @example
+   * ```ts
+   * const { error } = await session.refresh();
+   * ```
+   */
+  refresh(options?: { readonly signal?: AbortSignal }): Promise<{ readonly error?: OpError }>;
+  /**
+   * Fires after a refresh changed the available or saved payment methods. Returns a function that removes the listener.
+   * @since 0.1.0
+   */
+  on(type: "paymentmethodschange", listener: (change: PaymentMethodsChange) => void): () => void;
   /** Ends the session and removes every frame it created. Safe to call more than once. */
   destroy(): void;
 }

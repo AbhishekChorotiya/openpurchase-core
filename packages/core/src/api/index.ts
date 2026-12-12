@@ -4,10 +4,15 @@ export type { EndpointsNotInSpec } from "./http/endpoints.js";
 export { CONTRACT } from "./contract.js";
 // For the spec check in `@openpurchase/hyperswitch-wire` only; nothing outside `src/api` reads wire types.
 export type * from "./wire/index.js";
-export { type CredentialInput, parseCredential } from "./credential.js";
+export { type Credential, type CredentialInput, parseCredential } from "./credential.js";
 export { createV1Gateway, type PaymentsGateway } from "./payments-gateway.js";
 export type { PaymentUpdate } from "./readers/payment.js";
 export type { ClientInfo } from "./http/api-client.js";
 export { type ApiFailure, toOpError } from "./map-api-failure.js";
 export type { ContractIssue } from "./readers/tolerant.js";
 export type { PaymentMethodList } from "./readers/payment-method-list.js";
+export type {
+  ConfirmIntentInput,
+  ConfirmMethodInput,
+  ConfirmRequestInput,
+} from "./requests/confirm/confirm-request-input.js";

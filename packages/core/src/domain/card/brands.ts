@@ -100,3 +100,20 @@ const BRAND_BY_LIBRARY_TYPE = new Map<string, CardBrand>(
 export function brandFromLibraryType(libraryType: string): CardBrand | undefined {
   return BRAND_BY_LIBRARY_TYPE.get(libraryType);
 }
+
+const normalizeNetworkName = (name: string): string =>
+  name.toLowerCase().replaceAll(/[^a-z\d]/g, "");
+
+const BRAND_BY_NETWORK_NAME = new Map<string, CardBrand>(
+  Object.values(CARD_BRAND_SPECS).flatMap((spec) => [
+    [normalizeNetworkName(spec.brand), spec.brand] as const,
+    ...(spec.wireNetwork === undefined
+      ? []
+      : ([[normalizeNetworkName(spec.wireNetwork), spec.brand]] as const)),
+  ]),
+);
+
+// Reads the backend's `card_network` (PascalCase) or a card scheme in any case or spacing; undefined for networks without a brand.
+export function brandFromNetworkName(name: string): CardBrand | undefined {
+  return BRAND_BY_NETWORK_NAME.get(normalizeNetworkName(name));
+}

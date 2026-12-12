@@ -1,23 +1,14 @@
 // Builds the session engine: gateway, session machine and confirm wiring.
-import {
-  type ClientInfo,
-  type ContractIssue,
-  createV1Gateway,
-  type CredentialInput,
-  parseCredential,
-  toOpError,
-} from "../api/index.js";
-import { ERROR_MESSAGES_EN, type OpErrorCode } from "../errors/index.js";
+import { type ClientInfo, type CredentialInput, parseCredential, toOpError } from "../api/index.js";
+import type { OpError } from "../errors/index.js";
+import { IntegrationError } from "../errors/index.js";
 import { err, ok, type Result } from "../lib/index.js";
 import type { ClockPort, DevicePort, HttpPort, NextActionHost } from "../ports/index.js";
 import type { SessionState } from "../public/index.js";
 import { type Logger, safe } from "../telemetry/index.js";
-import {
-  type ConfirmOptions,
-  type ConfirmResult,
-  runConfirm,
-  type SecureInputProvider,
-} from "./confirm.js";
+import { type ConfirmOptions, type ConfirmResult, runConfirm } from "./confirm.js";
+import { createGateway, messagesEn as messages } from "./create-gateway.js";
+import type { SecureInputProvider } from "./providers/secure-input.js";
 import { type SessionMachineState, startSessionMachine } from "./session-machine.js";
 import { createSnapshotStore, type ReadableStore } from "./snapshot-store.js";
 import type { SessionSnapshot } from "./snapshot.js";
@@ -46,6 +37,8 @@ export interface SessionEngineConfig {
 export interface SessionEngine {
   readonly snapshot: ReadableStore<SessionSnapshot>;
   confirm(options?: ConfirmOptions): Promise<ConfirmResult>;
+  // Fetches the list again. A failure keeps the old list and resolves `{ error }`.
+  refresh(options?: { readonly signal?: AbortSignal }): Promise<{ readonly error?: OpError }>;
   destroy(): void;
 }
 
@@ -55,19 +48,7 @@ export async function createSessionEngine(
   const { ports, logger } = config;
   const credential = parseCredential(config.credential, { publishableKey: config.publishableKey });
   const startedAt = ports.clock.now();
-  const messages = (code: OpErrorCode): string => ERROR_MESSAGES_EN[code];
-  const gateway = createV1Gateway({
-    baseUrl: config.apiBaseUrl,
-    publishableKey: config.publishableKey,
-    credential,
-    client: { ...config.client, locale: config.locale, browserName: ports.device.browserName() },
-    ports,
-    nextId: config.nextId,
-    messages,
-    reportContract: (issue) => {
-      reportContractIssue(logger, issue);
-    },
-  });
+  const gateway = createGateway({ ...config, credential, ports });
 
   // Aborted by destroy(): ends a confirm that is waiting on a navigation, a frame or a poll.
   const lifetime = new AbortController();
@@ -101,6 +82,7 @@ export async function createSessionEngine(
       kind: "payment",
     },
     paymentMethods: loaded.list?.paymentMethods ?? [],
+    savedPaymentMethods: loaded.list?.savedPaymentMethods ?? [],
   });
 
   if (loaded.state === "expired") {
@@ -108,7 +90,7 @@ export async function createSessionEngine(
   } else {
     logger.log("session.ready", {
       "openpurchase.payment_method.count": loaded.list?.paymentMethods.length ?? 0,
-      "openpurchase.saved_method.count": 0,
+      "openpurchase.saved_method.count": loaded.list?.savedPaymentMethods.length ?? 0,
       duration_ms: ports.clock.now() - startedAt,
     });
   }
@@ -118,7 +100,17 @@ export async function createSessionEngine(
     const previous = store.readable.getState();
     const next = publicState(state);
     const payment = list?.payment ?? previous.payment;
-    if (next === previous.state && payment === previous.payment) return;
+    const paymentMethods = list?.paymentMethods ?? previous.paymentMethods;
+    const savedPaymentMethods = list?.savedPaymentMethods ?? previous.savedPaymentMethods;
+    // A refresh can change only the lists, so they count as much as the payment.
+    if (
+      next === previous.state &&
+      payment === previous.payment &&
+      paymentMethods === previous.paymentMethods &&
+      savedPaymentMethods === previous.savedPaymentMethods
+    ) {
+      return;
+    }
     if (next !== previous.state) {
       if (next === "expired") {
         // From `busy`, the backend said so during a flow; otherwise the timer fired.
@@ -130,11 +122,44 @@ export async function createSessionEngine(
         "openpurchase.session.to": safe(next),
       });
     }
-    store.write({ ...previous, state: next, payment });
+    store.write({ ...previous, state: next, payment, paymentMethods, savedPaymentMethods });
   });
+
+  let isRefreshing = false;
 
   return ok({
     snapshot: store.readable,
+    async refresh(options = {}) {
+      const { state } = store.readable.getState();
+      if (state === "destroyed") {
+        throw new IntegrationError("session_destroyed", "refresh(): the session was destroyed.");
+      }
+      if (state === "busy" || isRefreshing) {
+        throw new IntegrationError(
+          "flow_in_progress",
+          "refresh(): a confirm or another refresh has not ended.",
+        );
+      }
+      if (state === "expired") return { error: toOpError("session_expired", messages) };
+      if (state === "completed") return { error: toOpError("session_completed", messages) };
+      isRefreshing = true;
+      try {
+        const loadedAgain = await abortable(gateway.loadPaymentMethodList(), options.signal);
+        if (loadedAgain.ok) {
+          actor.send({ type: "list.refreshed", list: loadedAgain.value });
+          return {};
+        }
+        const { error: failure } = loadedAgain;
+        if (failure.kind === "integration") throw failure.error;
+        if (failure.kind === "reconcile") {
+          return { error: toOpError("internal_error", messages, { isRetryable: true }) };
+        }
+        if (failure.error.code === "session_expired") actor.send({ type: "flow.expired" });
+        return { error: failure.error };
+      } finally {
+        isRefreshing = false;
+      }
+    },
     confirm: (options) =>
       runConfirm(
         {
@@ -143,6 +168,9 @@ export async function createSessionEngine(
             actor.send(event);
           },
           gateway,
+          getList: () => actor.current().list,
+          isRefreshing: () => isRefreshing,
+          nextId: config.nextId,
           secureInput: config.secureInput,
           device: ports.device,
           clock: ports.clock,
@@ -167,19 +195,17 @@ function publicState(state: SessionMachineState): SessionState {
   return state === "loading" || state === "failed" ? "ready" : state;
 }
 
-function reportContractIssue(logger: Logger, issue: ContractIssue): void {
-  // Enum values and schema paths are not PII; `safe()` still scrubs them.
-  if (issue.kind === "unknown_value") {
-    logger.log(
-      "contract.unknown_value",
-      { location: safe(issue.location), value: safe(issue.value) },
-      "WARN",
-    );
-  } else {
-    logger.log(
-      "contract.schema_mismatch",
-      { endpoint: safe(issue.endpoint), path: safe(issue.path) },
-      "ERROR",
-    );
-  }
+// Rejects with the signal's reason when it aborts first; the request itself keeps running.
+function abortable<T>(promise: Promise<T>, signal: AbortSignal | undefined): Promise<T> {
+  if (signal === undefined) return promise;
+  return new Promise<T>((resolve, reject) => {
+    if (signal.aborted) {
+      reject(signal.reason);
+      return;
+    }
+    signal.addEventListener("abort", () => {
+      reject(signal.reason);
+    });
+    promise.then(resolve, reject);
+  });
 }

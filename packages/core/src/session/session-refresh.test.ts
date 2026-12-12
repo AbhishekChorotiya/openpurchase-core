@@ -1,0 +1,348 @@
+// Tests for the engine's saved methods snapshot and refresh(): list updates, failures, expiry and overlap rules.
+import { describe, expect, it } from "vitest";
+
+import type { HttpRequest, HttpResponse } from "../ports/index.js";
+import type { Logger } from "../telemetry/index.js";
+import {
+  createSessionEngine,
+  type SessionEngine,
+  type SessionEngineConfig,
+} from "./create-session-engine.js";
+import { markSensitive, ok } from "../lib/index.js";
+import type { SecureParts } from "./providers/secure-input.js";
+
+const NOW = 1_700_000_000_000;
+const HOUR = 3_600_000;
+// Machine expiry timers show up here with their delays; none ever fires.
+const BASE_ENGINE = { publishableKey: "pk_snd_123", apiBaseUrl: "https://api.example.test" };
+
+const json = (status: number, body: unknown): HttpResponse => ({
+  status,
+  headers: {},
+  body: JSON.stringify(body),
+});
+
+const savedItem = (token: string, over: Record<string, unknown> = {}) => ({
+  payment_token: token,
+  payment_method: "card",
+  payment_method_type: "credit",
+  default_payment_method_set: false,
+  requires_cvv: true,
+  payment_method_data: {
+    card: {
+      last4_digits: "4242",
+      expiry_month: "12",
+      expiry_year: "2030",
+      card_network: "Visa",
+    },
+  },
+  ...over,
+});
+
+const listBody = (
+  saved: readonly unknown[] = [],
+  intent: Record<string, unknown> = {},
+  methods: readonly unknown[] = [],
+) => ({
+  payment_methods_enabled: methods,
+  customer_payment_methods: saved,
+  intent_data: {
+    payment_id: "pay_123",
+    status: "requires_payment_method",
+    amount: 1000,
+    ...intent,
+  },
+});
+
+interface Harness {
+  readonly engine: SessionEngine;
+  readonly timerDelays: number[];
+  readonly logs: { name: string; attributes: unknown }[];
+  readonly requests: HttpRequest[];
+}
+
+async function start(
+  respond: (request: HttpRequest, index: number) => HttpResponse | Promise<HttpResponse>,
+  extra: Partial<SessionEngineConfig> = {},
+): Promise<Harness> {
+  const timerDelays: number[] = [];
+  const requests: HttpRequest[] = [];
+  const logs: Harness["logs"] = [];
+  const logger: Logger = {
+    log: (name, attributes) => {
+      logs.push({ name, attributes });
+    },
+    flush: () => undefined,
+    destroy: () => undefined,
+  };
+  const config: SessionEngineConfig = {
+    ...BASE_ENGINE,
+    credential: { clientSecret: "pay_123_secret_abc" }, // gitleaks:allow
+    locale: "en",
+    client: { version: "0.0.0", source: "hyperswitch-web", platform: "web" },
+    ports: {
+      http: {
+        send: (request) => {
+          requests.push(request);
+          return Promise.resolve(respond(request, requests.length - 1));
+        },
+      },
+      clock: {
+        now: () => NOW,
+        setTimeout: (callback, ms) => {
+          timerDelays.push(ms);
+          return timerDelays.length;
+        },
+        clearTimeout: () => undefined,
+      },
+      device: {
+        browserName: () => "Chrome",
+        browserInfo: () => ({
+          userAgent: "Chrome",
+          language: "en",
+          colorDepth: 24,
+          screenHeight: 900,
+          screenWidth: 1440,
+          timeZone: 0,
+        }),
+      },
+      host: {
+        navigate: () => Promise.resolve({ accepted: false }),
+        runDdc: () => Promise.resolve({ kind: "timeout" }),
+      },
+    },
+    nextId: () => "req-1",
+    logger,
+    ...extra,
+  };
+  const result = await createSessionEngine(config);
+  if (!result.ok) throw new Error("expected the engine to load");
+  return { engine: result.value, timerDelays, logs, requests };
+}
+
+// The second GET onward answers with the given bodies, in order.
+const sequence =
+  (...bodies: (object | HttpResponse)[]) =>
+  (request: HttpRequest, index: number): HttpResponse => {
+    const body = bodies[Math.min(index, bodies.length - 1)];
+    if (body === undefined) throw new Error("no response");
+    return "status" in body ? body : json(200, body);
+  };
+
+describe("saved payment methods in the engine", () => {
+  it("puts the masked saved methods in the snapshot and logs the real count", async () => {
+    const { engine, logs } = await start(
+      sequence(listBody([savedItem("tok_1"), savedItem("tok_2")])),
+    );
+
+    const { savedPaymentMethods } = engine.snapshot.getState();
+    expect(savedPaymentMethods.map((method) => method.id)).toEqual(["tok_1", "tok_2"]);
+    expect(logs.find((log) => log.name === "session.ready")?.attributes).toMatchObject({
+      "openpurchase.saved_method.count": 2,
+    });
+    engine.destroy();
+  });
+
+  it("never logs a token, last4 or name anywhere", async () => {
+    const { engine, logs } = await start(sequence(listBody([savedItem("tok_secret_1")])));
+    await engine.refresh();
+    expect(JSON.stringify(logs)).not.toMatch(/tok_secret_1|4242/);
+    engine.destroy();
+  });
+});
+
+describe("refresh", () => {
+  it("replaces the lists, notifies subscribers and keeps the state ready", async () => {
+    const { engine } = await start(
+      sequence(
+        listBody([savedItem("tok_1")]),
+        listBody([savedItem("tok_2")], {}, [
+          {
+            payment_method: "card",
+            payment_method_type: "credit",
+            customer_acceptance_support: "supported",
+          },
+        ]),
+      ),
+    );
+    const seen: string[][] = [];
+    engine.snapshot.subscribe((state) => {
+      seen.push(state.savedPaymentMethods.map((method) => method.id));
+    });
+
+    await expect(engine.refresh()).resolves.toEqual({});
+
+    const snapshot = engine.snapshot.getState();
+    expect(snapshot.state).toBe("ready");
+    expect(snapshot.savedPaymentMethods.map((method) => method.id)).toEqual(["tok_2"]);
+    expect(snapshot.paymentMethods).toHaveLength(1);
+    expect(seen).toEqual([["tok_2"]]);
+    engine.destroy();
+  });
+
+  it("makes a vanished saved id unknown for the next confirm", async () => {
+    const secureInput = {
+      collect: () => Promise.resolve(ok(markSensitive<SecureParts>({ cardCvc: "123" }))),
+    };
+    const { engine } = await start(sequence(listBody([savedItem("tok_1")]), listBody([])), {
+      secureInput,
+    });
+    await engine.refresh();
+    await expect(
+      engine.confirm({ paymentMethod: { savedPaymentMethodId: "tok_1" } }),
+    ).rejects.toMatchObject({ code: "unknown_payment_method" });
+    engine.destroy();
+  });
+
+  it("keeps the old list and resolves the error when the refresh fails", async () => {
+    const { engine } = await start(
+      sequence(
+        listBody([savedItem("tok_1")]),
+        json(400, { error: { code: "IR_04" } }),
+        listBody([]),
+      ),
+    );
+    const before = engine.snapshot.getState();
+
+    const result = await engine.refresh();
+
+    expect(result.error).toMatchObject({ code: "internal_error", isRetryable: false });
+    expect(engine.snapshot.getState()).toBe(before);
+    expect(engine.snapshot.getState().state).toBe("ready");
+    // The session is still usable: a later refresh goes through.
+    await expect(engine.refresh()).resolves.toEqual({});
+    engine.destroy();
+  });
+
+  it("moves to expired and resolves session_expired on IR_08", async () => {
+    const { engine } = await start(
+      sequence(listBody([savedItem("tok_1")]), json(400, { error: { code: "IR_08" } })),
+    );
+
+    const result = await engine.refresh();
+
+    expect(result.error?.code).toBe("session_expired");
+    expect(engine.snapshot.getState().state).toBe("expired");
+    engine.destroy();
+  });
+
+  it("moves to expired on IR_52 too", async () => {
+    const { engine } = await start(sequence(listBody([]), json(400, { error: { code: "IR_52" } })));
+    await engine.refresh();
+    expect(engine.snapshot.getState().state).toBe("expired");
+    engine.destroy();
+  });
+
+  it("completes the session when the refreshed payment is terminal", async () => {
+    const { engine } = await start(sequence(listBody([]), listBody([], { status: "succeeded" })));
+
+    await expect(engine.refresh()).resolves.toEqual({});
+
+    expect(engine.snapshot.getState()).toMatchObject({
+      state: "completed",
+      payment: { status: "succeeded" },
+    });
+    engine.destroy();
+  });
+
+  it("re-arms the expiry timer from the refreshed expires_on", async () => {
+    const { engine, timerDelays } = await start(
+      sequence(
+        listBody([], { expires_on: "2023-11-14 23:13:20.0" }),
+        listBody([], { expires_on: "2023-11-15 00:13:20.0" }),
+      ),
+    );
+    expect(timerDelays.at(-1)).toBe(HOUR);
+
+    await engine.refresh();
+
+    expect(timerDelays.at(-1)).toBe(2 * HOUR);
+    engine.destroy();
+  });
+
+  it("throws flow_in_progress for an overlapping refresh and for a confirm during it", async () => {
+    let release: (response: HttpResponse) => void = () => undefined;
+    const pending = new Promise<HttpResponse>((resolve) => {
+      release = resolve;
+    });
+    const { engine } = await start((request, index) =>
+      index === 0 ? json(200, listBody([])) : pending,
+    );
+
+    const first = engine.refresh();
+    await expect(engine.refresh()).rejects.toMatchObject({ code: "flow_in_progress" });
+    await expect(engine.confirm()).rejects.toMatchObject({ code: "flow_in_progress" });
+    release(json(200, listBody([])));
+    await expect(first).resolves.toEqual({});
+
+    // The flag is cleared: refresh works again.
+    await expect(engine.refresh()).resolves.toEqual({});
+    engine.destroy();
+  });
+
+  it("throws flow_in_progress while a confirm is busy, and refreshes once it ended", async () => {
+    let release: (response: HttpResponse) => void = () => undefined;
+    const pending = new Promise<HttpResponse>((resolve) => {
+      release = resolve;
+    });
+    const secureInput = {
+      collect: () =>
+        Promise.resolve(
+          ok(
+            markSensitive<SecureParts>({
+              cardNumber: "4242424242424242", // gitleaks:allow
+              cardExpiry: { month: "12", year: "30" },
+              cardCvc: "123",
+            }),
+          ),
+        ),
+    };
+    const { engine } = await start(
+      (request) => (request.method === "POST" ? pending : json(200, listBody([]))),
+      { secureInput },
+    );
+
+    const confirming = engine.confirm();
+    await Promise.resolve();
+    await Promise.resolve();
+    await expect(engine.refresh()).rejects.toMatchObject({ code: "flow_in_progress" });
+    release(
+      json(200, { payment_id: "pay_123", status: "succeeded", amount: 1000, currency: "USD" }),
+    );
+    await confirming;
+    engine.destroy();
+  });
+
+  it("rejects with the signal's reason when aborted", async () => {
+    const never = new Promise<HttpResponse>(() => undefined);
+    const { engine } = await start((request, index) =>
+      index === 0 ? json(200, listBody([])) : never,
+    );
+    const controller = new AbortController();
+    const refreshing = engine.refresh({ signal: controller.signal });
+    controller.abort(new Error("stop"));
+    await expect(refreshing).rejects.toThrow("stop");
+    // An aborted refresh frees the flag.
+    await expect(engine.refresh({ signal: controller.signal })).rejects.toThrow("stop");
+    engine.destroy();
+  });
+
+  it("resolves the matching error for an expired, completed or destroyed session", async () => {
+    const completed = await start(sequence(listBody([], { status: "succeeded" })));
+    expect((await completed.engine.refresh()).error?.code).toBe("session_completed");
+
+    const expired = await start(sequence(json(400, { error: { code: "IR_08" } })));
+    expect((await expired.engine.refresh()).error?.code).toBe("session_expired");
+
+    completed.engine.destroy();
+    await expect(completed.engine.refresh()).rejects.toMatchObject({ code: "session_destroyed" });
+    expired.engine.destroy();
+  });
+
+  it("throws the IntegrationError of a rejected credential", async () => {
+    const { engine } = await start(sequence(listBody([]), json(400, { error: { code: "IR_09" } })));
+    await expect(engine.refresh()).rejects.toMatchObject({ code: "invalid_credential" });
+    await expect(engine.refresh()).rejects.toMatchObject({ code: "invalid_credential" });
+    engine.destroy();
+  });
+});

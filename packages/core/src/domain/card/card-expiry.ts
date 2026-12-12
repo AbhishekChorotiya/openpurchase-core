@@ -37,3 +37,9 @@ export function validateExpiry(
 
   return ok({ month: String(monthNumber).padStart(2, "0"), year: String(yearNumber) });
 }
+
+// Whether the card's last valid month is before `now` (epoch milliseconds, ClockPort.now()), compared in UTC.
+export function isExpiryPast(month: number, year: number, now: number): boolean {
+  const current = new Date(now);
+  return year * 12 + month < current.getUTCFullYear() * 12 + (current.getUTCMonth() + 1);
+}

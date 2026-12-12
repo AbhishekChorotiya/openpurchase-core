@@ -16,17 +16,26 @@ export {
 } from "../errors/index.js";
 export type { CardBrand } from "./card-brand.js";
 export type {
+  CardCvcOptions,
   CardElement,
   CardElementChangeEvent,
   CardElementOptions,
+  CardFieldChangeEvent,
+  CardFieldElement,
+  CardFieldOptions,
   Elements,
   MountTarget,
+  SecureFieldElement,
+  SecureFieldType,
 } from "./elements.js";
-export type { OpenPurchase, OpFactory, OpOptions } from "./open-purchase.js";
+export type { OpenPurchase, OpFactory, OpOptions, RetrievePaymentResult } from "./open-purchase.js";
 export type {
   ConfirmParams,
   ConfirmResult,
+  PaymentMethodInput,
+  PaymentMethodsChange,
   PaymentSession,
   PaymentSessionOptions,
   SessionState,
 } from "./payment-session.js";
+export type { PaymentMethodType, SavedPaymentMethod } from "./saved-payment-method.js";

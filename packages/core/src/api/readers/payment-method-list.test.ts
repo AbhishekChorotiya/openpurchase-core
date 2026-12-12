@@ -9,6 +9,9 @@ import type {
 import { readPaymentMethodList } from "./payment-method-list.js";
 import type { ContractIssue } from "./tolerant.js";
 
+// 2026-12-15T00:00:00Z
+const NOW = 1_797_292_800_000;
+
 const intent = (
   over: Partial<PaymentMethodListIntentDataWire> = {},
 ): PaymentMethodListIntentDataWire => ({
@@ -29,7 +32,7 @@ const card = (
 
 function read(body: ClientPaymentMethodsListWire) {
   const issues: ContractIssue[] = [];
-  const list = readPaymentMethodList(body, (issue) => issues.push(issue));
+  const list = readPaymentMethodList(body, (issue) => issues.push(issue), NOW);
   return { list, issues };
 }
 
@@ -160,7 +163,7 @@ describe("readPaymentMethodList", () => {
 
   it("returns undefined and reports a schema mismatch for an unusable body", () => {
     const issues: ContractIssue[] = [];
-    const list = readPaymentMethodList({ unexpected: true }, (issue) => issues.push(issue));
+    const list = readPaymentMethodList({ unexpected: true }, (issue) => issues.push(issue), NOW);
     expect(list).toBeUndefined();
     expect(issues).toEqual([
       { kind: "schema_mismatch", endpoint: "paymentMethodList", path: "payment_methods_enabled" },

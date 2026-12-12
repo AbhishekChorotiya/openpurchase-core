@@ -1,6 +1,5 @@
 // The v1 PaymentsGateway: calls the client endpoints and returns domain types.
 import { err, ok, type Result } from "../lib/index.js";
-import { buildCardConfirmRequest, type CardConfirmInput } from "./card-confirm-request.js";
 import {
   type ApiClientConfig,
   type ApiResponse,
@@ -16,11 +15,13 @@ import {
 import { type PaymentUpdate, readPayment } from "./readers/payment.js";
 import { type PaymentMethodList, readPaymentMethodList } from "./readers/payment-method-list.js";
 import type { ContractReporter } from "./readers/tolerant.js";
+import type { ConfirmRequestInput } from "./requests/confirm/confirm-request-input.js";
+import { buildConfirmRequest } from "./requests/confirm/build-confirm-request.js";
 
 export interface PaymentsGateway {
   loadPaymentMethodList(): Promise<Result<PaymentMethodList, ApiFailure>>;
   // Never retried: a lost response is reconciled with retrievePayment instead.
-  confirmCard(input: CardConfirmInput): Promise<Result<PaymentUpdate, ApiFailure>>;
+  confirmCard(input: ConfirmRequestInput): Promise<Result<PaymentUpdate, ApiFailure>>;
   retrievePayment(options: { forceSync: boolean }): Promise<Result<PaymentUpdate, ApiFailure>>;
 }
 
@@ -60,7 +61,7 @@ export function createV1Gateway(config: PaymentsGatewayConfig): PaymentsGateway 
     loadPaymentMethodList() {
       return call(
         () => client.send("paymentMethodList", { payment_id: credential.paymentId }),
-        (body) => readPaymentMethodList(body, reportContract),
+        (body) => readPaymentMethodList(body, reportContract, config.ports.clock.now()),
       );
     },
     confirmCard(input) {
@@ -70,7 +71,10 @@ export function createV1Gateway(config: PaymentsGatewayConfig): PaymentsGateway 
             "confirmPayment",
             { payment_id: credential.paymentId },
             {
-              body: buildCardConfirmRequest(input, config.client.locale),
+              body: buildConfirmRequest(input, {
+                locale: config.client.locale,
+                now: config.ports.clock.now(),
+              }),
               headers: { "X-Payment-Confirm-Source": "sdk" },
             },
           ),

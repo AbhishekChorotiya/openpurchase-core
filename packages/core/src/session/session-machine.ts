@@ -12,7 +12,9 @@ export type SessionMachineState =
 export type SessionFlowEvent =
   | { readonly type: "flow.start" }
   | { readonly type: "flow.end"; readonly payment: PaymentSummary }
-  | { readonly type: "flow.expired" };
+  | { readonly type: "flow.expired" }
+  // A refresh answered; only `ready` takes it, so a running flow keeps the list it started with.
+  | { readonly type: "list.refreshed"; readonly list: PaymentMethodList };
 
 interface SessionMachineSnapshot {
   readonly state: SessionMachineState;
@@ -23,6 +25,7 @@ interface SessionMachineSnapshot {
 
 export interface SessionActor {
   readonly settled: Promise<SessionMachineSnapshot>;
+  current(): SessionMachineSnapshot;
   subscribe(listener: (snapshot: SessionMachineSnapshot) => void): void;
   send(event: SessionFlowEvent): void;
   stop(): void;
@@ -99,7 +102,16 @@ const machine = setup({
       always: [{ guard: "isTerminal", target: "completed" }, { target: "ready" }],
     },
     ready: {
-      on: { "flow.start": "busy" },
+      on: {
+        "flow.start": "busy",
+        // The backend ended the session during a refresh.
+        "flow.expired": "expired",
+        // Re-enters through `loaded`: a terminal status completes the session and the expiry timer re-arms.
+        "list.refreshed": {
+          target: "loaded",
+          actions: assign({ list: ({ event }) => event.list }),
+        },
+      },
       after: {
         untilExpiry: [
           { guard: "isPastExpiry", target: "expired" },
@@ -147,6 +159,7 @@ export function startSessionMachine(load: Load, clock: ClockPort): SessionActor 
     settled: waitFor(actor, (snapshot) => snapshot.value !== "loading", { timeout: Infinity }).then(
       toSnapshot,
     ),
+    current: toSnapshot,
     subscribe(listener) {
       actor.subscribe(() => {
         listener(toSnapshot());

@@ -128,3 +128,43 @@ describe("redactAttributes", () => {
     });
   });
 });
+
+describe("saved payment method data", () => {
+  it("redacts nested keys that carry a payment token, a saved id, last4 or a holder name", () => {
+    expect(
+      redactAttributes({
+        method: {
+          payment_token: "7ebf443f-a050-4067-84e5-e6f6d4800aef", // gitleaks:allow
+          paymentToken: "tok_1",
+          savedPaymentMethodId: "7ebf443f-a050-4067-84e5-e6f6d4800aef", // gitleaks:allow
+          saved_payment_method_id: "x",
+          last4: "4242",
+          last4_digits: "4242",
+          holderName: "Jane Doe",
+          card_holder_name: "Jane Doe",
+          nickname: "Work card",
+          brand: "visa",
+        },
+      }),
+    ).toEqual({
+      method: {
+        payment_token: "[REDACTED]",
+        paymentToken: "[REDACTED]",
+        savedPaymentMethodId: "[REDACTED]",
+        saved_payment_method_id: "[REDACTED]",
+        last4: "[REDACTED]",
+        last4_digits: "[REDACTED]",
+        holderName: "[REDACTED]",
+        card_holder_name: "[REDACTED]",
+        nickname: "[REDACTED]",
+        brand: "visa",
+      },
+    });
+  });
+
+  it("keeps the saved method count", () => {
+    expect(redactAttributes({ "openpurchase.saved_method.count": 2 })).toEqual({
+      "openpurchase.saved_method.count": 2,
+    });
+  });
+});
