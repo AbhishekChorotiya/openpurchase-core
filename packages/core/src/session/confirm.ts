@@ -12,10 +12,20 @@ import {
   type PaymentSummary,
 } from "../domain/index.js";
 import { type OpError, type OpErrorCode, IntegrationError } from "../errors/index.js";
-import { type Backoff, err, type Result, retry, type Sensitive } from "../lib/index.js";
-import type { ClockPort, DevicePort } from "../ports/index.js";
+import {
+  type Backoff,
+  checkReturnUrl,
+  err,
+  type Result,
+  retry,
+  type Sensitive,
+  timeoutSignal,
+} from "../lib/index.js";
+import type { ClockPort, DevicePort, NextActionHost } from "../ports/index.js";
 import { type Logger, safe } from "../telemetry/index.js";
 import type { ConfirmParams, ConfirmResult } from "../public/index.js";
+import { runNextActions } from "./next-action/run-next-actions.js";
+import { isOutcomeOpen } from "./outcome-open.js";
 import type { SessionFlowEvent } from "./session-machine.js";
 import type { ReadableStore } from "./snapshot-store.js";
 import type { SessionSnapshot } from "./snapshot.js";
@@ -36,6 +46,13 @@ export interface ConfirmDeps {
   readonly clock: ClockPort;
   readonly messages: (code: OpErrorCode) => string;
   readonly logger: Logger;
+  readonly host: NextActionHost;
+  // Aborted by destroy(): ends every wait the confirm is in.
+  readonly signal: AbortSignal;
+  // Dev builds only: backend URLs on http://localhost.
+  readonly allowLocalHttp?: boolean | undefined;
+  // Backend URLs on the SDK's own origin are rejected.
+  readonly sdkOrigin?: string | undefined;
 }
 
 const RECONCILE_BACKOFF: Backoff = { initialMs: 1000, factor: 2, maxAttempts: 5 };
@@ -43,15 +60,14 @@ const RECONCILE_BACKOFF: Backoff = { initialMs: 1000, factor: 2, maxAttempts: 5 
 // Sentinel thrown inside `retry` while the payment's outcome is still open.
 const OUTCOME_OPEN = new Error("Payment outcome is still open");
 
-// A lost response, a 5xx, or IR_14: the payment may have moved on, so only the server knows.
-const isOutcomeOpen = (failure: ApiFailure): boolean =>
-  failure.kind === "reconcile" || (failure.kind === "error" && failure.error.isRetryable);
+// Below the loader's 120 s confirm timer, so the engine answers before the loader gives up.
+const CONFIRM_DEADLINE_MS = 100_000;
 
 export async function runConfirm(
   deps: ConfirmDeps,
   options: ConfirmOptions = {},
 ): Promise<ConfirmResult> {
-  const { snapshot, send, gateway, secureInput, device, clock, messages, logger } = deps;
+  const { snapshot, send, gateway, secureInput, device, clock, messages, logger, host } = deps;
   const { state, payment } = snapshot.getState();
   if (state === "busy") {
     throw new IntegrationError(
@@ -77,12 +93,16 @@ export async function runConfirm(
     "openpurchase.payment_method.type": safe("card"),
     trigger: "headless",
   });
+  const handledTypes: ReturnType<typeof safe>[] = [];
+  const deadline = timeoutSignal(CONFIRM_DEADLINE_MS, { clock, signal: deps.signal });
   let result: ConfirmResult;
   try {
     result = await confirmCard(secureInput);
   } catch (error) {
     send({ type: "flow.end", payment });
     throw error;
+  } finally {
+    deadline.clear();
   }
   // The backend's `session_expired` ends the session; a closed payment completes it instead.
   const hasSessionExpired =
@@ -96,7 +116,7 @@ export async function runConfirm(
     logger.log("payment.confirm.completed", {
       "openpurchase.payment.status": safe(result.status),
       duration_ms: durationMs,
-      "openpurchase.next_actions": [],
+      "openpurchase.next_actions": handledTypes,
     });
   } else {
     logger.log(
@@ -111,17 +131,62 @@ export async function runConfirm(
     const card = await provider.collect();
     if (!card.ok) return { status: "requires_payment_method", payment, error: card.error };
 
+    const returnUrl = options.returnUrl ?? payment.returnUrl;
+    if (returnUrl !== undefined) {
+      const checked = checkReturnUrl(returnUrl);
+      if (!checked.ok) {
+        logger.log("security.url_rejected", {
+          context: safe("return_url"),
+          reason: safe(checked.reason),
+        });
+        // Only `OpErrorCode`s are results; an unusable returnUrl is the merchant's integration mistake.
+        throw new IntegrationError(
+          "return_url_invalid",
+          "confirm(): returnUrl must be an https URL (http only for localhost) without credentials, at most 2048 characters.",
+        );
+      }
+    }
+
     let response = await gateway.confirmCard({
       card: card.value,
-      returnUrl: options.returnUrl ?? payment.returnUrl,
+      returnUrl,
       browserInfo: device.browserInfo(),
     });
     if (!response.ok && isOutcomeOpen(response.error)) response = await reconcile();
     if (response.ok) {
-      const { status, amount, currency } = response.value;
-      return toResult({ ...payment, status, amount, currency }, response.value, messages);
+      let update = response.value;
+      if (classifyPaymentStatus(update.status) === "action_required") {
+        const outcome = await runNextActions(
+          {
+            gateway,
+            host,
+            clock,
+            logger,
+            signal: deadline.signal,
+            engineSignal: deps.signal,
+            urlPolicy: { allowLocalHttp: deps.allowLocalHttp, sdkOrigin: deps.sdkOrigin },
+            returnUrl,
+            handledTypes,
+          },
+          update,
+        );
+        if (outcome.kind === "failure") {
+          return {
+            status: outcome.status,
+            payment,
+            error: toOpError(outcome.code, messages),
+          };
+        }
+        if (outcome.kind === "api_failure") return failureResult(outcome.failure);
+        update = outcome.update;
+      }
+      const { status, amount, currency } = update;
+      return toResult({ ...payment, status, amount, currency }, update, messages);
     }
-    const failure = response.error;
+    return failureResult(response.error);
+  }
+
+  function failureResult(failure: ApiFailure): ConfirmResult {
     if (failure.kind === "integration") throw failure.error;
     if (failure.kind === "reconcile" || failure.error.code === "payment_outcome_unknown") {
       return {

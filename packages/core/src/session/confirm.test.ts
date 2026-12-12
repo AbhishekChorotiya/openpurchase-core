@@ -5,7 +5,7 @@ import type { ApiFailure, PaymentUpdate, PaymentsGateway } from "../api/index.js
 import type { CardDetails, PaymentSummary } from "../domain/index.js";
 import { IntegrationError, type OpError } from "../errors/index.js";
 import { err, markSensitive, ok, type Result, type Sensitive } from "../lib/index.js";
-import type { ClockPort, DevicePort } from "../ports/index.js";
+import type { ClockPort, DevicePort, NextActionHost } from "../ports/index.js";
 import type { Logger } from "../telemetry/index.js";
 import { type ConfirmDeps, runConfirm, type SecureInputProvider } from "./confirm.js";
 import type { SessionFlowEvent } from "./session-machine.js";
@@ -54,12 +54,12 @@ function fakeDevice(): DevicePort {
   return { browserName: () => "fake-browser", browserInfo: () => BROWSER_INFO };
 }
 
-// Calls back immediately: retry's backoff never really waits.
+// Calls short timers back immediately (retry's backoff never really waits); the confirm deadline never fires.
 function fakeClock(): ClockPort {
   return {
     now: () => 0,
-    setTimeout: (callback) => {
-      callback();
+    setTimeout: (callback, ms) => {
+      if (ms < 60_000) callback();
       return 0;
     },
     clearTimeout: () => undefined,
@@ -123,6 +123,11 @@ function stubGateway(overrides: {
   };
 }
 
+const unusedHost: NextActionHost = {
+  navigate: () => Promise.reject(new Error("navigate must not be called")),
+  runDdc: () => Promise.reject(new Error("runDdc must not be called")),
+};
+
 function confirmDeps(options: {
   readonly gateway: PaymentsGateway;
   readonly secureInput: SecureInputProvider | undefined;
@@ -142,6 +147,8 @@ function confirmDeps(options: {
     clock: fakeClock(),
     messages,
     logger,
+    host: unusedHost,
+    signal: new AbortController().signal,
   };
   return { deps, events, logNames };
 }

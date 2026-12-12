@@ -3,7 +3,7 @@ import * as z from "zod";
 
 import { PAYMENT_STATUSES, type PaymentStatus } from "../../domain/index.js";
 import type { EndpointId } from "../http/endpoints.js";
-import type { PaymentsResponseWire } from "../wire/index.js";
+import type { NextActionPayloadWire, PaymentsResponseWire } from "../wire/index.js";
 import { type ContractReporter, issuePath, readEnum } from "./tolerant.js";
 
 // Also exported into contract-manifest.json.
@@ -14,6 +14,7 @@ export const paymentSchema: z.ZodType<PaymentsResponseWire> = z.object({
   currency: z.string(),
   unified_code: z.string().nullish(),
   unified_message: z.string().nullish(),
+  next_action: z.looseObject({ type: z.string() }).nullish(),
 });
 
 export interface PaymentUpdate {
@@ -23,7 +24,11 @@ export interface PaymentUpdate {
   readonly currency: string;
   readonly declineCode?: string;
   readonly declineMessage?: string;
+  // The payload as sent; resolvers check the fields of the `type` they handle.
+  readonly nextAction?: NextActionPayload;
 }
+
+type NextActionPayload = NextActionPayloadWire & { readonly type: string };
 
 // Returns undefined (and reports) when the response is unusable.
 export function readPayment(
@@ -47,5 +52,6 @@ export function readPayment(
     currency: payment.currency,
     ...(payment.unified_code && { declineCode: payment.unified_code }),
     ...(payment.unified_message && { declineMessage: payment.unified_message }),
+    ...(payment.next_action && { nextAction: payment.next_action }),
   };
 }

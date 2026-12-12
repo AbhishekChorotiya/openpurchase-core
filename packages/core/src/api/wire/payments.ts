@@ -8,9 +8,32 @@ export interface PaymentsResponseWire {
   readonly unified_code?: string | null | undefined;
   // Translated with the request's Accept-Language.
   readonly unified_message?: string | null | undefined;
+  // Read loosely: the payload shape depends on `type` and is parsed by the next-action resolvers.
+  readonly next_action?: (NextActionPayloadWire & { readonly type: string }) | null | undefined;
 }
 
-export type PaymentsResponseNotInSpec = never;
+export type NextActionPayloadWire = Readonly<Record<string, unknown>>;
+
+// Every `type` of the spec's NextActionData; the resolver registry must cover all of them.
+export type NextActionTypeWire =
+  | "redirect_to_url"
+  | "redirect_inside_popup"
+  | "display_bank_transfer_information"
+  | "third_party_sdk_session_token"
+  | "qr_code_information"
+  | "fetch_qr_code_information"
+  | "invoke_upi_intent_sdk"
+  | "invoke_upi_qr_flow"
+  | "display_voucher_information"
+  | "wait_screen_information"
+  | "three_ds_invoke"
+  | "invoke_sdk_client"
+  | "collect_otp"
+  | "invoke_hidden_iframe"
+  | "invoke_ddc";
+
+// The spec types next_action as NextActionData without `type` (and a union of payloads); the SDK keeps it loose and reads it in the resolvers.
+export type PaymentsResponseNotInSpec = `next_action.${string}`;
 
 // Not checked against the spec yet: the spec marks server-filled fields (e.g. card_holder_name) as required.
 export interface PaymentsConfirmRequestWire {

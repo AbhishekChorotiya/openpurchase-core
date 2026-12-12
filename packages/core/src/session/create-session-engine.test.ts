@@ -1,8 +1,9 @@
 // Tests for createSessionEngine's load and error paths.
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { IntegrationError } from "../errors/index.js";
-import type { HttpRequest, HttpResponse } from "../ports/index.js";
+import { markSensitive, ok } from "../lib/index.js";
+import type { HttpRequest, HttpResponse, NextActionHost } from "../ports/index.js";
 import type { Logger } from "../telemetry/index.js";
 import { createSessionEngine, type SessionEngineConfig } from "./create-session-engine.js";
 
@@ -12,7 +13,16 @@ const noopLogger: Logger = {
   destroy: () => undefined,
 };
 
-function engineConfig(respond: (request: HttpRequest) => HttpResponse): {
+const idleHost: NextActionHost = {
+  navigate: () => Promise.resolve({ accepted: false }),
+  runDdc: () => Promise.resolve({ kind: "timeout" }),
+};
+
+function engineConfig(
+  respond: (request: HttpRequest) => HttpResponse,
+  extra: Partial<SessionEngineConfig> = {},
+  host: NextActionHost = idleHost,
+): {
   config: SessionEngineConfig;
   requests: HttpRequest[];
 } {
@@ -43,9 +53,11 @@ function engineConfig(respond: (request: HttpRequest) => HttpResponse): {
           timeZone: 0,
         }),
       },
+      host,
     },
     nextId: () => "req-1",
     logger: noopLogger,
+    ...extra,
   };
   return { config, requests };
 }
@@ -135,5 +147,93 @@ describe("createSessionEngine", () => {
       code: "invalid_publishable_key",
     });
     await expect(createSessionEngine(config)).rejects.toBeInstanceOf(IntegrationError);
+  });
+
+  describe("confirm with a next action", () => {
+    const card = markSensitive({
+      number: "4242424242424242", // gitleaks:allow
+      expiryMonth: "12",
+      expiryYear: "30",
+      cvc: "123",
+    });
+    const secureInput = { collect: () => Promise.resolve(ok(card)) };
+    const listWithReturnUrl = listBody({ return_url: "https://merchant.test/return" });
+    const actionBody = (nextAction: object): unknown => ({
+      payment_id: "pay_123",
+      status: "requires_customer_action",
+      amount: 1000,
+      currency: "USD",
+      next_action: nextAction,
+    });
+
+    it("hands the host the config, and cancels a waiting DDC when destroyed", async () => {
+      let ddcUrl: string | undefined;
+      const host: NextActionHost = {
+        navigate: () => Promise.resolve({ accepted: true }),
+        runDdc: (url, { signal }) => {
+          ddcUrl = url;
+          return new Promise((resolve) => {
+            signal.addEventListener("abort", () => {
+              resolve({ kind: "aborted" });
+            });
+          });
+        },
+      };
+      const { config } = engineConfig(
+        (request) =>
+          request.method === "GET"
+            ? json(200, listWithReturnUrl)
+            : json(
+                200,
+                actionBody({ type: "invoke_ddc", ddc_data: { iframe_url: "https://ddc.test/f" } }),
+              ),
+        { secureInput },
+        host,
+      );
+      const result = await createSessionEngine(config);
+      if (!result.ok) throw new Error("expected the engine to load");
+
+      const pending = result.value.confirm();
+      await vi.waitFor(() => {
+        expect(ddcUrl).toBe("https://ddc.test/f");
+      });
+      result.value.destroy();
+
+      await expect(pending).resolves.toMatchObject({
+        status: "failed",
+        error: { code: "authentication_cancelled" },
+      });
+    });
+
+    it("rejects a redirect to the configured sdkOrigin", async () => {
+      const navigated: string[] = [];
+      const host: NextActionHost = {
+        navigate: (url) => {
+          navigated.push(url);
+          return Promise.resolve({ accepted: true });
+        },
+        runDdc: () => Promise.resolve({ kind: "timeout" }),
+      };
+      const { config } = engineConfig(
+        (request) =>
+          request.method === "GET"
+            ? json(200, listWithReturnUrl)
+            : json(
+                200,
+                actionBody({ type: "redirect_to_url", redirect_to_url: "https://sdk.test/x" }),
+              ),
+        { secureInput, sdkOrigin: "https://sdk.test" },
+        host,
+      );
+      const result = await createSessionEngine(config);
+      if (!result.ok) throw new Error("expected the engine to load");
+
+      await expect(result.value.confirm()).resolves.toMatchObject({
+        status: "failed",
+        error: { code: "next_action_unsupported" },
+      });
+      expect(navigated).toEqual([]);
+      result.value.destroy();
+    });
   });
 });

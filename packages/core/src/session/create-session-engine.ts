@@ -9,7 +9,7 @@ import {
 } from "../api/index.js";
 import { ERROR_MESSAGES_EN, type OpErrorCode } from "../errors/index.js";
 import { err, ok, type Result } from "../lib/index.js";
-import type { ClockPort, DevicePort, HttpPort } from "../ports/index.js";
+import type { ClockPort, DevicePort, HttpPort, NextActionHost } from "../ports/index.js";
 import type { SessionState } from "../public/index.js";
 import { type Logger, safe } from "../telemetry/index.js";
 import {
@@ -32,7 +32,12 @@ export interface SessionEngineConfig {
     readonly http: HttpPort;
     readonly clock: ClockPort;
     readonly device: DevicePort;
+    readonly host: NextActionHost;
   };
+  // Dev builds only: lets backend URLs on http://localhost through.
+  readonly allowLocalHttp?: boolean;
+  // The SDK's own origin: backend URLs on it are rejected.
+  readonly sdkOrigin?: string;
   readonly nextId: () => string;
   readonly logger: Logger;
   readonly secureInput?: SecureInputProvider;
@@ -64,6 +69,8 @@ export async function createSessionEngine(
     },
   });
 
+  // Aborted by destroy(): ends a confirm that is waiting on a navigation, a frame or a poll.
+  const lifetime = new AbortController();
   const actor = startSessionMachine(() => gateway.loadPaymentMethodList(), ports.clock);
   const loaded = await actor.settled;
 
@@ -141,10 +148,15 @@ export async function createSessionEngine(
           clock: ports.clock,
           messages,
           logger,
+          host: ports.host,
+          signal: lifetime.signal,
+          allowLocalHttp: config.allowLocalHttp,
+          sdkOrigin: config.sdkOrigin,
         },
         options,
       ),
     destroy() {
+      lifetime.abort();
       actor.stop();
     },
   });
