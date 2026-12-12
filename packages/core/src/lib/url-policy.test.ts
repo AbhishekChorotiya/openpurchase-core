@@ -1,7 +1,7 @@
 // Tests for the URL policy: schemes, credentials, caps, SDK origin and the DDC redirect-mode rule.
 import { describe, expect, it } from "vitest";
 
-import { checkBackendUrl, checkReturnUrl, redirectModeHref } from "./url-policy.js";
+import { checkBackendUrl, checkReturnUrl, originOf, redirectModeHref } from "./url-policy.js";
 
 const RETURN = "https://merchant.test/return?order=7";
 
@@ -99,5 +99,12 @@ describe("redirectModeHref", () => {
 
   it("returns the normalized href, not the raw string", () => {
     expect(redirectModeHref("HTTPS://MERCHANT.test/return?order=7", RETURN)).toBe(RETURN);
+  });
+});
+
+describe("originOf", () => {
+  it("returns the origin of a URL and undefined for one that does not parse", () => {
+    expect(originOf("https://api.test:8443/a/b?c=1")).toBe("https://api.test:8443");
+    expect(originOf("nonsense")).toBeUndefined();
   });
 });

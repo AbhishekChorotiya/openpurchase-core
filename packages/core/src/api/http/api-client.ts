@@ -126,14 +126,20 @@ export function createApiClient({
     async send(endpointId, pathParams, { query, body, headers: callHeaders } = {}) {
       const endpoint = ENDPOINTS[endpointId];
       const isPost = endpoint.method === "post";
+      const endpointSecret = endpoint.hasClientSecret ? secret : undefined;
       const request = {
-        url: buildUrl(baseUrl, endpoint.path, pathParams, isPost ? query : { ...query, ...secret }),
+        url: buildUrl(
+          baseUrl,
+          endpoint.path,
+          pathParams,
+          isPost ? query : { ...query, ...endpointSecret },
+        ),
         headers: {
           ...headers,
           ...callHeaders,
           ...(isPost && { "Content-Type": "application/json" }),
         },
-        ...(isPost && { body: JSON.stringify({ ...body, ...secret }) }),
+        ...(isPost && { body: JSON.stringify({ ...body, ...endpointSecret }) }),
       };
       if (!endpoint.isIdempotent) return sendOnce(endpoint, request);
       try {

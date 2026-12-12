@@ -87,6 +87,8 @@ export interface TelemetryCatalog {
   "three_ds.method.completed": { indicator: "Y" | "N" | "U"; duration_ms: number };
   "three_ds.authentication.completed": { trans_status: string; challenged: boolean };
   "three_ds.challenge.completed": { duration_ms: number };
+  "overlay.shown": { view_type: "three_ds_challenge" | "redirect" };
+  "overlay.dismissed": { reason: "close" | "escape" };
   "poll.completed": { kind: string; attempts: number; outcome: string };
   "wallet.availability": {
     "openpurchase.wallet.type": string;

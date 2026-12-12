@@ -44,3 +44,19 @@ describe("readPayment next_action", () => {
     ]);
   });
 });
+
+describe("readPayment is_iframe_redirection_enabled", () => {
+  it("reads true, and leaves false, null and absent out", () => {
+    expect(read({ ...BASE, is_iframe_redirection_enabled: true }).update).toMatchObject({
+      isIframeRedirectionEnabled: true,
+    });
+    const absent = [
+      read({ ...BASE, is_iframe_redirection_enabled: false }),
+      read({ ...BASE, is_iframe_redirection_enabled: null }),
+      read(BASE),
+    ];
+    for (const { update } of absent) {
+      expect(update).not.toHaveProperty("isIframeRedirectionEnabled");
+    }
+  });
+});

@@ -13,10 +13,17 @@ export type {
   ErrorResponseWire,
 } from "./error-response.js";
 export type {
+  CompleteAuthorizeRequestWire,
   CustomerAcceptanceWire,
+  ExternalAuthenticationRequestWire,
+  ExternalAuthenticationResponseWire,
+  IframeDataWire,
   NextActionPayloadWire,
   NextActionTypeWire,
   PaymentsConfirmRequestWire,
   PaymentsResponseNotInSpec,
   PaymentsResponseWire,
+  PollStatusResponseWire,
+  ThreeDsDataNotInSpec,
+  ThreeDsDataWire,
 } from "./payments.js";

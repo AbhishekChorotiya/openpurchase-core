@@ -56,6 +56,64 @@ export function timeoutSignal(
   return { signal: controller.signal, clear };
 }
 
+export interface PausableDeadline {
+  readonly signal: AbortSignal;
+  // Stops the clock while the customer is busy (a 3DS challenge); `resume` restarts it with what was left.
+  pause(): void;
+  resume(): void;
+  clear(): void;
+}
+
+// Like timeoutSignal, but pausable. Call `clear` once the work is done.
+export function pausableTimeoutSignal(ms: number, options: AsyncOptions): PausableDeadline {
+  const { clock } = options;
+  const controller = new AbortController();
+  let remainingMs = ms;
+  let startedAt = clock.now();
+  let handle: unknown;
+  let isRunning = false;
+  let isDone = false;
+
+  const onParentAbort = (): void => {
+    stop();
+    controller.abort(options.signal?.reason);
+  };
+  const stop = (): void => {
+    if (isRunning) clock.clearTimeout(handle);
+    isRunning = false;
+    isDone = true;
+    options.signal?.removeEventListener("abort", onParentAbort);
+  };
+  const start = (): void => {
+    startedAt = clock.now();
+    isRunning = true;
+    handle = clock.setTimeout(() => {
+      stop();
+      controller.abort(new TimeoutError(ms));
+    }, remainingMs);
+  };
+
+  if (options.signal?.aborted) controller.abort(options.signal.reason);
+  else {
+    options.signal?.addEventListener("abort", onParentAbort, { once: true });
+    start();
+  }
+  return {
+    signal: controller.signal,
+    pause() {
+      if (!isRunning) return;
+      clock.clearTimeout(handle);
+      isRunning = false;
+      remainingMs = Math.max(0, remainingMs - (clock.now() - startedAt));
+    },
+    resume() {
+      if (isRunning || isDone || controller.signal.aborted) return;
+      start();
+    },
+    clear: stop,
+  };
+}
+
 export class TimeoutError extends Error {
   override readonly name = "TimeoutError";
 

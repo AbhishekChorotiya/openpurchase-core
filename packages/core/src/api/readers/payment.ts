@@ -15,6 +15,7 @@ export const paymentSchema: z.ZodType<PaymentsResponseWire> = z.object({
   unified_code: z.string().nullish(),
   unified_message: z.string().nullish(),
   next_action: z.looseObject({ type: z.string() }).nullish(),
+  is_iframe_redirection_enabled: z.boolean().nullish(),
 });
 
 export interface PaymentUpdate {
@@ -26,6 +27,8 @@ export interface PaymentUpdate {
   readonly declineMessage?: string;
   // The payload as sent; resolvers check the fields of the `type` they handle.
   readonly nextAction?: NextActionPayload;
+  // Present (true) only when the merchant's server allows a redirect page to load in a frame.
+  readonly isIframeRedirectionEnabled?: boolean;
 }
 
 type NextActionPayload = NextActionPayloadWire & { readonly type: string };
@@ -53,5 +56,6 @@ export function readPayment(
     ...(payment.unified_code && { declineCode: payment.unified_code }),
     ...(payment.unified_message && { declineMessage: payment.unified_message }),
     ...(payment.next_action && { nextAction: payment.next_action }),
+    ...(payment.is_iframe_redirection_enabled === true && { isIframeRedirectionEnabled: true }),
   };
 }

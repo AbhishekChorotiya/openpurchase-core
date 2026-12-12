@@ -2,8 +2,14 @@
 import { type ClientInfo, type CredentialInput, parseCredential, toOpError } from "../api/index.js";
 import type { OpError } from "../errors/index.js";
 import { IntegrationError } from "../errors/index.js";
-import { err, ok, type Result } from "../lib/index.js";
-import type { ClockPort, DevicePort, HttpPort, NextActionHost } from "../ports/index.js";
+import { err, ok, originOf, type Result } from "../lib/index.js";
+import type {
+  ClockPort,
+  DevicePort,
+  HttpPort,
+  NextActionHost,
+  NextActionPresenter,
+} from "../ports/index.js";
 import type { SessionState } from "../public/index.js";
 import { type Logger, safe } from "../telemetry/index.js";
 import { type ConfirmOptions, type ConfirmResult, runConfirm } from "./confirm.js";
@@ -24,6 +30,8 @@ export interface SessionEngineConfig {
     readonly clock: ClockPort;
     readonly device: DevicePort;
     readonly host: NextActionHost;
+    // Absent where the platform cannot show a 3DS challenge or a frame redirect.
+    readonly presenter?: NextActionPresenter;
   };
   // Dev builds only: lets backend URLs on http://localhost through.
   readonly allowLocalHttp?: boolean;
@@ -177,6 +185,8 @@ export async function createSessionEngine(
           messages,
           logger,
           host: ports.host,
+          presenter: ports.presenter,
+          apiOrigin: originOf(config.apiBaseUrl),
           signal: lifetime.signal,
           allowLocalHttp: config.allowLocalHttp,
           sdkOrigin: config.sdkOrigin,

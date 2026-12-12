@@ -13,6 +13,13 @@ import {
   toOpError,
 } from "./map-api-failure.js";
 import { type PaymentUpdate, readPayment } from "./readers/payment.js";
+import {
+  type MethodIndicator,
+  type PollStatus,
+  readAuthentication,
+  readPollStatus,
+  type ThreeDsAuthentication,
+} from "./readers/three-ds.js";
 import { type PaymentMethodList, readPaymentMethodList } from "./readers/payment-method-list.js";
 import type { ContractReporter } from "./readers/tolerant.js";
 import type { ConfirmRequestInput } from "./requests/confirm/confirm-request-input.js";
@@ -23,6 +30,16 @@ export interface PaymentsGateway {
   // Never retried: a lost response is reconciled with retrievePayment instead.
   confirmCard(input: ConfirmRequestInput): Promise<Result<PaymentUpdate, ApiFailure>>;
   retrievePayment(options: { forceSync: boolean }): Promise<Result<PaymentUpdate, ApiFailure>>;
+  // E6. Never retried and always sent to the fixed endpoint: a lost response is reconciled with retrievePayment instead.
+  authenticate3ds(input: {
+    methodIndicator: MethodIndicator;
+  }): Promise<Result<ThreeDsAuthentication, ApiFailure>>;
+  // E7. Never retried, like E6.
+  completeAuthorize(input: {
+    methodIndicator: MethodIndicator;
+  }): Promise<Result<PaymentUpdate, ApiFailure>>;
+  // E8. Idempotent, so retried; carries no client secret.
+  pollStatus(input: { pollId: string }): Promise<Result<PollStatus, ApiFailure>>;
 }
 
 interface PaymentsGatewayConfig extends ApiClientConfig {
@@ -90,6 +107,34 @@ export function createV1Gateway(config: PaymentsGatewayConfig): PaymentsGateway 
             { query: { force_sync: String(forceSync) } },
           ),
         (body) => readPayment(body, "retrievePayment", reportContract),
+      );
+    },
+    authenticate3ds({ methodIndicator }) {
+      return call(
+        () =>
+          client.send(
+            "threeDsAuthentication",
+            { payment_id: credential.paymentId },
+            { body: { device_channel: "BRW", threeds_method_comp_ind: methodIndicator } },
+          ),
+        (body) => readAuthentication(body, reportContract),
+      );
+    },
+    completeAuthorize({ methodIndicator }) {
+      return call(
+        () =>
+          client.send(
+            "completeAuthorize",
+            { payment_id: credential.paymentId },
+            { body: { threeds_method_comp_ind: methodIndicator } },
+          ),
+        (body) => readPayment(body, "completeAuthorize", reportContract),
+      );
+    },
+    pollStatus({ pollId }) {
+      return call(
+        () => client.send("pollStatus", { poll_id: pollId }),
+        (body) => readPollStatus(body, reportContract),
       );
     },
   };

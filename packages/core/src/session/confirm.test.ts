@@ -112,6 +112,15 @@ function uncalledGateway(): PaymentsGateway {
     retrievePayment: () => {
       throw new Error("retrievePayment must not be called");
     },
+    authenticate3ds: () => {
+      throw new Error("authenticate3ds must not be called");
+    },
+    completeAuthorize: () => {
+      throw new Error("completeAuthorize must not be called");
+    },
+    pollStatus: () => {
+      throw new Error("pollStatus must not be called");
+    },
   };
 }
 
@@ -138,6 +147,15 @@ function stubGateway(overrides: {
         retrieveCalls.push(options);
         return overrides.retrievePayment?.(options) ?? Promise.reject(new Error("not stubbed"));
       },
+      authenticate3ds: () => {
+        throw new Error("authenticate3ds must not be called");
+      },
+      completeAuthorize: () => {
+        throw new Error("completeAuthorize must not be called");
+      },
+      pollStatus: () => {
+        throw new Error("pollStatus must not be called");
+      },
     },
     confirmCalls,
     retrieveCalls,
@@ -147,6 +165,8 @@ function stubGateway(overrides: {
 const unusedHost: NextActionHost = {
   navigate: () => Promise.reject(new Error("navigate must not be called")),
   runDdc: () => Promise.reject(new Error("runDdc must not be called")),
+  runThreeDsMethod: () => Promise.reject(new Error("runThreeDsMethod must not be called")),
+  runAuthorize: () => Promise.reject(new Error("runAuthorize must not be called")),
 };
 
 function confirmDeps(options: {

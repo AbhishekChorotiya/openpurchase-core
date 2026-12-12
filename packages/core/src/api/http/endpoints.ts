@@ -8,12 +8,17 @@ export interface EndpointSpec<
   readonly timeoutMs: number;
   // Safe to send again after a network failure or 5xx. Only GETs are.
   readonly isIdempotent: boolean;
+  // Whether the API client adds `client_secret` (query on GET, body on POST). The poll endpoint is keyed by `poll_id` alone.
+  readonly hasClientSecret: boolean;
 }
 
 export const ENDPOINTS: {
   readonly paymentMethodList: EndpointSpec<"get", "/payments/{payment_id}/client">;
   readonly confirmPayment: EndpointSpec<"post", "/payments/{payment_id}/confirm">;
   readonly retrievePayment: EndpointSpec<"get", "/payments/{payment_id}">;
+  readonly threeDsAuthentication: EndpointSpec<"post", "/payments/{payment_id}/3ds/authentication">;
+  readonly completeAuthorize: EndpointSpec<"post", "/payments/{payment_id}/complete_authorize">;
+  readonly pollStatus: EndpointSpec<"get", "/poll/status/{poll_id}">;
 } = {
   // E1
   paymentMethodList: {
@@ -21,6 +26,7 @@ export const ENDPOINTS: {
     path: "/payments/{payment_id}/client",
     timeoutMs: 10_000,
     isIdempotent: true,
+    hasClientSecret: true,
   },
   // E4
   confirmPayment: {
@@ -28,6 +34,7 @@ export const ENDPOINTS: {
     path: "/payments/{payment_id}/confirm",
     timeoutMs: 30_000,
     isIdempotent: false,
+    hasClientSecret: true,
   },
   // E5
   retrievePayment: {
@@ -35,6 +42,31 @@ export const ENDPOINTS: {
     path: "/payments/{payment_id}",
     timeoutMs: 15_000,
     isIdempotent: true,
+    hasClientSecret: true,
+  },
+  // E6: never retried; a lost response is reconciled with E5.
+  threeDsAuthentication: {
+    method: "post",
+    path: "/payments/{payment_id}/3ds/authentication",
+    timeoutMs: 30_000,
+    isIdempotent: false,
+    hasClientSecret: true,
+  },
+  // E7: never retried, like E6.
+  completeAuthorize: {
+    method: "post",
+    path: "/payments/{payment_id}/complete_authorize",
+    timeoutMs: 30_000,
+    isIdempotent: false,
+    hasClientSecret: true,
+  },
+  // E8
+  pollStatus: {
+    method: "get",
+    path: "/poll/status/{poll_id}",
+    timeoutMs: 15_000,
+    isIdempotent: true,
+    hasClientSecret: false,
   },
 };
 

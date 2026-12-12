@@ -17,6 +17,8 @@ const noopLogger: Logger = {
 const idleHost: NextActionHost = {
   navigate: () => Promise.resolve({ accepted: false }),
   runDdc: () => Promise.resolve({ kind: "timeout" }),
+  runThreeDsMethod: () => Promise.resolve({ kind: "timeout" }),
+  runAuthorize: () => Promise.resolve({ kind: "timeout" }),
 };
 
 function engineConfig(
@@ -179,6 +181,8 @@ describe("createSessionEngine", () => {
             });
           });
         },
+        runThreeDsMethod: () => Promise.resolve({ kind: "timeout" }),
+        runAuthorize: () => Promise.resolve({ kind: "timeout" }),
       };
       const { config } = engineConfig(
         (request) =>
@@ -214,6 +218,8 @@ describe("createSessionEngine", () => {
           return Promise.resolve({ accepted: true });
         },
         runDdc: () => Promise.resolve({ kind: "timeout" }),
+        runThreeDsMethod: () => Promise.resolve({ kind: "timeout" }),
+        runAuthorize: () => Promise.resolve({ kind: "timeout" }),
       };
       const { config } = engineConfig(
         (request) =>

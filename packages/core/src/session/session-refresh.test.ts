@@ -109,6 +109,8 @@ async function start(
       host: {
         navigate: () => Promise.resolve({ accepted: false }),
         runDdc: () => Promise.resolve({ kind: "timeout" }),
+        runThreeDsMethod: () => Promise.resolve({ kind: "timeout" }),
+        runAuthorize: () => Promise.resolve({ kind: "timeout" }),
       },
     },
     nextId: () => "req-1",

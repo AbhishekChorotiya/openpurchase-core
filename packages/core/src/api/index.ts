@@ -7,6 +7,16 @@ export type * from "./wire/index.js";
 export { type Credential, type CredentialInput, parseCredential } from "./credential.js";
 export { createV1Gateway, type PaymentsGateway } from "./payments-gateway.js";
 export type { PaymentUpdate } from "./readers/payment.js";
+export {
+  type HiddenIframeInvoke,
+  type MethodIndicator,
+  type PollStatus,
+  readHiddenIframeInvoke,
+  readThreeDsInvoke,
+  type ThreeDsAuthentication,
+  type ThreeDsInvoke,
+  type ThreeDsMethod,
+} from "./readers/three-ds.js";
 export type { ClientInfo } from "./http/api-client.js";
 export { type ApiFailure, toOpError } from "./map-api-failure.js";
 export type { ContractIssue } from "./readers/tolerant.js";

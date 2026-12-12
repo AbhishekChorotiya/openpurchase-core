@@ -24,9 +24,9 @@ import {
   retry,
   revealSensitive,
   type Sensitive,
-  timeoutSignal,
+  pausableTimeoutSignal,
 } from "../lib/index.js";
-import type { ClockPort, DevicePort, NextActionHost } from "../ports/index.js";
+import type { ClockPort, DevicePort, NextActionHost, NextActionPresenter } from "../ports/index.js";
 import { type Logger, safe } from "../telemetry/index.js";
 import type { ConfirmResult } from "../public/index.js";
 import { runNextActions } from "./next-action/run-next-actions.js";
@@ -65,6 +65,10 @@ export interface ConfirmDeps {
   readonly messages: (code: OpErrorCode) => string;
   readonly logger: Logger;
   readonly host: NextActionHost;
+  // Shows the 3DS challenge and frame redirects; absent where the platform has no visible surface.
+  readonly presenter?: NextActionPresenter | undefined;
+  // The API base URL's origin, for checking where backend result pages post from.
+  readonly apiOrigin?: string | undefined;
   // Aborted by destroy(): ends every wait the confirm is in.
   readonly signal: AbortSignal;
   // Dev builds only: backend URLs on http://localhost.
@@ -78,7 +82,8 @@ const RECONCILE_BACKOFF: Backoff = { initialMs: 1000, factor: 2, maxAttempts: 5 
 // Sentinel thrown inside `retry` while the payment's outcome is still open.
 const OUTCOME_OPEN = new Error("Payment outcome is still open");
 
-// Below the loader's 120 s confirm timer, so the engine answers before the loader gives up.
+// Pauses while the customer is busy with a presented view (a 3DS challenge, capped at 10 min there), so the
+// loader's confirm timer must cover that cap plus this deadline.
 const CONFIRM_DEADLINE_MS = 100_000;
 
 export async function runConfirm(
@@ -138,7 +143,7 @@ export async function runConfirm(
     trigger: "headless",
   });
   const handledTypes: ReturnType<typeof safe>[] = [];
-  const deadline = timeoutSignal(CONFIRM_DEADLINE_MS, { clock, signal: deps.signal });
+  const deadline = pausableTimeoutSignal(CONFIRM_DEADLINE_MS, { clock, signal: deps.signal });
   let result: ConfirmResult;
   try {
     result = await confirmCard();
@@ -213,10 +218,13 @@ export async function runConfirm(
           {
             gateway,
             host,
+            presenter: deps.presenter,
             clock,
             logger,
             signal: deadline.signal,
             engineSignal: deps.signal,
+            deadline,
+            apiOrigin: deps.apiOrigin,
             urlPolicy: { allowLocalHttp: deps.allowLocalHttp, sdkOrigin: deps.sdkOrigin },
             returnUrl,
             handledTypes,

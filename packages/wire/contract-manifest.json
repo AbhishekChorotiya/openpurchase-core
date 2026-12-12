@@ -75,7 +75,8 @@
               },
               { "type": "null" }
             ]
-          }
+          },
+          "is_iframe_redirection_enabled": { "type": ["boolean", "null"] }
         },
         "required": ["payment_id", "status", "amount", "currency"]
       }
@@ -103,9 +104,66 @@
               },
               { "type": "null" }
             ]
-          }
+          },
+          "is_iframe_redirection_enabled": { "type": ["boolean", "null"] }
         },
         "required": ["payment_id", "status", "amount", "currency"]
+      }
+    },
+    "threeDsAuthentication": {
+      "method": "POST",
+      "path": "/payments/{payment_id}/3ds/authentication",
+      "reads": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "trans_status": { "type": "string" },
+          "acs_url": { "type": ["string", "null"] },
+          "challenge_request": {
+            "anyOf": [{ "type": "string", "maxLength": 8192 }, { "type": "null" }]
+          },
+          "challenge_request_key": { "type": ["string", "null"] }
+        },
+        "required": ["trans_status"]
+      }
+    },
+    "completeAuthorize": {
+      "method": "POST",
+      "path": "/payments/{payment_id}/complete_authorize",
+      "reads": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "payment_id": { "type": "string" },
+          "status": { "type": "string" },
+          "amount": { "type": "number" },
+          "currency": { "type": "string" },
+          "unified_code": { "type": ["string", "null"] },
+          "unified_message": { "type": ["string", "null"] },
+          "next_action": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": { "type": { "type": "string" } },
+                "required": ["type"],
+                "additionalProperties": {}
+              },
+              { "type": "null" }
+            ]
+          },
+          "is_iframe_redirection_enabled": { "type": ["boolean", "null"] }
+        },
+        "required": ["payment_id", "status", "amount", "currency"]
+      }
+    },
+    "pollStatus": {
+      "method": "GET",
+      "path": "/poll/status/{poll_id}",
+      "reads": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": { "poll_id": { "type": ["string", "null"] }, "status": { "type": "string" } },
+        "required": ["status"]
       }
     }
   },

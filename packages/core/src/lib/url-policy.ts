@@ -72,6 +72,15 @@ export function checkBackendUrl(raw: string, options: UrlPolicyOptions = {}): Ur
   return checked;
 }
 
+// The origin of an already-trusted URL (the configured API base), or undefined when it does not parse.
+export function originOf(raw: string): string | undefined {
+  try {
+    return new URL(raw).origin;
+  } catch {
+    return undefined;
+  }
+}
+
 // The merchant's returnUrl: https, or http for local development.
 export function checkReturnUrl(raw: string): UrlCheck {
   return checkUrl(raw, MAX_RETURN_URL_LENGTH, isLocalHost);

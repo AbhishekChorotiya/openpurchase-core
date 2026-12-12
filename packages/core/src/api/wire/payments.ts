@@ -10,6 +10,8 @@ export interface PaymentsResponseWire {
   readonly unified_message?: string | null | undefined;
   // Read loosely: the payload shape depends on `type` and is parsed by the next-action resolvers.
   readonly next_action?: (NextActionPayloadWire & { readonly type: string }) | null | undefined;
+  // Set by the merchant's server: a redirect page may load in a frame instead of replacing the page.
+  readonly is_iframe_redirection_enabled?: boolean | null | undefined;
 }
 
 export type NextActionPayloadWire = Readonly<Record<string, unknown>>;
@@ -81,4 +83,61 @@ interface BrowserInformationWire {
   readonly java_enabled: boolean;
   readonly java_script_enabled: boolean;
   readonly accept_language: string;
+}
+
+// The 3DS method layout of `three_ds_invoke`: nested in `three_ds_method_details`, or (older backends) flat on `three_ds_data`.
+interface ThreeDsMethodDetailsWire {
+  readonly three_ds_method_data_submission?: boolean | null | undefined;
+  readonly three_ds_method_data?: string | null | undefined;
+  readonly three_ds_method_url?: string | null | undefined;
+  readonly three_ds_method_key?: string | null | undefined;
+  readonly consume_post_message_for_three_ds_method_completion?: boolean | null | undefined;
+}
+
+// `three_ds_invoke.three_ds_data`. The spec's own type drifts from what the backend sends (doc 11 §5), so this is hand-written and read loosely.
+export interface ThreeDsDataWire extends ThreeDsMethodDetailsWire {
+  readonly three_ds_authentication_url?: string | null | undefined;
+  readonly three_ds_authorize_url?: string | null | undefined;
+  readonly three_ds_method_details?: ThreeDsMethodDetailsWire | null | undefined;
+  readonly message_version?: string | null | undefined;
+  readonly directory_server_id?: string | null | undefined;
+}
+
+// `invoke_hidden_iframe.iframe_data`.
+export interface IframeDataWire {
+  readonly three_ds_method_url?: string | null | undefined;
+  readonly three_ds_method_data_submission?: boolean | null | undefined;
+  readonly three_ds_method_data?: string | null | undefined;
+  readonly method_key?: string | null | undefined;
+  readonly directory_server_id?: string | null | undefined;
+  readonly message_version?: string | null | undefined;
+}
+
+// The flat 3DS method fields are not in the pinned spec's type.
+export type ThreeDsDataNotInSpec = `three_ds_data.${string}` | `iframe_data.${string}`;
+
+// E6 body. `client_secret` is added by the API client; `sdk_information` is for React Native only.
+export interface ExternalAuthenticationRequestWire {
+  readonly device_channel: "BRW";
+  readonly threeds_method_comp_ind: "Y" | "N" | "U";
+}
+
+// E6 response. `trans_status` and the challenge fields drive the flow; the rest is never read.
+// SECURITY: challenge_request is the creq; it must never be logged.
+export interface ExternalAuthenticationResponseWire {
+  readonly trans_status: string;
+  readonly acs_url?: string | null | undefined;
+  readonly challenge_request?: string | null | undefined;
+  readonly challenge_request_key?: string | null | undefined;
+}
+
+// E7 body. `client_secret` is added by the API client.
+export interface CompleteAuthorizeRequestWire {
+  readonly threeds_method_comp_ind: "Y" | "N" | "U";
+}
+
+// E8 response.
+export interface PollStatusResponseWire {
+  readonly poll_id?: string | null | undefined;
+  readonly status: string;
 }
