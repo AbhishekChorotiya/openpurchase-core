@@ -86,6 +86,13 @@ describe("redirectModeHref", () => {
     expect(redirectModeHref(raw, RETURN)).toBeUndefined();
   });
 
+  it("requires every duplicate returnUrl pair to be present", () => {
+    const dup = "https://merchant.test/return?a=1&a=1";
+    expect(redirectModeHref(dup, dup)).toBe(dup);
+    expect(redirectModeHref("https://merchant.test/return?a=1", dup)).toBeUndefined();
+    expect(redirectModeHref(`${dup}&a=1`, dup)).toBeUndefined();
+  });
+
   it("rejects everything without a valid returnUrl", () => {
     expect(redirectModeHref("javascript:x", "javascript:x")).toBeUndefined();
     expect(redirectModeHref(RETURN, undefined)).toBeUndefined();

@@ -114,6 +114,21 @@ describe("redactAttributes", () => {
     });
   });
 
+  it("redacts nested arrays of objects and cuts them at depth 5", () => {
+    expect(redactAttributes({ list: [{ email: "a@b.co", ok: 1 }, [[[[[1]]]]]] })).toEqual({
+      list: [{ email: "[REDACTED]", ok: 1 }, [[[["[DEPTH]"]]]]],
+    });
+  });
+
+  it("keeps integers just under 1e12 and redacts exactly 1e12 and negatives", () => {
+    expect(redactAttributes({ a: 999_999_999_999, b: 1e12, c: -1e12, d: 1.5e12 + 0.5 })).toEqual({
+      a: 999_999_999_999,
+      b: "[PAN]",
+      c: "[PAN]",
+      d: 1_500_000_000_000.5,
+    });
+  });
+
   it("marks cycles but allows the same object twice side by side", () => {
     interface Cyclic {
       self?: Cyclic;

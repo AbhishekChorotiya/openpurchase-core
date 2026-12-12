@@ -7,6 +7,8 @@ const MAX_SCAN_LENGTH = 1024;
 const MAX_DEPTH = 5;
 const MAX_ITEMS = 50;
 const REDACTED = "[REDACTED]";
+// A card number passed as a number has at least 13 digits.
+const MIN_PAN_LIKE_INTEGER = 1e12;
 
 // SECURITY: key denylist (doc 08 §6); 5+ letter terms match anywhere, shorter ones only a word's start.
 const DENIED_KEY_TERMS: readonly string[] = [
@@ -102,28 +104,43 @@ function redactValue(
 
   ancestors.add(value);
   try {
-    if (Array.isArray(value)) {
-      return value
-        .slice(0, MAX_ITEMS)
-        .map((item: unknown) => redactValue(item, depth + 1, ancestors) ?? null);
-    }
-    const result: Record<string, TelemetryValue> = {};
-    for (const [key, item] of Object.entries(value).slice(0, MAX_ITEMS)) {
-      const redacted = isDeniedKey(key) ? REDACTED : redactValue(item, depth + 1, ancestors);
-      // SECURITY: keys of free-form objects can be data too (`{ "4242…": 1 }`).
-      if (redacted !== undefined) result[redactString(key)] = redacted;
-    }
-    return result;
+    return Array.isArray(value)
+      ? redactArray(value, depth, ancestors)
+      : redactObject(value, depth, ancestors);
   } finally {
     // Only ancestors count as cycles; the same object may appear twice side by side.
     ancestors.delete(value);
   }
 }
 
+function redactArray(
+  items: readonly unknown[],
+  depth: number,
+  ancestors: WeakSet<object>,
+): TelemetryValue[] {
+  return items
+    .slice(0, MAX_ITEMS)
+    .map((item: unknown) => redactValue(item, depth + 1, ancestors) ?? null);
+}
+
+function redactObject(
+  object: object,
+  depth: number,
+  ancestors: WeakSet<object>,
+): Record<string, TelemetryValue> {
+  const result: Record<string, TelemetryValue> = {};
+  for (const [key, item] of Object.entries(object).slice(0, MAX_ITEMS)) {
+    const redacted = isDeniedKey(key) ? REDACTED : redactValue(item, depth + 1, ancestors);
+    // SECURITY: keys of free-form objects can be data too (`{ "4242…": 1 }`).
+    if (redacted !== undefined) result[redactString(key)] = redacted;
+  }
+  return result;
+}
+
 function redactNumber(value: number): TelemetryValue {
   if (!Number.isFinite(value)) return null;
   // SECURITY: a card number passed as a number still has 13+ digits.
-  return Number.isInteger(value) && Math.abs(value) >= 1e12 ? "[PAN]" : value;
+  return Number.isInteger(value) && Math.abs(value) >= MIN_PAN_LIKE_INTEGER ? "[PAN]" : value;
 }
 
 function isDeniedKey(key: string): boolean {

@@ -103,23 +103,39 @@ export function redirectModeHref(raw: string, returnUrl: string | undefined): st
   if (!expected.ok || !actual.ok) return undefined;
   const { url: base } = expected;
   const { url } = actual;
-  if (url.origin !== base.origin || url.pathname !== base.pathname || url.hash !== base.hash) {
-    return undefined;
-  }
+  if (!hasSameLocation(url, base)) return undefined;
 
-  const extras = queryPairs(url);
-  const baseKeys = new Set<string>();
-  for (const [key, value] of queryPairs(base)) {
-    baseKeys.add(key);
+  const basePairs = queryPairs(base);
+  const extras = removeBaseQuery(queryPairs(url), basePairs);
+  if (extras === undefined) return undefined;
+  const baseKeys = new Set(basePairs.map(([key]) => key));
+  return areOnlyBackendParams(extras, baseKeys) ? url.href : undefined;
+}
+
+function hasSameLocation(url: ParsedUrl, base: ParsedUrl): boolean {
+  return url.origin === base.origin && url.pathname === base.pathname && url.hash === base.hash;
+}
+
+// Each of the base's pairs must appear once in `pairs`; returns what is left, or undefined when one is missing.
+function removeBaseQuery(
+  pairs: [string, string][],
+  basePairs: [string, string][],
+): [string, string][] | undefined {
+  const extras = [...pairs];
+  for (const [key, value] of basePairs) {
     const index = extras.findIndex(([k, v]) => k === key && v === value);
     if (index === -1) return undefined;
     extras.splice(index, 1);
   }
+  return extras;
+}
+
+// Extra keys must be the backend's params, each at most once and never one the returnUrl already carries.
+function areOnlyBackendParams(extras: [string, string][], baseKeys: ReadonlySet<string>): boolean {
   const seen = new Set<string>();
-  const isAllowed = extras.every(([key]) => {
+  return extras.every(([key]) => {
     const isFresh = !seen.has(key) && !baseKeys.has(key);
     seen.add(key);
     return isFresh && REDIRECT_MODE_PARAMS.has(key);
   });
-  return isAllowed ? url.href : undefined;
 }
