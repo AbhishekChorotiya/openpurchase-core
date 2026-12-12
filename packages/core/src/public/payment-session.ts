@@ -1,6 +1,7 @@
 // Public types for a payment session.
 import type { AvailablePaymentMethod, PaymentSummary } from "../domain/index.js";
 import type { OpError } from "../errors/index.js";
+import type { ElementsOptions } from "./appearance.js";
 import type { CardFieldElement, Elements } from "./elements.js";
 import type { SavedPaymentMethod } from "./saved-payment-method.js";
 
@@ -72,8 +73,13 @@ export interface PaymentSession {
   readonly paymentMethods: readonly AvailablePaymentMethod[];
   /** The customer's saved payment methods, masked. Empty for a guest or a customer without any. */
   readonly savedPaymentMethods: readonly SavedPaymentMethod[];
-  /** Creates the secure input elements (the card element and the split card fields) for this session. */
-  elements(): Elements;
+  /**
+   * Creates the secure input elements (the card element and the split card fields) for this session.
+   * Every call returns the same instance. With `options` it applies them like `elements.update(options)`;
+   * without, it leaves the current appearance and locale alone.
+   * @throws IntegrationError `invalid_option` when the options are malformed or too large
+   */
+  elements(options?: ElementsOptions): Elements;
   /**
    * Pays with the card the customer entered in the mounted card fields, or with a saved card.
    * Expected failures (invalid card, decline) come back in `ConfirmResult.error`.

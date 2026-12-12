@@ -1,5 +1,6 @@
 // Public types for secure input elements (the card element and the split card fields) and their factory.
 import type { OpErrorCode } from "../errors/index.js";
+import type { ElementsOptions } from "./appearance.js";
 import type { CardBrand } from "./card-brand.js";
 
 /** Anything that can be mounted into: an `HTMLElement` is assignable. Keeps core free of the DOM lib. */
@@ -83,6 +84,14 @@ export type SecureFieldType = "card" | "cardNumber" | "cardExpiry" | "cardCvc" |
 
 /** Creates the secure input elements of one session. */
 export interface Elements {
+  /**
+   * Changes how the session's elements look or which language they use. An omitted key stays as it is,
+   * a given key replaces its previous value, and `{}` resets that key. It reaches mounted elements,
+   * elements created later and the verification overlay.
+   * @since 0.1.0
+   * @throws IntegrationError `invalid_option` when the options are malformed or too large
+   */
+  update(options: ElementsOptions): void;
   /**
    * Creates the combined card element.
    * @throws IntegrationError `element_conflict` when the session already has a card element or a split card field

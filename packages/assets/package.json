@@ -15,10 +15,16 @@
   ],
   "exports": {
     "./tokens.css": "./dist/tokens.css",
+    "./tokens.json": "./dist/tokens.json",
+    "./locales/en.json": "./locales/en.json",
+    "./locales/ar.json": "./locales/ar.json",
+    "./locales/en.errors.json": "./dist/locales/en.errors.json",
+    "./locales/ar.errors.json": "./dist/locales/ar.errors.json",
     "./package.json": "./package.json"
   },
   "scripts": {
-    "build": "node scripts/build-tokens.js"
+    "build": "node scripts/build-tokens.js",
+    "test": "node scripts/build-tokens.js && node --test scripts/"
   },
   "devDependencies": {
     "style-dictionary": "catalog:"

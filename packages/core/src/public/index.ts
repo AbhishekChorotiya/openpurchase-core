@@ -14,6 +14,18 @@ export {
   type IntegrationErrorCode,
   isOpError,
 } from "../errors/index.js";
+export type {
+  AllowedCssProperty,
+  Appearance,
+  DesignTokens,
+  ElementsOptions,
+  FontSource,
+  PartName,
+  PartPseudo,
+  PartSelector,
+  PartState,
+  PartStyle,
+} from "./appearance.js";
 export type { CardBrand } from "./card-brand.js";
 export type {
   CardCvcOptions,
