@@ -20,6 +20,13 @@ export {
 export type { ClientInfo } from "./http/api-client.js";
 export { type ApiFailure, toOpError } from "./map-api-failure.js";
 export type { ContractIssue } from "./readers/tolerant.js";
+export {
+  readSdkConfig,
+  type SdkConfig,
+  type SdkConfigPaymentMethod,
+  type SdkConfigRaw,
+  type SensitiveSdkConfigRaw,
+} from "./readers/sdk-config.js";
 export type { PaymentMethodList } from "./readers/payment-method-list.js";
 export type {
   ConfirmIntentInput,

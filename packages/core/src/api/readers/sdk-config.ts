@@ -1,0 +1,185 @@
+// Wire-to-domain reader for E2, the SDK config: connector rules per payment method plus the raw config M2's form builder decodes.
+import * as z from "zod";
+
+import type { SdkConfigWire, SdkPaymentMethodWire } from "../wire/index.js";
+import { type ContractReporter, readEnum, reportSchemaMismatch } from "./tolerant.js";
+
+// Shallow on purpose: the body is about 640 KB, and the form builder validates the keys it uses (M2).
+const rawConfigsSchema = z.object({
+  contexts: z.array(z.unknown()),
+  overrides: z.record(z.string(), z.unknown()),
+  default_configs: z.record(z.string(), z.unknown()),
+  dimensions: z.record(z.string(), z.unknown()).nullish(),
+});
+
+const lenientBoolean = z.boolean().nullish().catch(undefined);
+
+const profileSchema = z.object({
+  // A non-boolean flag reads as false instead of failing the config.
+  collect_shipping_details_from_wallet_connector: lenientBoolean,
+  collect_billing_details_from_wallet_connector: lenientBoolean,
+  always_collect_billing_details_from_wallet_connector: lenientBoolean,
+  always_collect_shipping_details_from_wallet_connector: lenientBoolean,
+  vaulting_action: z.string().nullish().catch(undefined),
+});
+
+// Also exported into contract-manifest.json. `payment_methods` items are read one by one.
+export const sdkConfigSchema: z.ZodType<SdkConfigWire> = z.object({
+  raw_configs: rawConfigsSchema,
+  // Tolerant: an unexpected shape here must not cost the whole config.
+  context_used: z
+    .object({ connector: z.array(z.string()).nullish().catch(undefined) })
+    .nullish()
+    .catch(undefined),
+  payment_methods: z.array(z.unknown()).nullish(),
+  account_config: z.object({ profile: profileSchema.nullish() }).nullish(),
+});
+
+const paymentMethodSchema: z.ZodType<SdkPaymentMethodWire> = z.object({
+  payment_method: z.string(),
+  payment_method_types: z.array(
+    z.object({
+      payment_method_type: z.string(),
+      payment_method_criteria: z.string().nullish(),
+      criteria_rules: z
+        .array(
+          z.object({
+            criteria_value: z.string(),
+            eligible_connectors: z.array(z.string()),
+          }),
+        )
+        .nullish(),
+    }),
+  ),
+});
+
+const VAULTING_ACTIONS = ["tokenize", "skip"] as const;
+const CRITERIA = ["card_network", "bank_name", "payment_experience"] as const;
+
+type VaultingAction = (typeof VAULTING_ACTIONS)[number];
+type SdkConfigCriteria = (typeof CRITERIA)[number];
+
+export interface SdkConfigRaw {
+  readonly contexts: readonly unknown[];
+  readonly overrides: Readonly<Record<string, unknown>>;
+  readonly defaultConfigs: Readonly<Record<string, unknown>>;
+  readonly dimensions: Readonly<Record<string, unknown>>;
+}
+
+// SECURITY: the raw config holds merchant and profile ids inside context conditions. A private field keeps it out of
+// JSON.stringify, spreads, Object.entries and console dumps (`markSensitive` is compile-time only, so it cannot do this).
+// Only the form builder calls `reveal()`; never log it, put it in a snapshot, protocol message or error.
+export class SensitiveSdkConfigRaw {
+  readonly #value: SdkConfigRaw;
+
+  constructor(value: SdkConfigRaw) {
+    this.#value = value;
+  }
+
+  reveal(): SdkConfigRaw {
+    return this.#value;
+  }
+
+  toJSON(): string {
+    return "[redacted]";
+  }
+
+  toString(): string {
+    return "[redacted]";
+  }
+}
+
+export interface SdkConfigPaymentMethod {
+  readonly paymentMethod: string;
+  // Unknown values are kept as the backend sent them.
+  readonly paymentMethodType: string;
+  readonly criteria: SdkConfigCriteria | undefined;
+  readonly rules: readonly { readonly value: string; readonly connectors: readonly string[] }[];
+}
+
+export interface SdkConfig {
+  readonly vaultingAction: VaultingAction;
+  readonly profile: {
+    readonly collectShippingFromWallet: boolean;
+    readonly collectBillingFromWallet: boolean;
+    readonly alwaysCollectBillingFromWallet: boolean;
+    readonly alwaysCollectShippingFromWallet: boolean;
+  };
+  readonly connectors: readonly string[];
+  readonly paymentMethods: readonly SdkConfigPaymentMethod[];
+  // Opaque until M2's decoder.
+  readonly raw: SensitiveSdkConfigRaw;
+  readonly counts: {
+    readonly contexts: number;
+    readonly overrides: number;
+    readonly defaultConfigs: number;
+  };
+}
+
+// Returns undefined (and reports) when the response has no usable `raw_configs`.
+// SECURITY: reports carry paths and constants only, never a connector, id or condition value.
+export function readSdkConfig(body: unknown, report: ContractReporter): SdkConfig | undefined {
+  const parsed = sdkConfigSchema.safeParse(body);
+  if (!parsed.success) {
+    reportSchemaMismatch(report, "sdkConfig", parsed.error);
+    return undefined;
+  }
+  const { raw_configs: raw, context_used: used, account_config: account } = parsed.data;
+  const profile = account?.profile;
+  return {
+    vaultingAction: readEnum(profile?.vaulting_action ?? "skip", VAULTING_ACTIONS, {
+      location: "account_config.profile.vaulting_action",
+      fallback: "skip",
+      report,
+    }),
+    profile: {
+      collectShippingFromWallet: profile?.collect_shipping_details_from_wallet_connector === true,
+      collectBillingFromWallet: profile?.collect_billing_details_from_wallet_connector === true,
+      alwaysCollectBillingFromWallet:
+        profile?.always_collect_billing_details_from_wallet_connector === true,
+      alwaysCollectShippingFromWallet:
+        profile?.always_collect_shipping_details_from_wallet_connector === true,
+    },
+    connectors: used?.connector ?? [],
+    paymentMethods: readPaymentMethods(parsed.data.payment_methods ?? [], report),
+    raw: new SensitiveSdkConfigRaw({
+      contexts: raw.contexts,
+      overrides: raw.overrides,
+      defaultConfigs: raw.default_configs,
+      dimensions: raw.dimensions ?? {},
+    }),
+    counts: {
+      contexts: raw.contexts.length,
+      overrides: Object.keys(raw.overrides).length,
+      defaultConfigs: Object.keys(raw.default_configs).length,
+    },
+  };
+}
+
+function readPaymentMethods(
+  items: readonly unknown[],
+  report: ContractReporter,
+): SdkConfigPaymentMethod[] {
+  return items.flatMap((item) => {
+    const parsed = paymentMethodSchema.safeParse(item);
+    if (!parsed.success) {
+      reportSchemaMismatch(report, "sdkConfig", parsed.error, "payment_methods[].");
+      return [];
+    }
+    return parsed.data.payment_method_types.map((type) => ({
+      paymentMethod: parsed.data.payment_method,
+      paymentMethodType: type.payment_method_type,
+      criteria: type.payment_method_criteria
+        ? readEnum(type.payment_method_criteria, CRITERIA, {
+            location: "payment_methods.payment_method_criteria",
+            fallback: undefined,
+            report,
+          })
+        : undefined,
+      rules: (type.criteria_rules ?? []).map((rule) => ({
+        value: rule.criteria_value,
+        connectors: rule.eligible_connectors,
+      })),
+    }));
+  });
+}

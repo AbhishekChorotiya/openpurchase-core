@@ -55,6 +55,8 @@ interface CallOptions {
   readonly query?: Readonly<Record<string, string>>;
   readonly body?: object;
   readonly headers?: Readonly<Record<string, string>>;
+  // Stops the call and its retries; the result is then a transport failure.
+  readonly signal?: AbortSignal | undefined;
 }
 
 interface ApiClient {
@@ -143,9 +145,10 @@ export function createApiClient({
   const sendOnce = async (
     endpoint: EndpointSpec,
     request: PreparedRequest,
+    signal: AbortSignal | undefined,
   ): Promise<ApiResponse> => {
     const requestId = nextId();
-    const timeout = timeoutSignal(endpoint.timeoutMs, { clock });
+    const timeout = timeoutSignal(endpoint.timeoutMs, { clock, signal });
     let response;
     try {
       response = await http.send({
@@ -171,16 +174,18 @@ export function createApiClient({
   const sendWithRetry = async (
     endpoint: EndpointSpec,
     request: PreparedRequest,
+    signal: AbortSignal | undefined,
   ): Promise<ApiResponse> => {
     try {
       return await retry(
         async () => {
-          const response = await sendOnce(endpoint, request);
+          const response = await sendOnce(endpoint, request, signal);
           if (isServerError(response.status)) throw new RetryableStatus(response);
           return response;
         },
         {
           clock,
+          signal,
           backoff: RETRY_BACKOFF,
           shouldRetry: (error) =>
             error instanceof ApiTransportError || error instanceof RetryableStatus,
@@ -197,7 +202,9 @@ export function createApiClient({
     async send(endpointId, pathParams, options = {}) {
       const endpoint = ENDPOINTS[endpointId];
       const request = buildRequest(endpoint, pathParams, options);
-      return endpoint.isIdempotent ? sendWithRetry(endpoint, request) : sendOnce(endpoint, request);
+      return endpoint.isIdempotent
+        ? sendWithRetry(endpoint, request, options.signal)
+        : sendOnce(endpoint, request, options.signal);
     },
   };
 }

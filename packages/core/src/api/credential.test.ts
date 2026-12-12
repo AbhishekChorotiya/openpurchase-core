@@ -51,6 +51,7 @@ describe("parseCredential with sdkAuthorization", () => {
       type: "sdkAuthorization",
       paymentId: "pay_1",
       token: TOKENS.good,
+      hasPaymentIdInToken: true,
     });
   });
 
@@ -60,6 +61,15 @@ describe("parseCredential with sdkAuthorization", () => {
 
   it("falls back to the client secret for the payment id", () => {
     expect(parseCredential({ sdkAuthorization: TOKENS.noPaymentId }, KEY).paymentId).toBe("pay_77");
+  });
+
+  it("says whether the token carries its own payment id (E2 needs it)", () => {
+    expect(parseCredential({ sdkAuthorization: TOKENS.good }, KEY)).toMatchObject({
+      hasPaymentIdInToken: true,
+    });
+    expect(parseCredential({ sdkAuthorization: TOKENS.noPaymentId }, KEY)).toMatchObject({
+      hasPaymentIdInToken: false,
+    });
   });
 
   it("rejects a token made for another publishable key", () => {

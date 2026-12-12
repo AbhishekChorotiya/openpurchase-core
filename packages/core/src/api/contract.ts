@@ -5,6 +5,7 @@ import { type EndpointId, ENDPOINTS } from "./http/endpoints.js";
 import { errorEnvelopeSchema } from "./readers/api-error.js";
 import { paymentSchema } from "./readers/payment.js";
 import { paymentMethodListSchema } from "./readers/payment-method-list.js";
+import { sdkConfigSchema } from "./readers/sdk-config.js";
 import { authenticationSchema, pollStatusSchema } from "./readers/three-ds.js";
 
 // Add the reader schema of every new endpoint here; scripts/contract-manifest.js consumes this.
@@ -21,6 +22,7 @@ export const CONTRACT: {
     threeDsAuthentication: authenticationSchema,
     completeAuthorize: paymentSchema,
     pollStatus: pollStatusSchema,
+    sdkConfig: sdkConfigSchema,
   },
   errorEnvelope: errorEnvelopeSchema,
 };

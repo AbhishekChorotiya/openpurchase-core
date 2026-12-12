@@ -1,6 +1,7 @@
 // Tests for createSessionEngine's load and error paths.
 import { describe, expect, it, vi } from "vitest";
 
+import { SDK_CONFIG_BODY } from "./sdk-config-fixture.js";
 import { IntegrationError } from "../errors/index.js";
 import { markSensitive, ok } from "../lib/index.js";
 import type { HttpRequest, HttpResponse, NextActionHost } from "../ports/index.js";
@@ -21,15 +22,25 @@ const idleHost: NextActionHost = {
   runAuthorize: () => Promise.resolve({ kind: "timeout" }),
 };
 
+const isSdkConfigRequest = (request: HttpRequest): boolean =>
+  request.url.includes("/v1/sdk/configs/");
+
+// Most tests do not care about E2: it answers with the small fake config..
+type SdkConfigResponder = (request: HttpRequest) => HttpResponse | Promise<HttpResponse>;
+
 function engineConfig(
   respond: (request: HttpRequest) => HttpResponse,
   extra: Partial<SessionEngineConfig> = {},
   host: NextActionHost = idleHost,
+  respondSdkConfig: SdkConfigResponder = () => json(200, SDK_CONFIG_BODY),
 ): {
   config: SessionEngineConfig;
+  // E1 and the other non-E2 requests; E2 is routed by path to `sdkConfigRequests`.
   requests: HttpRequest[];
+  sdkConfigRequests: HttpRequest[];
 } {
   const requests: HttpRequest[] = [];
+  const sdkConfigRequests: HttpRequest[] = [];
   const config: SessionEngineConfig = {
     publishableKey: "pk_snd_123",
     credential: { clientSecret: "pay_123_secret_abc" }, // gitleaks:allow
@@ -39,6 +50,10 @@ function engineConfig(
     ports: {
       http: {
         send: (request) => {
+          if (isSdkConfigRequest(request)) {
+            sdkConfigRequests.push(request);
+            return Promise.resolve(respondSdkConfig(request));
+          }
           requests.push(request);
           return Promise.resolve(respond(request));
         },
@@ -62,7 +77,7 @@ function engineConfig(
     logger: noopLogger,
     ...extra,
   };
-  return { config, requests };
+  return { config, requests, sdkConfigRequests };
 }
 
 const json = (status: number, body: unknown): HttpResponse => ({
@@ -161,13 +176,16 @@ describe("createSessionEngine", () => {
         logger: { ...noopLogger, log: (...args: unknown[]) => void calls.push(args) },
       };
     };
+    // E2's own records are checked in the sdk config tests.
+    const sessionCalls = (calls: unknown[][]): unknown[][] =>
+      calls.filter(([name]) => !String(name).startsWith("forms."));
 
     it("logs session.ready with the method counts and the load duration", async () => {
       const { logger, calls } = recordingLogger();
       const { config } = engineConfig(() => json(200, listBody()), { logger });
       const result = await createSessionEngine(config);
       if (!result.ok) throw new Error("expected the engine to load");
-      expect(calls).toEqual([
+      expect(sessionCalls(calls)).toEqual([
         [
           "session.ready",
           {
@@ -185,7 +203,7 @@ describe("createSessionEngine", () => {
       const { config } = engineConfig(() => json(400, { error: { code: "IR_08" } }), { logger });
       const result = await createSessionEngine(config);
       if (!result.ok) throw new Error("an expired session still resolves");
-      expect(calls).toEqual([["session.expired", { reason: "backend" }, "WARN"]]);
+      expect(sessionCalls(calls)).toEqual([["session.expired", { reason: "backend" }, "WARN"]]);
       result.value.destroy();
     });
   });
@@ -213,7 +231,12 @@ describe("createSessionEngine", () => {
 
     it("expires the session and logs the timer reason when the backend says IR_08", async () => {
       const calls: unknown[][] = [];
-      const logger: Logger = { ...noopLogger, log: (...args: unknown[]) => void calls.push(args) };
+      const logger: Logger = {
+        ...noopLogger,
+        log: (...args: unknown[]) => {
+          if (!String(args[0]).startsWith("forms.")) calls.push(args);
+        },
+      };
       let isExpiredResponse = false;
       const result = await readyEngine(
         () => (isExpiredResponse ? json(400, { error: { code: "IR_08" } }) : json(200, listBody())),

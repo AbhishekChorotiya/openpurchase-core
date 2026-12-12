@@ -58,6 +58,7 @@ interface Harness {
   readonly engine: SessionEngine;
   readonly timerDelays: number[];
   readonly logs: { name: string; attributes: unknown }[];
+  // Without the E2 requests: those are routed by path and never reach `respond`.
   readonly requests: HttpRequest[];
 }
 
@@ -84,6 +85,12 @@ async function start(
     ports: {
       http: {
         send: (request) => {
+          // E2 is not what these tests are about: it answers with an empty config.
+          if (request.url.includes("/v1/sdk/configs/")) {
+            return Promise.resolve(
+              json(200, { raw_configs: { contexts: [], overrides: {}, default_configs: {} } }),
+            );
+          }
           requests.push(request);
           return Promise.resolve(respond(request, requests.length - 1));
         },

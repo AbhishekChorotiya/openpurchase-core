@@ -165,6 +165,94 @@
         "properties": { "poll_id": { "type": ["string", "null"] }, "status": { "type": "string" } },
         "required": ["status"]
       }
+    },
+    "sdkConfig": {
+      "method": "GET",
+      "path": "/v1/sdk/configs/{platform}/sdk_config.json",
+      "reads": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "raw_configs": {
+            "type": "object",
+            "properties": {
+              "contexts": { "type": "array", "items": {} },
+              "overrides": {
+                "type": "object",
+                "propertyNames": { "type": "string" },
+                "additionalProperties": {}
+              },
+              "default_configs": {
+                "type": "object",
+                "propertyNames": { "type": "string" },
+                "additionalProperties": {}
+              },
+              "dimensions": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "propertyNames": { "type": "string" },
+                    "additionalProperties": {}
+                  },
+                  { "type": "null" }
+                ]
+              }
+            },
+            "required": ["contexts", "overrides", "default_configs"]
+          },
+          "context_used": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "connector": {
+                    "anyOf": [
+                      { "type": "array", "items": { "type": "string" } },
+                      { "type": "null" }
+                    ]
+                  }
+                }
+              },
+              { "type": "null" }
+            ]
+          },
+          "payment_methods": { "anyOf": [{ "type": "array", "items": {} }, { "type": "null" }] },
+          "account_config": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "profile": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "collect_shipping_details_from_wallet_connector": {
+                            "type": ["boolean", "null"]
+                          },
+                          "collect_billing_details_from_wallet_connector": {
+                            "type": ["boolean", "null"]
+                          },
+                          "always_collect_billing_details_from_wallet_connector": {
+                            "type": ["boolean", "null"]
+                          },
+                          "always_collect_shipping_details_from_wallet_connector": {
+                            "type": ["boolean", "null"]
+                          },
+                          "vaulting_action": { "type": ["string", "null"] }
+                        }
+                      },
+                      { "type": "null" }
+                    ]
+                  }
+                }
+              },
+              { "type": "null" }
+            ]
+          }
+        },
+        "required": ["raw_configs"]
+      }
     }
   },
   "errorEnvelope": {

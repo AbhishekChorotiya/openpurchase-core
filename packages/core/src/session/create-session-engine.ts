@@ -21,6 +21,7 @@ import {
   type SessionMachineState,
   startSessionMachine,
 } from "./session-machine.js";
+import { createSdkConfigSlot, type SdkConfigState } from "./sdk-config-slot.js";
 import { createSnapshotStore, type ReadableStore } from "./snapshot-store.js";
 import type { SessionSnapshot } from "./snapshot.js";
 
@@ -52,6 +53,8 @@ export interface SessionEngine {
   confirm(options?: ConfirmOptions): Promise<ConfirmResult>;
   // Fetches the list again. A failure keeps the old list and resolves `{ error }`.
   refresh(options?: { readonly signal?: AbortSignal }): Promise<{ readonly error?: OpError }>;
+  // Engine-internal (not in the snapshot, protocol or any public type): E2, kept for the M2 form builder.
+  sdkConfig(): SdkConfigState;
   destroy(): void;
 }
 
@@ -66,9 +69,22 @@ export async function createSessionEngine(
   // Aborted by destroy(): ends a confirm that is waiting on a navigation, a frame or a poll.
   const lifetime = new AbortController();
   const actor = startSessionMachine(() => gateway.loadPaymentMethodList(), ports.clock);
+  // E2 starts in the same tick as E1 and is never awaited: initPaymentSession resolves on E1 only.
+  const sdkConfig = createSdkConfigSlot({ gateway, logger, clock: ports.clock });
+  if (credential.type === "sdkAuthorization" && !credential.hasPaymentIdInToken) {
+    // The backend rejects E2 for a token without its own payment_id, so no request is made.
+    sdkConfig.skip("no_payment_id");
+  } else {
+    sdkConfig.start();
+  }
   const loaded = await actor.settled;
 
-  if (loaded.state === "failed") return err(failedLoadToError(loaded, logger));
+  if (loaded.state === "failed") {
+    sdkConfig.dispose();
+    return err(failedLoadToError(loaded, logger));
+  }
+  // Nothing to fill for a session that has ended.
+  if (loaded.state === "expired" || loaded.state === "completed") sdkConfig.dispose();
 
   const store = createSnapshotStore(initialSnapshot(credential.paymentId, loaded));
   if (loaded.state === "expired") {
@@ -150,7 +166,9 @@ export async function createSessionEngine(
         },
         options,
       ),
+    sdkConfig: () => sdkConfig.state(),
     destroy() {
+      sdkConfig.dispose();
       lifetime.abort();
       actor.stop();
     },

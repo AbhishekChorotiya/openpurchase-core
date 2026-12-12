@@ -121,6 +121,9 @@ function uncalledGateway(): PaymentsGateway {
     pollStatus: () => {
       throw new Error("pollStatus must not be called");
     },
+    loadSdkConfig: () => {
+      throw new Error("loadSdkConfig must not be called by confirm");
+    },
   };
 }
 
@@ -155,6 +158,9 @@ function stubGateway(overrides: {
       },
       pollStatus: () => {
         throw new Error("pollStatus must not be called");
+      },
+      loadSdkConfig: () => {
+        throw new Error("loadSdkConfig must not be called by confirm");
       },
     },
     confirmCalls,

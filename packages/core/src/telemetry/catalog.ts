@@ -105,6 +105,13 @@ export interface TelemetryCatalog {
     duration_ms: number;
     sources: string[];
   };
+  // SECURITY: counts and an enum only; never a connector name, id or condition value from the config.
+  "forms.config_loaded": {
+    "openpurchase.sdk_config.context_count": number;
+    "openpurchase.sdk_config.connector_count": number;
+    "openpurchase.sdk_config.vaulting_action": string;
+    duration_ms: number;
+  };
   "forms.config_unavailable": { "error.type": string };
   "forms.rule_unknown": FormsIdAttributes;
   "forms.kind_unknown": FormsIdAttributes;

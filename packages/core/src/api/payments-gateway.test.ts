@@ -140,3 +140,63 @@ describe("pollStatus (E8)", () => {
     expect(requests[0]?.url).toContain(`client_secret=${CLIENT_SECRET}`);
   });
 });
+
+describe("loadSdkConfig (E2)", () => {
+  const config = {
+    raw_configs: { contexts: [], overrides: {}, default_configs: {} },
+    account_config: { profile: { vaulting_action: "skip" } },
+  };
+
+  it("gets the platform path with the client secret in the query", async () => {
+    const { gateway, requests } = gatewayFor(() => json(200, config));
+    const result = await gateway.loadSdkConfig();
+
+    expect(result).toMatchObject({ ok: true, value: { vaultingAction: "skip" } });
+    expect(requests).toHaveLength(1);
+    expect(requests[0]).toMatchObject({
+      method: "GET",
+      url: `https://api.example.test/v1/sdk/configs/web/sdk_config.json?client_secret=${CLIENT_SECRET}`,
+    });
+    expect(requests[0]?.headers["api-key"]).toBe("pk_snd_123");
+  });
+
+  it("keeps a path suffix of the base URL", async () => {
+    const requests: HttpRequest[] = [];
+    const gateway = createV1Gateway({
+      baseUrl: "https://proxy.example.test/hyper/",
+      publishableKey: "pk_snd_123",
+      credential: parseCredential(
+        { clientSecret: CLIENT_SECRET },
+        { publishableKey: "pk_snd_123" },
+      ),
+      client: { version: "0.0.0", source: "hyperswitch-web", platform: "ios", locale: "en" },
+      ports: {
+        http: {
+          send: (request) => {
+            requests.push(request);
+            return Promise.resolve(json(200, config));
+          },
+        },
+        clock: { now: () => 0, setTimeout: () => 0, clearTimeout: () => undefined },
+      },
+      nextId: () => "req-1",
+      messages: (code) => code,
+      reportContract: () => undefined,
+    });
+    await gateway.loadSdkConfig();
+    expect(
+      requests[0]?.url.startsWith("https://proxy.example.test/hyper/v1/sdk/configs/ios/"),
+    ).toBe(true);
+  });
+
+  it("returns a failure for a body without raw_configs and reports the path only", async () => {
+    const { gateway, issues } = gatewayFor(() => json(200, {}));
+    expect(await gateway.loadSdkConfig()).toMatchObject({
+      ok: false,
+      error: { kind: "error", error: { code: "api_unexpected_response" } },
+    });
+    expect(issues).toEqual([
+      { kind: "schema_mismatch", endpoint: "sdkConfig", path: "raw_configs" },
+    ]);
+  });
+});

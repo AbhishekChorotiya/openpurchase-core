@@ -21,6 +21,7 @@ import {
   type ThreeDsAuthentication,
 } from "./readers/three-ds.js";
 import { type PaymentMethodList, readPaymentMethodList } from "./readers/payment-method-list.js";
+import { readSdkConfig, type SdkConfig } from "./readers/sdk-config.js";
 import type { ContractReporter } from "./readers/tolerant.js";
 import type { ConfirmRequestInput } from "./requests/confirm/confirm-request-input.js";
 import { buildConfirmRequest } from "./requests/confirm/build-confirm-request.js";
@@ -48,6 +49,10 @@ export interface PaymentsGateway {
   }): Promise<Result<PaymentUpdate, ApiFailure>>;
   // E8. Idempotent, so retried; carries no client secret.
   pollStatus(input: { pollId: string }): Promise<Result<PollStatus, ApiFailure>>;
+  // E2. Idempotent, so retried. The platform segment comes from the client info.
+  loadSdkConfig(options?: {
+    readonly signal?: AbortSignal;
+  }): Promise<Result<SdkConfig, ApiFailure>>;
 }
 
 interface PaymentsGatewayConfig extends ApiClientConfig {
@@ -136,6 +141,12 @@ export function createV1Gateway(config: PaymentsGatewayConfig): PaymentsGateway 
       return call(
         () => client.send("pollStatus", { poll_id: pollId }),
         (body) => readPollStatus(body, reportContract),
+      );
+    },
+    loadSdkConfig({ signal } = {}) {
+      return call(
+        () => client.send("sdkConfig", { platform: config.client.platform }, { signal }),
+        (body) => readSdkConfig(body, reportContract),
       );
     },
   };

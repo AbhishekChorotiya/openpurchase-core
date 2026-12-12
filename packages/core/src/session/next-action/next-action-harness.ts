@@ -278,6 +278,7 @@ export function start(scenario: Scenario): Harness {
       pollCalls.push(pollId);
       return Promise.resolve(next(pollQueue) ?? ok("pending"));
     },
+    loadSdkConfig: () => Promise.reject(new Error("not used")),
   };
   const scripted = <T>(queue: Scripted<T>[], fallback: T): Promise<T> => {
     const value = next(queue) ?? fallback;

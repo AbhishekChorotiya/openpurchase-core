@@ -18,5 +18,6 @@ export {
   type SessionEngine,
   type SessionEngineConfig,
 } from "./create-session-engine.js";
+export type { SdkConfigState } from "./sdk-config-slot.js";
 export type { ReadableStore } from "./snapshot-store.js";
 export type { SessionSnapshot } from "./snapshot.js";

@@ -27,3 +27,12 @@ export type {
   ThreeDsDataNotInSpec,
   ThreeDsDataWire,
 } from "./payments.js";
+export type {
+  SdkAccountProfileWire,
+  SdkConfigNotInSpec,
+  SdkConfigWire,
+  SdkCriteriaRuleWire,
+  SdkPaymentMethodTypeWire,
+  SdkPaymentMethodWire,
+  SdkRawConfigsWire,
+} from "./sdk-config.js";

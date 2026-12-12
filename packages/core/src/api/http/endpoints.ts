@@ -19,6 +19,7 @@ export const ENDPOINTS: {
   readonly threeDsAuthentication: EndpointSpec<"post", "/payments/{payment_id}/3ds/authentication">;
   readonly completeAuthorize: EndpointSpec<"post", "/payments/{payment_id}/complete_authorize">;
   readonly pollStatus: EndpointSpec<"get", "/poll/status/{poll_id}">;
+  readonly sdkConfig: EndpointSpec<"get", "/v1/sdk/configs/{platform}/sdk_config.json">;
 } = {
   // E1
   paymentMethodList: {
@@ -68,9 +69,18 @@ export const ENDPOINTS: {
     isIdempotent: true,
     hasClientSecret: false,
   },
+  // E2: the SDK config. The platform segment is ignored by the backend; the credential decides access.
+  sdkConfig: {
+    method: "get",
+    path: "/v1/sdk/configs/{platform}/sdk_config.json",
+    timeoutMs: 10_000,
+    isIdempotent: true,
+    hasClientSecret: true,
+  },
 };
 
 export type EndpointId = keyof typeof ENDPOINTS;
 
 // Endpoints the pinned spec does not list yet (doc 28 §3.1); must stay optional.
-export type EndpointsNotInSpec = never;
+// E2 is not in the pinned spec yet (doc 10 B11); the wire check says when to remove this.
+export type EndpointsNotInSpec = "get /v1/sdk/configs/{platform}/sdk_config.json";

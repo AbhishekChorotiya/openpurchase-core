@@ -12,6 +12,9 @@ export type Credential =
       readonly type: "sdkAuthorization";
       readonly paymentId: string;
       readonly token: Sensitive<string>;
+      // The backend takes the payment id of an `Authorization` request from the token's own `payment_id` field and
+      // rejects a token without it (E2). `paymentId` above falls back to the client secret, so this says which it was.
+      readonly hasPaymentIdInToken: boolean;
     };
 
 export interface CredentialInput {
@@ -59,10 +62,12 @@ function parseSdkAuthorization(token: string, publishableKey: string): Credentia
     );
   }
 
+  const tokenPaymentId = fields.get("payment_id");
   return {
     type: "sdkAuthorization",
-    paymentId: fields.get("payment_id") ?? paymentIdFromClientSecret(clientSecret),
+    paymentId: tokenPaymentId ?? paymentIdFromClientSecret(clientSecret),
     token: markSensitive(token),
+    hasPaymentIdInToken: Boolean(tokenPaymentId),
   };
 }
 
