@@ -1,7 +1,7 @@
 // Tests for the engine's saved methods snapshot and refresh(): list updates, failures, expiry and overlap rules.
 import { describe, expect, it } from "vitest";
 
-import type { HttpRequest, HttpResponse } from "../ports/index.js";
+import type { ClockPort, HttpRequest, HttpResponse } from "../ports/index.js";
 import type { Logger } from "../telemetry/index.js";
 import {
   createSessionEngine,
@@ -64,6 +64,7 @@ interface Harness {
 async function start(
   respond: (request: HttpRequest, index: number) => HttpResponse | Promise<HttpResponse>,
   extra: Partial<SessionEngineConfig> = {},
+  clock?: ClockPort,
 ): Promise<Harness> {
   const timerDelays: number[] = [];
   const requests: HttpRequest[] = [];
@@ -87,7 +88,7 @@ async function start(
           return Promise.resolve(respond(request, requests.length - 1));
         },
       },
-      clock: {
+      clock: clock ?? {
         now: () => NOW,
         setTimeout: (callback, ms) => {
           timerDelays.push(ms);
@@ -277,8 +278,38 @@ describe("refresh", () => {
     release(json(200, listBody([])));
     await expect(first).resolves.toEqual({});
 
-    // The flag is cleared: refresh works again.
+    // Back in ready: refresh works again.
     await expect(engine.refresh()).resolves.toEqual({});
+    engine.destroy();
+  });
+
+  it("resolves session_expired when the session expires while the refresh is in flight", async () => {
+    let now = NOW;
+    const timers: (() => void)[] = [];
+    const clock: ClockPort = {
+      now: () => now,
+      setTimeout: (callback) => timers.push(callback),
+      clearTimeout: () => undefined,
+    };
+    let release: (response: HttpResponse) => void = () => undefined;
+    const pending = new Promise<HttpResponse>((resolve) => {
+      release = resolve;
+    });
+    const { engine } = await start(
+      (request, index) =>
+        index === 0 ? json(200, listBody([], { expires_on: "2023-11-14 23:13:20.0" })) : pending,
+      {},
+      clock,
+    );
+
+    const refreshed = engine.refresh();
+    now = NOW + HOUR;
+    for (const fire of timers.splice(0)) fire();
+    expect(engine.snapshot.getState().state).toBe("expired");
+    release(json(200, listBody([], { expires_on: "2023-11-14 23:13:20.0" })));
+
+    await expect(refreshed).resolves.toMatchObject({ error: { code: "session_expired" } });
+    expect(engine.snapshot.getState().state).toBe("expired");
     engine.destroy();
   });
 
@@ -324,7 +355,7 @@ describe("refresh", () => {
     const refreshing = engine.refresh({ signal: controller.signal });
     controller.abort(new Error("stop"));
     await expect(refreshing).rejects.toThrow("stop");
-    // An aborted refresh frees the flag.
+    // An aborted refresh returns the session to ready.
     await expect(engine.refresh({ signal: controller.signal })).rejects.toThrow("stop");
     engine.destroy();
   });

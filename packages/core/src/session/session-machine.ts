@@ -7,14 +7,18 @@ import type { Result } from "../lib/index.js";
 import type { ClockPort } from "../ports/index.js";
 
 export type SessionMachineState =
-  "loading" | "ready" | "busy" | "completed" | "expired" | "failed" | "destroyed";
+  "loading" | "ready" | "refreshing" | "busy" | "completed" | "expired" | "failed" | "destroyed";
 
 export type SessionFlowEvent =
   | { readonly type: "flow.start" }
   | { readonly type: "flow.end"; readonly payment: PaymentSummary }
   | { readonly type: "flow.expired" }
-  // A refresh answered; only `ready` takes it, so a running flow keeps the list it started with.
-  | { readonly type: "list.refreshed"; readonly list: PaymentMethodList };
+  // A refresh started; only `ready` takes it, so a refresh and a confirm never overlap.
+  | { readonly type: "refresh.start" }
+  // A refresh answered; only `refreshing` takes it, so a running flow keeps the list it started with.
+  | { readonly type: "list.refreshed"; readonly list: PaymentMethodList }
+  // A refresh failed or was aborted without changing the session.
+  | { readonly type: "refresh.end" };
 
 interface SessionMachineSnapshot {
   readonly state: SessionMachineState;
@@ -104,18 +108,31 @@ const machine = setup({
     ready: {
       on: {
         "flow.start": "busy",
-        // The backend ended the session during a refresh.
-        "flow.expired": "expired",
-        // Re-enters through `loaded`: a terminal status completes the session and the expiry timer re-arms.
-        "list.refreshed": {
-          target: "loaded",
-          actions: assign({ list: ({ event }) => event.list }),
-        },
+        "refresh.start": "refreshing",
       },
       after: {
         untilExpiry: [
           { guard: "isPastExpiry", target: "expired" },
           { guard: "hasExpiry", target: "ready", reenter: true },
+        ],
+      },
+    },
+    // A refresh is loading the list again. The expiry timer keeps running, as in `ready`.
+    refreshing: {
+      on: {
+        // Re-enters through `loaded`: a terminal status completes the session and the expiry timer re-arms.
+        "list.refreshed": {
+          target: "loaded",
+          actions: assign({ list: ({ event }) => event.list }),
+        },
+        "refresh.end": "ready",
+        // The backend ended the session during the refresh.
+        "flow.expired": "expired",
+      },
+      after: {
+        untilExpiry: [
+          { guard: "isPastExpiry", target: "expired" },
+          { guard: "hasExpiry", target: "refreshing", reenter: true },
         ],
       },
     },

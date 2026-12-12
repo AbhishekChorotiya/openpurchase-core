@@ -86,7 +86,11 @@ export async function createSessionEngine(
     syncStoreFromMachine(store, machine, logger);
   });
 
-  let isRefreshing = false;
+  // Busy or refreshing: the machine lets only one of confirm and refresh run at a time.
+  const isFlowRunning = (): boolean => {
+    const { state } = actor.current();
+    return state === "busy" || state === "refreshing";
+  };
 
   return ok({
     snapshot: store.readable,
@@ -95,7 +99,7 @@ export async function createSessionEngine(
       if (state === "destroyed") {
         throw new IntegrationError("session_destroyed", "refresh(): the session was destroyed.");
       }
-      if (state === "busy" || isRefreshing) {
+      if (isFlowRunning()) {
         throw new IntegrationError(
           "flow_in_progress",
           "refresh(): a confirm or another refresh has not ended.",
@@ -103,9 +107,12 @@ export async function createSessionEngine(
       }
       if (state === "expired") return { error: toOpError("session_expired", messages) };
       if (state === "completed") return { error: toOpError("session_completed", messages) };
-      isRefreshing = true;
+      actor.send({ type: "refresh.start" });
       try {
         const loadedAgain = await abortable(gateway.loadPaymentMethodList(), options.signal);
+        // The expiry timer can end the session while the list loads.
+        if (actor.current().state === "expired")
+          return { error: toOpError("session_expired", messages) };
         if (loadedAgain.ok) {
           actor.send({ type: "list.refreshed", list: loadedAgain.value });
           return {};
@@ -114,7 +121,8 @@ export async function createSessionEngine(
         if (error.code === "session_expired") actor.send({ type: "flow.expired" });
         return { error };
       } finally {
-        isRefreshing = false;
+        // A failed or aborted refresh leaves the session as it was.
+        if (actor.current().state === "refreshing") actor.send({ type: "refresh.end" });
       }
     },
     confirm: (options) =>
@@ -126,7 +134,7 @@ export async function createSessionEngine(
           },
           gateway,
           getList: () => actor.current().list,
-          isRefreshing: () => isRefreshing,
+          isRefreshing: () => actor.current().state === "refreshing",
           nextId: config.nextId,
           secureInput: config.secureInput,
           device: ports.device,
@@ -215,9 +223,10 @@ function syncStoreFromMachine(
   store.write({ ...previous, state: next, payment, paymentMethods, savedPaymentMethods });
 }
 
-// `loading`/`failed` never occur after `settled`; map both to `ready`.
+// `loading`/`failed` never occur after `settled`; map both to `ready`. A refresh is internal: the
+// merchant sees `ready` throughout, as before the machine tracked it.
 function publicState(state: SessionMachineState): SessionState {
-  return state === "loading" || state === "failed" ? "ready" : state;
+  return state === "loading" || state === "failed" || state === "refreshing" ? "ready" : state;
 }
 
 // Rejects with the signal's reason when it aborts first; the request itself keeps running.

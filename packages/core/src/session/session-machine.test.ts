@@ -1,4 +1,4 @@
-// Tests for the session machine's list.refreshed handling: only `ready` takes a refreshed list.
+// Tests for the session machine's refresh handling: `refreshing` is the only state that takes a refreshed list.
 import { describe, expect, it } from "vitest";
 
 import type { PaymentMethodList } from "../api/index.js";
@@ -7,6 +7,32 @@ import type { ClockPort } from "../ports/index.js";
 import { startSessionMachine } from "./session-machine.js";
 
 const clock: ClockPort = { now: () => 0, setTimeout: () => 0, clearTimeout: () => undefined };
+
+// A clock whose timers fire on demand, for the expiry timer.
+function firingClock() {
+  let now = 0;
+  const timers = new Map<number, () => void>();
+  let nextId = 0;
+  const port: ClockPort = {
+    now: () => now,
+    setTimeout: (callback) => {
+      nextId += 1;
+      timers.set(nextId, callback);
+      return nextId;
+    },
+    clearTimeout: (handle) => {
+      timers.delete(handle as number);
+    },
+  };
+  const advanceTo = (ms: number): void => {
+    now = ms;
+    for (const [id, fire] of [...timers]) {
+      timers.delete(id);
+      fire();
+    }
+  };
+  return { port, advanceTo };
+}
 
 const listWith = (
   id: string,
@@ -19,18 +45,69 @@ const listWith = (
   intent: { paymentType: undefined, hasMandatePayment: false, isGuest: false },
 });
 
-async function ready() {
-  const actor = startSessionMachine(
-    () => Promise.resolve(ok(listWith("first", "requires_payment_method"))),
-    clock,
-  );
+async function ready(
+  port: ClockPort = clock,
+  first = listWith("first", "requires_payment_method"),
+) {
+  const actor = startSessionMachine(() => Promise.resolve(ok(first)), port);
   await actor.settled;
   return actor;
 }
 
+async function refreshing() {
+  const actor = await ready();
+  actor.send({ type: "refresh.start" });
+  return actor;
+}
+
+describe("refresh.start and refresh.end", () => {
+  it("moves ready to refreshing and back, keeping the list", async () => {
+    const actor = await refreshing();
+    expect(actor.current().state).toBe("refreshing");
+    actor.send({ type: "refresh.end" });
+    expect(actor.current().state).toBe("ready");
+    expect(actor.current().list?.savedPaymentMethods[0]?.id).toBe("first");
+    actor.stop();
+  });
+
+  it("does not start a flow while refreshing, or a refresh while a flow runs", async () => {
+    const actor = await refreshing();
+    actor.send({ type: "flow.start" });
+    expect(actor.current().state).toBe("refreshing");
+    actor.stop();
+
+    const busy = await ready();
+    busy.send({ type: "flow.start" });
+    busy.send({ type: "refresh.start" });
+    expect(busy.current().state).toBe("busy");
+    busy.stop();
+  });
+
+  it("expires while refreshing when the expiry passes", async () => {
+    const { port, advanceTo } = firingClock();
+    const list = listWith("first", "requires_payment_method");
+    const expiring = {
+      ...list,
+      payment: { ...list.payment, expiresAt: new Date(1000).toISOString() },
+    };
+    const actor = await ready(port, expiring);
+    actor.send({ type: "refresh.start" });
+    advanceTo(1000);
+    expect(actor.current().state).toBe("expired");
+    actor.stop();
+  });
+
+  it("expires when the backend says so during the refresh", async () => {
+    const actor = await refreshing();
+    actor.send({ type: "flow.expired" });
+    expect(actor.current().state).toBe("expired");
+    actor.stop();
+  });
+});
+
 describe("list.refreshed", () => {
-  it("replaces the list in ready and stays ready", async () => {
-    const actor = await ready();
+  it("replaces the list and returns to ready", async () => {
+    const actor = await refreshing();
     actor.send({ type: "list.refreshed", list: listWith("second", "requires_payment_method") });
     expect(actor.current().state).toBe("ready");
     expect(actor.current().list?.savedPaymentMethods[0]?.id).toBe("second");
@@ -38,9 +115,16 @@ describe("list.refreshed", () => {
   });
 
   it("completes the session when the new list is terminal", async () => {
-    const actor = await ready();
+    const actor = await refreshing();
     actor.send({ type: "list.refreshed", list: listWith("second", "succeeded") });
     expect(actor.current().state).toBe("completed");
+    actor.stop();
+  });
+
+  it("is ignored in ready, without a refresh in progress", async () => {
+    const actor = await ready();
+    actor.send({ type: "list.refreshed", list: listWith("second", "requires_payment_method") });
+    expect(actor.current().list?.savedPaymentMethods[0]?.id).toBe("first");
     actor.stop();
   });
 
@@ -54,14 +138,14 @@ describe("list.refreshed", () => {
   });
 
   it("is ignored once the session is completed or expired", async () => {
-    const completed = await ready();
+    const completed = await refreshing();
     completed.send({ type: "list.refreshed", list: listWith("second", "succeeded") });
     completed.send({ type: "list.refreshed", list: listWith("third", "requires_payment_method") });
     expect(completed.current().state).toBe("completed");
     expect(completed.current().list?.savedPaymentMethods[0]?.id).toBe("second");
     completed.stop();
 
-    const expired = await ready();
+    const expired = await refreshing();
     expired.send({ type: "flow.expired" });
     expired.send({ type: "list.refreshed", list: listWith("third", "requires_payment_method") });
     expect(expired.current().state).toBe("expired");
