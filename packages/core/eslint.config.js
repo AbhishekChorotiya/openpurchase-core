@@ -32,15 +32,17 @@ export default [
       lib: "src/lib",
       ports: "src/ports",
       domain: "src/domain",
+      forms: "src/forms",
       api: "src/api",
       telemetry: "src/telemetry",
       session: "src/session",
     },
     rules: {
       ...Object.fromEntries(lowerLayers.map((layer) => [layer, lowerLayers])),
-      api: lowerLayers,
+      forms: ["lib", "errors", "domain"],
+      api: [...lowerLayers, "forms"],
       telemetry: ["lib", "ports", "errors"],
-      session: [...lowerLayers, "api", "telemetry"],
+      session: [...lowerLayers, "api", "forms", "telemetry"],
     },
     policies: [
       {

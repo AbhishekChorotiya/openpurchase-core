@@ -1,7 +1,7 @@
 // Wire-to-domain reader for E2, the SDK config: connector rules per payment method plus the raw config M2's form builder decodes.
 import * as z from "zod";
 
-import type { SdkConfigWire, SdkPaymentMethodWire } from "../wire/index.js";
+import type { SdkConfigWire, SdkContextUsedWire, SdkPaymentMethodWire } from "../wire/index.js";
 import { type ContractReporter, readEnum, reportSchemaMismatch } from "./tolerant.js";
 
 // Shallow on purpose: the body is about 640 KB, and the form builder validates the keys it uses (M2).
@@ -12,6 +12,7 @@ const rawConfigsSchema = z.object({
   dimensions: z.record(z.string(), z.unknown()).nullish(),
 });
 
+const lenientString = z.string().nullish().catch(undefined);
 const lenientBoolean = z.boolean().nullish().catch(undefined);
 
 const profileSchema = z.object({
@@ -28,7 +29,13 @@ export const sdkConfigSchema: z.ZodType<SdkConfigWire> = z.object({
   raw_configs: rawConfigsSchema,
   // Tolerant: an unexpected shape here must not cost the whole config.
   context_used: z
-    .object({ connector: z.array(z.string()).nullish().catch(undefined) })
+    .object({
+      connector: z.array(z.string()).nullish().catch(undefined),
+      profile_id: lenientString,
+      processor_merchant_id: lenientString,
+      organization_id: lenientString,
+      provider_merchant_id: lenientString,
+    })
     .nullish()
     .catch(undefined),
   payment_methods: z.array(z.unknown()).nullish(),
@@ -64,9 +71,18 @@ export interface SdkConfigRaw {
   readonly overrides: Readonly<Record<string, unknown>>;
   readonly defaultConfigs: Readonly<Record<string, unknown>>;
   readonly dimensions: Readonly<Record<string, unknown>>;
+  // Context ids from `context_used`; only present when the backend sent a non-empty string.
+  readonly ids: SdkConfigIds;
 }
 
-// SECURITY: the raw config holds merchant and profile ids inside context conditions. A private field keeps it out of
+export interface SdkConfigIds {
+  readonly profileId?: string;
+  readonly processorMerchantId?: string;
+  readonly organizationId?: string;
+  readonly providerMerchantId?: string;
+}
+
+// SECURITY: the raw config holds merchant and profile ids, in context conditions and in `ids`. A private field keeps it out of
 // JSON.stringify, spreads, Object.entries and console dumps (`markSensitive` is compile-time only, so it cannot do this).
 // Only the form builder calls `reveal()`; never log it, put it in a snapshot, protocol message or error.
 export class SensitiveSdkConfigRaw {
@@ -147,6 +163,7 @@ export function readSdkConfig(body: unknown, report: ContractReporter): SdkConfi
       overrides: raw.overrides,
       defaultConfigs: raw.default_configs,
       dimensions: raw.dimensions ?? {},
+      ids: readIds(used),
     }),
     counts: {
       contexts: raw.contexts.length,
@@ -154,6 +171,15 @@ export function readSdkConfig(body: unknown, report: ContractReporter): SdkConfi
       defaultConfigs: Object.keys(raw.default_configs).length,
     },
   };
+}
+
+function readIds(used: SdkContextUsedWire | null | undefined): SdkConfigIds {
+  const ids: { -readonly [K in keyof SdkConfigIds]: SdkConfigIds[K] } = {};
+  if (used?.profile_id) ids.profileId = used.profile_id;
+  if (used?.processor_merchant_id) ids.processorMerchantId = used.processor_merchant_id;
+  if (used?.organization_id) ids.organizationId = used.organization_id;
+  if (used?.provider_merchant_id) ids.providerMerchantId = used.provider_merchant_id;
+  return ids;
 }
 
 function readPaymentMethods(

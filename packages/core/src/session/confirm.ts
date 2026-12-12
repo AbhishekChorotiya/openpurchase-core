@@ -12,18 +12,22 @@ import {
   type PaymentSummary,
 } from "../domain/index.js";
 import { type OpErrorCode, IntegrationError } from "../errors/index.js";
+import { type FieldId, toFormWrites, validateForm } from "../forms/index.js";
 import {
   type Backoff,
   checkReturnUrl,
   err,
+  markSensitive,
   type Result,
   retry,
   pausableTimeoutSignal,
+  type Sensitive,
 } from "../lib/index.js";
 import type { ClockPort, DevicePort, NextActionHost, NextActionPresenter } from "../ports/index.js";
 import { type Logger, safe } from "../telemetry/index.js";
 import type { ConfirmResult, SavedPaymentMethod } from "../public/index.js";
 import { collectNewCard, collectSavedCard } from "./collect-method.js";
+import { type FormsEngine, mandateOf } from "./forms-engine.js";
 import { runNextActions } from "./next-action/run-next-actions.js";
 import { isOutcomeOpen } from "./outcome-open.js";
 import type { SecureFieldRef, SecureInputProvider } from "./providers/secure-input.js";
@@ -38,6 +42,11 @@ export interface ConfirmOptions {
   readonly paymentMethod?: {
     readonly savedPaymentMethodId: string;
     readonly cvc?: SecureFieldRef | undefined;
+  };
+  // Engine-internal (no public type or protocol message yet): values for the extra fields the form engine compiles.
+  readonly forms?: {
+    // SECURITY: customer data; revealed only by the form engine's patch and validate steps.
+    readonly values?: Sensitive<Readonly<Record<FieldId, string>>> | undefined;
   };
 }
 export type { ConfirmResult };
@@ -66,6 +75,11 @@ export interface ConfirmDeps {
   readonly allowLocalHttp?: boolean | undefined;
   // Backend URLs on the SDK's own origin are rejected.
   readonly sdkOrigin?: string | undefined;
+  // Compiles the extra billing and contact fields a connector requires (doc 24).
+  readonly forms: FormsEngine;
+  // Off by default: a missing required field is logged and the request goes out as it is. On (tests only in step 1):
+  // the confirm ends with `requires_payment_method` and a `field_required` error before any request.
+  readonly enforceRequiredFields?: boolean | undefined;
 }
 
 const RECONCILE_BACKOFF: Backoff = { initialMs: 1000, factor: 2, maxAttempts: 5 };
@@ -123,6 +137,11 @@ export async function runConfirm(
 
   async function confirmCard(): Promise<ConfirmResult> {
     const list = deps.getList();
+    // SECURITY: the form is checked before the secure card fields are read, so a refusal never costs a card collect.
+    const form = await compileForm(list);
+    if (form.error !== undefined) {
+      return { status: "requires_payment_method", payment, error: form.error };
+    }
     const collected = await collectMethod(list);
     if (!collected.ok)
       return { status: "requires_payment_method", payment, error: collected.error };
@@ -134,7 +153,11 @@ export async function runConfirm(
       method: collected.value,
       returnUrl,
       browserInfo: device.browserInfo(),
-      intent: list?.intent ?? DEFAULT_INTENT,
+      intent: {
+        ...(list?.intent ?? DEFAULT_INTENT),
+        hasEmail: list?.prefill.has("email") ?? false,
+      },
+      ...(form.writes.length > 0 && { form: form.writes }),
       // No consent UI yet, so a saved card is only requested through mandate terms (doc 10 §4.3).
       saveConsent: { isChecked: false, saveSupport: saveSupportFor(list) },
     });
@@ -155,6 +178,35 @@ export async function runConfirm(
     }
     const { status, amount, currency } = update;
     return toResult({ ...payment, status, amount, currency }, update, messages);
+  }
+
+  // Compiles the form and applies the values. A refusal (enforcement on) is an error; otherwise the writes to send.
+  async function compileForm(list: PaymentMethodList | undefined): Promise<{
+    readonly error?: ConfirmResult["error"];
+    readonly writes: ReturnType<typeof toFormWrites>["writes"];
+  }> {
+    const values = options.forms?.values;
+    // Nothing is known about the session's methods or intent without a list.
+    if (list === undefined) return { writes: [] };
+    const compiled = await deps.forms.compile(
+      {
+        paymentMethod: "card",
+        mandateType: mandateOf(list),
+        values,
+      },
+      { cardType: saved === undefined ? undefined : list.savedWireTypes.get(saved.id) },
+    );
+    const isEnforced = deps.enforceRequiredFields === true;
+    if (compiled.missing.length > 0) {
+      logger.log("forms.required_unmet", { count: compiled.missing.length, enforced: isEnforced });
+    }
+    if (isEnforced) {
+      const [first] = validateForm(compiled.schema, values ?? markSensitive({}));
+      if (first !== undefined) {
+        return { error: { ...toOpError(first.code, messages), field: first.field }, writes: [] };
+      }
+    }
+    return { writes: toFormWrites(compiled, values).writes };
   }
 
   function nextActionContext(returnUrl: string | undefined): Parameters<typeof runNextActions>[0] {

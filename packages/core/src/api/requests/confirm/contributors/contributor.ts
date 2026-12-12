@@ -12,5 +12,8 @@ export interface ConfirmContext {
 // Each contributor owns its keys, so merging fragments never overwrites; the allowlist test checks that.
 export interface ConfirmContributor {
   readonly name: string;
+  // Top-level keys this contributor shares with others (one-level merge). A key written by two contributors
+  // throws unless both declare it, and a duplicate second-level key always throws.
+  readonly mergeKeys?: readonly string[];
   build(context: ConfirmContext): Partial<PaymentsConfirmRequestWire> | undefined;
 }

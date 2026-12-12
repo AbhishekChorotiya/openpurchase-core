@@ -30,6 +30,7 @@ export type {
 export type {
   SdkAccountProfileWire,
   SdkConfigNotInSpec,
+  SdkContextUsedWire,
   SdkConfigWire,
   SdkCriteriaRuleWire,
   SdkPaymentMethodTypeWire,

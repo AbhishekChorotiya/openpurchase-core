@@ -16,6 +16,19 @@ interface Pending {
   reject(error: unknown): void;
 }
 
+// Timers are collected; `fireTimers` runs them.
+function clock() {
+  return {
+    now: () => 5,
+    setTimeout: (callback: () => void) => {
+      timers.push(callback);
+      return timers.length - 1;
+    },
+    clearTimeout: () => undefined,
+  };
+}
+const timers: (() => void)[] = [];
+
 function setup() {
   const pending: Pending[] = [];
   const records: { name: string; attributes: unknown }[] = [];
@@ -34,7 +47,7 @@ function setup() {
         }),
     },
     logger,
-    clock: { now: () => 5 },
+    clock: clock(),
   });
   return { slot, pending, records };
 }
@@ -134,5 +147,40 @@ describe("createSdkConfigSlot", () => {
       attributes: { "exception.type": "TypeError" },
     });
     expect(JSON.stringify(records)).not.toContain("pay_1_secret_x");
+  });
+  describe("whenSettled", () => {
+    it("resolves at once when the state is not pending", async () => {
+      const { slot } = setup();
+      slot.skip("no_payment_id");
+      await expect(slot.whenSettled(1500)).resolves.toEqual({
+        status: "unavailable",
+        reason: "no_payment_id",
+      });
+    });
+
+    it("resolves with ready as soon as E2 answers", async () => {
+      const { slot, pending } = setup();
+      slot.start();
+      const waiting = slot.whenSettled(1500);
+      pending[0]?.resolve(ok(config));
+      await expect(waiting).resolves.toEqual({ status: "ready", config });
+    });
+
+    it("resolves with pending when the cap passes first", async () => {
+      timers.length = 0;
+      const { slot } = setup();
+      slot.start();
+      const waiting = slot.whenSettled(1500);
+      timers[0]?.();
+      await expect(waiting).resolves.toEqual({ status: "pending" });
+    });
+
+    it("is released by dispose()", async () => {
+      const { slot } = setup();
+      slot.start();
+      const waiting = slot.whenSettled(1500);
+      slot.dispose();
+      await expect(waiting).resolves.toMatchObject({ status: "unavailable" });
+    });
   });
 });

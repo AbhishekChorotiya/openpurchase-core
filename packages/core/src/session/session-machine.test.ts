@@ -1,7 +1,7 @@
 // Tests for the session machine's refresh handling: `refreshing` is the only state that takes a refreshed list.
 import { describe, expect, it } from "vitest";
 
-import type { PaymentMethodList } from "../api/index.js";
+import { type PaymentMethodList, SensitiveIntentPrefill } from "../api/index.js";
 import { ok } from "../lib/index.js";
 import type { ClockPort } from "../ports/index.js";
 import { startSessionMachine } from "./session-machine.js";
@@ -42,6 +42,8 @@ const listWith = (
   paymentMethods: [],
   savedPaymentMethods: [{ id, type: "card", isDefault: false, requiresCvc: false }],
   savedWireTypes: new Map(),
+  cardNetworksByType: {},
+  prefill: new SensitiveIntentPrefill(),
   intent: { paymentType: undefined, hasMandatePayment: false, isGuest: false },
 });
 

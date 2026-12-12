@@ -1,0 +1,137 @@
+import { describe, expect, it } from "vitest";
+import { markSensitive } from "../lib/index.js";
+import type { FormField, FormSchema } from "./types.js";
+import { sensitiveRecord } from "./test-helpers.js";
+import { isBlank, normalizeValue, validateForm, validateValue } from "./validate.js";
+
+const SENTINEL = "SENTINEL-VALUE-123";
+
+function field(patch: Partial<FormField> = {}): FormField {
+  return {
+    id: "f",
+    kind: "text",
+    required: true,
+    label: { text: "F" },
+    rules: [{ rule: "required" }, { rule: "max_length", value: 10 }],
+    maxLength: 10,
+    ...patch,
+  };
+}
+const check = (f: FormField, v: string | undefined) =>
+  validateValue(f, v === undefined ? undefined : markSensitive(v));
+
+describe("validateValue", () => {
+  it("reports required before anything else", () => {
+    expect(check(field({ kind: "email", rules: [{ rule: "email" }] }), "   ")).toEqual({
+      field: "f",
+      code: "field_required",
+      rule: "required",
+    });
+    expect(check(field(), undefined)?.code).toBe("field_required");
+  });
+
+  it("passes a blank optional value", () => {
+    expect(check(field({ required: false }), "")).toBeUndefined();
+  });
+
+  it("checks max_length before regex or email", () => {
+    const f = field({ kind: "email", maxLength: 5, rules: [{ rule: "email" }] });
+    expect(check(f, "not-an-email")).toEqual({
+      field: "f",
+      code: "field_invalid",
+      rule: "max_length",
+    });
+  });
+
+  it("measures the trimmed value", () => {
+    expect(check(field({ maxLength: 3 }), "  abc  ")).toBeUndefined();
+  });
+
+  it("validates email shape", () => {
+    const f = field({ kind: "email", maxLength: 100, rules: [{ rule: "email" }] });
+    expect(check(f, "a@b.co")).toBeUndefined();
+    expect(check(f, "a@b")).toMatchObject({ rule: "email" });
+    expect(check(f, "a b@c.de")).toMatchObject({ rule: "email" });
+    expect(
+      check(
+        field({ kind: "email", maxLength: 400, rules: [{ rule: "email" }] }),
+        `${"a".repeat(250)}@b.co`,
+      ),
+    ).toMatchObject({
+      rule: "email",
+    });
+  });
+
+  it("validates phone as 6 to 15 digits, tolerating separators", () => {
+    const f = field({ kind: "phone", maxLength: 30, rules: [{ rule: "phone" }] });
+    expect(check(f, "+1 (415) 555-0100")).toBeUndefined();
+    expect(check(f, "12345")).toMatchObject({ rule: "phone" });
+    expect(check(f, "1234567890123456")).toMatchObject({ rule: "phone" });
+    expect(check(f, "12ab5678")).toMatchObject({ rule: "phone" });
+  });
+
+  it("validates names: not digits only", () => {
+    const f = field({ kind: "name", maxLength: 50, rules: [{ rule: "name" }] });
+    expect(check(f, "Ada")).toBeUndefined();
+    expect(check(f, "12345")).toMatchObject({ rule: "name" });
+  });
+
+  it("applies a regex rule and skips a pattern that cannot compile or is oversized", () => {
+    const f = (pattern: string) => field({ maxLength: 20, rules: [{ rule: "regex", pattern }] });
+    expect(check(f("^\\d{5}$"), "12345")).toBeUndefined();
+    expect(check(f("^\\d{5}$"), "1234")).toMatchObject({ rule: "regex" });
+    expect(check(f("("), "x")).toBeUndefined();
+    expect(check(f("a".repeat(600)), "x")).toBeUndefined();
+  });
+
+  it("requires a member of the option list and uppercases countries", () => {
+    const f = field({
+      kind: "country",
+      maxLength: 2,
+      options: [{ value: "US" }, { value: "DE" }],
+    });
+    expect(check(f, " us ")).toBeUndefined();
+    expect(check(f, "UK")).toEqual({ field: "f", code: "field_invalid", rule: "options" });
+  });
+});
+
+describe("validateForm", () => {
+  const schema: FormSchema = {
+    version: 1,
+    paymentMethodType: "card",
+    requiresSecureCardFields: true,
+    fields: [
+      field({ id: "a" }),
+      field({ id: "b", kind: "email", maxLength: 100, rules: [{ rule: "email" }] }),
+    ],
+  };
+
+  it("returns errors in schema order with ids and rules only", () => {
+    const errors = validateForm(schema, sensitiveRecord({ b: SENTINEL }));
+    expect(errors).toEqual([
+      { field: "a", code: "field_required", rule: "required" },
+      { field: "b", code: "field_invalid", rule: "email" },
+    ]);
+    expect(JSON.stringify(errors)).not.toContain(SENTINEL);
+  });
+
+  it("ignores inherited keys and passes valid values", () => {
+    expect(validateForm(schema, sensitiveRecord({ a: "x", b: "a@b.co" }))).toEqual([]);
+    expect(
+      validateForm({ ...schema, fields: [field({ id: "toString" })] }, sensitiveRecord({})),
+    ).toHaveLength(1);
+  });
+});
+
+describe("normalizeValue / isBlank", () => {
+  it("trims and uppercases only countries", () => {
+    expect(normalizeValue("country", markSensitive(" de "))).toBe("DE");
+    expect(normalizeValue("text", markSensitive(" de "))).toBe("de");
+  });
+
+  it("detects blanks", () => {
+    expect(isBlank(undefined)).toBe(true);
+    expect(isBlank(markSensitive("  "))).toBe(true);
+    expect(isBlank(markSensitive("x"))).toBe(false);
+  });
+});

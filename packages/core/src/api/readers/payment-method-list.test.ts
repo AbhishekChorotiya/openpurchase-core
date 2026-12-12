@@ -161,6 +161,45 @@ describe("readPaymentMethodList", () => {
     expect(kindOf({ mandate_payment: {} })).toBe("payment-and-save");
   });
 
+  it("keeps card networks per wire type before the card types merge", () => {
+    const { list } = read({
+      payment_methods_enabled: [
+        card({ payment_method_type: "credit", card_networks: ["Visa", "Mastercard"] }),
+        card({ payment_method_type: "debit", card_networks: ["Visa", "Star"] }),
+        { ...card(), payment_method: "wallet", payment_method_type: "paypal" },
+      ],
+      intent_data: intent(),
+    });
+    expect(list?.cardNetworksByType).toEqual({
+      credit: ["Visa", "Mastercard"],
+      debit: ["Visa", "Star"],
+    });
+    expect(list?.paymentMethods.find((m) => m.type === "card")?.cardNetworks).toEqual([
+      "Visa",
+      "Mastercard",
+      "Star",
+    ]);
+  });
+
+  it("reads the intent prefill and keeps it out of JSON", () => {
+    const { list, issues } = read({
+      payment_methods_enabled: [card()],
+      intent_data: intent({
+        email: "sentinel-root@example.test",
+        billing: {
+          address: { city: "SentinelCity" },
+          phone: null,
+          email: "sentinel-b@example.test",
+        },
+      }),
+    });
+    expect(issues).toEqual([]);
+    expect(list?.prefill.has("email")).toBe(true);
+    expect(list?.prefill.has("billing.address.city")).toBe(true);
+    expect(JSON.stringify(list)).not.toContain("sentinel");
+    expect(JSON.stringify(list)).not.toContain("SentinelCity");
+  });
+
   it("returns undefined and reports a schema mismatch for an unusable body", () => {
     const issues: ContractIssue[] = [];
     const list = readPaymentMethodList({ unexpected: true }, (issue) => issues.push(issue), NOW);

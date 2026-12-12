@@ -4,6 +4,7 @@ import type { ConfirmContributor } from "./contributor.js";
 
 export const newCardContributor: ConfirmContributor = {
   name: "newCard",
+  mergeKeys: ["payment_method_data"],
   build({ input }) {
     if (input.method.kind !== "newCard") return undefined;
     // SECURITY: card data leaves the SDK here, in the confirm body sent to the API.

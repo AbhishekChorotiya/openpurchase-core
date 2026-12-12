@@ -14,6 +14,7 @@ import type {
   PaymentMethodListIntentDataWire,
   ResponsePaymentMethodsEnabledForClientWire,
 } from "../wire/index.js";
+import { readIntentPrefill, type SensitiveIntentPrefill } from "./intent-prefill.js";
 import { readSavedMethods, type SavedMethods, savedMethodsSchema } from "./saved-methods.js";
 import { readTimestamp } from "./timestamp.js";
 import { type ContractReporter, readEnum, reportSchemaMismatch } from "./tolerant.js";
@@ -43,6 +44,12 @@ export const paymentMethodListSchema: z.ZodType<ClientPaymentMethodsListWire> = 
     payment_type: z.string().nullish(),
     mandate_payment: z.unknown().optional(),
     is_guest_customer: z.boolean().nullish(),
+    // Prefill roots are read as unknown here and flattened by `readIntentPrefill`.
+    billing: z.unknown().optional(),
+    shipping: z.unknown().optional(),
+    email: z.unknown().optional(),
+    phone: z.unknown().optional(),
+    name: z.unknown().optional(),
   }),
 });
 
@@ -52,6 +59,11 @@ export interface PaymentMethodList {
   readonly savedPaymentMethods: readonly SavedPaymentMethod[];
   // Engine-internal, never in the snapshot: what the confirm request needs but the public types hide.
   readonly savedWireTypes: SavedMethods["wireTypes"];
+  // Engine-internal: networks per E1 wire type (`credit`, `debit`, lowercase) before `mergeCardTypes` folds them, so the
+  // form engine can pair each card type with the connectors eligible for the networks of that same type.
+  readonly cardNetworksByType: Readonly<Record<string, readonly string[]>>;
+  // SECURITY: customer PII from the intent; the holder redacts itself and is cleared by the session.
+  readonly prefill: SensitiveIntentPrefill;
   readonly intent: {
     readonly paymentType: string | undefined;
     readonly hasMandatePayment: boolean;
@@ -86,12 +98,28 @@ export function readPaymentMethodList(
     paymentMethods: mergeCardTypes(available),
     savedPaymentMethods: saved.methods,
     savedWireTypes: saved.wireTypes,
+    cardNetworksByType: cardNetworksByType(methods),
+    prefill: readIntentPrefill(intent),
     intent: {
       paymentType: intent.payment_type ?? undefined,
       hasMandatePayment: hasMandatePayment(intent),
       isGuest: intent.is_guest_customer === true,
     },
   };
+}
+
+function cardNetworksByType(
+  methods: readonly ResponsePaymentMethodsEnabledForClientWire[],
+): Record<string, readonly string[]> {
+  const byType = new Map<string, Set<string>>();
+  for (const method of methods) {
+    if (method.payment_method !== "card") continue;
+    const type = method.payment_method_type.toLowerCase();
+    const networks = byType.get(type) ?? new Set<string>();
+    for (const network of method.card_networks ?? []) networks.add(network);
+    byType.set(type, networks);
+  }
+  return Object.fromEntries([...byType].map(([type, networks]) => [type, [...networks]]));
 }
 
 function toPaymentSummary(

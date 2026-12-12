@@ -82,6 +82,27 @@ function lookupBackendMapping(code: string): Mapping | undefined {
   return Object.hasOwn(BY_BACKEND_CODE, code) ? BY_BACKEND_CODE[code] : undefined;
 }
 
+const MISSING_PATH =
+  /(?:^|[^a-z0-9_.])((?:payment_method_data\.billing|billing|shipping)(?:\.[a-z0-9_]+)+)(?![a-z0-9_])/;
+// A bare `email` counts only as the named param (`...: email`), not as a word in a sentence.
+const MISSING_EMAIL = /:\s*`?email`?\s*\.?$/;
+const BILLING_EMAIL_ID = new Set(["email", "payment_method_data.billing.email", "billing.email"]);
+
+// IR_04 (missing required param) naming a billing, shipping or email path: the form engine's field id.
+// SECURITY: only the matched path is kept (letters, digits, `_`, `.`); the rest of the backend text is dropped.
+function readMissingFieldId(body: unknown): string | undefined {
+  if (typeof body !== "object" || body === null) return undefined;
+  const error = (body as { error?: unknown }).error;
+  if (typeof error !== "object" || error === null) return undefined;
+  const message = (error as { message?: unknown }).message;
+  if (typeof message !== "string") return undefined;
+  const text = message.toLowerCase();
+  const path = MISSING_PATH.exec(text)?.[1] ?? (MISSING_EMAIL.test(text) ? "email" : undefined);
+  if (path === undefined) return undefined;
+  if (BILLING_EMAIL_ID.has(path)) return "email";
+  return path.replace(/^payment_method_data\./, "");
+}
+
 function mapResponseFailure(failure: ApiResponse, messages: ErrorMessages): ApiFailure {
   const { status, requestId } = failure;
   if (status >= SERVER_ERROR_STATUS) {
@@ -90,6 +111,18 @@ function mapResponseFailure(failure: ApiResponse, messages: ErrorMessages): ApiF
   const code = readBackendErrorCode(failure.body);
   if (code === undefined) return opError(messages, "api_unexpected_response", { requestId });
 
+  if (code === "IR_04") {
+    const field = readMissingFieldId(failure.body);
+    if (field !== undefined) {
+      return {
+        kind: "error",
+        error: {
+          ...toOpError("field_required", messages, { backendCode: code, requestId }),
+          field,
+        },
+      };
+    }
+  }
   const mapped = lookupBackendMapping(code);
   if (mapped === "reconcile") return { kind: "reconcile", backendCode: code };
   if (typeof mapped === "object") {

@@ -43,13 +43,47 @@ export interface PaymentsConfirmRequestWire {
   readonly payment_method: "card";
   // Saved cards only: the backend derives it from the card data for a new card.
   readonly payment_method_type?: string;
-  readonly payment_method_data?:
-    { readonly card: CardWire } | { readonly card_token: CardTokenWire };
+  // `billing` is the form engine's collected billing (stored as the payment method's billing, doc 10).
+  readonly payment_method_data?: PaymentMethodDataWire;
   readonly payment_token?: string;
   readonly return_url?: string;
   readonly browser_info: BrowserInformationWire;
   readonly customer_acceptance?: CustomerAcceptanceWire;
   readonly mandate_data?: { readonly customer_acceptance: CustomerAcceptanceWire };
+  // Form engine targets (allowlisted in the form-patch contributor).
+  readonly shipping?: AddressWire;
+  // Written only when the intent has no email (never overwrites a merchant-set value).
+  readonly email?: string;
+  readonly customer?: { readonly document_details?: DocumentDetailsWire };
+}
+
+// `card` / `card_token` are optional: a saved card without a security code may still carry `billing`.
+interface PaymentMethodDataWire {
+  readonly card?: CardWire;
+  readonly card_token?: CardTokenWire;
+  readonly billing?: AddressWire;
+}
+
+// The backend `Address`; `deny_unknown_fields`, so a new key must be added here first.
+interface AddressWire {
+  readonly address?: {
+    readonly first_name?: string;
+    readonly last_name?: string;
+    readonly line1?: string;
+    readonly line2?: string;
+    readonly line3?: string;
+    readonly city?: string;
+    readonly state?: string;
+    readonly zip?: string;
+    readonly country?: string;
+  };
+  readonly phone?: { readonly country_code?: string; readonly number?: string };
+  readonly email?: string;
+}
+
+interface DocumentDetailsWire {
+  readonly document_type?: string;
+  readonly document_number?: string;
 }
 
 interface CardWire {

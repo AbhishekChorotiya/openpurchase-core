@@ -4,12 +4,19 @@
 export interface SdkConfigWire {
   readonly raw_configs: SdkRawConfigsWire;
   // `resolved_configs` is always null today and is not read.
-  // Only `connector` is read; the other keys are internal ids and are never read.
-  readonly context_used?:
-    { readonly connector?: readonly string[] | null | undefined } | null | undefined;
+  // `connector` is a list; the four ids are context dimensions for the form engine and are never logged.
+  readonly context_used?: SdkContextUsedWire | null | undefined;
   readonly payment_methods?: readonly unknown[] | null | undefined;
   readonly account_config?:
     { readonly profile?: SdkAccountProfileWire | null | undefined } | null | undefined;
+}
+
+export interface SdkContextUsedWire {
+  readonly connector?: readonly string[] | null | undefined;
+  readonly profile_id?: string | null | undefined;
+  readonly processor_merchant_id?: string | null | undefined;
+  readonly organization_id?: string | null | undefined;
+  readonly provider_merchant_id?: string | null | undefined;
 }
 
 export interface SdkRawConfigsWire {

@@ -4,6 +4,7 @@ import type { ConfirmContributor } from "./contributor.js";
 
 export const savedCardContributor: ConfirmContributor = {
   name: "savedCard",
+  mergeKeys: ["payment_method_data"],
   build({ input }) {
     const { method } = input;
     if (method.kind !== "savedCard") return undefined;

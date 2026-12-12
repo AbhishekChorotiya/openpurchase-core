@@ -108,3 +108,42 @@ describe("mapApiFailure", () => {
     });
   });
 });
+
+describe("IR_04 naming a billing, shipping or email path", () => {
+  const failure = (message: string) =>
+    mapApiFailure(response(400, { error: { code: "IR_04", message } }, "req-4"), messages);
+
+  it.each([
+    ["Missing required param: payment_method_data.billing.address.city", "billing.address.city"],
+    ["Missing required param: billing.address.line1", "billing.address.line1"],
+    ["Missing required param: shipping.address.zip", "shipping.address.zip"],
+    ["Missing required param: shipping.email", "shipping.email"],
+    ["Missing required param: payment_method_data.billing.email", "email"],
+    ["Missing required param: email", "email"],
+  ])("maps %s to field_required with the field id", (message, field) => {
+    expect(failure(message)).toEqual({
+      kind: "error",
+      error: {
+        type: "validation_error",
+        code: "field_required",
+        message: "msg:field_required",
+        field,
+        isRetryable: false,
+        backendCode: "IR_04",
+        requestId: "req-4",
+      },
+    });
+  });
+
+  it("keeps other IR_04 as internal_error and never echoes backend text", () => {
+    for (const message of ["Missing required param: return_url", "Please send your email soon"]) {
+      expect(failure(message)).toMatchObject({ error: { code: "internal_error" } });
+    }
+    expect(mapApiFailure(response(400, envelope("IR_04")), messages)).toMatchObject({
+      error: { code: "internal_error" },
+    });
+    expect(
+      JSON.stringify(failure("Missing required param: billing.address.city SECRET")),
+    ).not.toContain("SECRET");
+  });
+});

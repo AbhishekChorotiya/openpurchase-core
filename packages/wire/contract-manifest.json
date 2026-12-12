@@ -44,7 +44,12 @@
               "setup_future_usage": { "type": ["string", "null"] },
               "payment_type": { "type": ["string", "null"] },
               "mandate_payment": {},
-              "is_guest_customer": { "type": ["boolean", "null"] }
+              "is_guest_customer": { "type": ["boolean", "null"] },
+              "billing": {},
+              "shipping": {},
+              "email": {},
+              "phone": {},
+              "name": {}
             },
             "required": ["payment_id", "status", "amount"]
           }
@@ -210,7 +215,11 @@
                       { "type": "array", "items": { "type": "string" } },
                       { "type": "null" }
                     ]
-                  }
+                  },
+                  "profile_id": { "type": ["string", "null"] },
+                  "processor_merchant_id": { "type": ["string", "null"] },
+                  "organization_id": { "type": ["string", "null"] },
+                  "provider_merchant_id": { "type": ["string", "null"] }
                 }
               },
               { "type": "null" }

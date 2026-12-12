@@ -78,7 +78,8 @@ function setup(options: Options = {}) {
   const clock: ClockPort = {
     now: () => 1_700_000_000_000,
     setTimeout: (callback, ms) => {
-      if (ms <= 1000) callback();
+      // Retry delays and the form engine's E2 wait (1.5 s) fire at once; the expiry and confirm timers never do.
+      if (ms <= 1500) callback();
       return 0;
     },
     clearTimeout: () => undefined,
@@ -240,17 +241,17 @@ describe("E2 in the session engine", () => {
     });
   });
 
-  it("does not request E2 again on refresh", async () => {
+  it("requests E2 again on refresh (doc 10)", async () => {
     const { engine, e2Requests, requests } = await start();
     await settle();
     await expect(engine.refresh()).resolves.toEqual({});
     await settle();
     expect(requests).toHaveLength(2);
-    expect(e2Requests).toHaveLength(1);
+    expect(e2Requests).toHaveLength(2);
     engine.destroy();
   });
 
-  it("does not block confirm while E2 is pending", async () => {
+  it("does not block confirm for longer than the E2 wait while E2 is pending", async () => {
     const card = markSensitive<SecureParts>({
       cardNumber: "4242424242424242", // gitleaks:allow
       cardExpiry: { month: "12", year: "30" },

@@ -1,5 +1,6 @@
 // The input of the E4 confirm request builder.
 import type { CardDetails } from "../../../domain/index.js";
+import type { FormWrite } from "../../../forms/index.js";
 import type { Sensitive } from "../../../lib/index.js";
 import type { BrowserInfo } from "../../../ports/index.js";
 
@@ -20,6 +21,8 @@ export interface ConfirmIntentInput {
   readonly paymentType: string | undefined;
   readonly hasMandatePayment: boolean;
   readonly isGuest: boolean;
+  // The intent already carries a customer email: the form must not write root `email` (default false).
+  readonly hasEmail?: boolean;
 }
 
 export interface ConfirmRequestInput {
@@ -28,6 +31,8 @@ export interface ConfirmRequestInput {
   readonly browserInfo: BrowserInfo;
   readonly intent: ConfirmIntentInput;
   // The "save my card" tick; the method's `saveSupport` comes from the payment methods list.
+  // Writes from the form engine (sensitive values); absent when nothing was collected.
+  readonly form?: readonly FormWrite[];
   readonly saveConsent: {
     readonly isChecked: boolean;
     readonly saveSupport: "yes" | "some-connectors" | "no";

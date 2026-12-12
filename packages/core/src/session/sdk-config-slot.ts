@@ -16,6 +16,9 @@ export interface SdkConfigSlot {
   // No request: the config cannot be loaded for this credential.
   skip(reason: string): void;
   state(): SdkConfigState;
+  // Resolves with the state as soon as it is not `pending`, or with `pending` once `ms` pass on the injected clock.
+  // Never rejects and never blocks longer than `ms` (doc 24 §5: the form engine waits for E2 for a bounded time).
+  whenSettled(ms: number): Promise<SdkConfigState>;
   // Late answers become no-ops and the parsed config is dropped.
   dispose(): void;
 }
@@ -23,7 +26,7 @@ export interface SdkConfigSlot {
 export function createSdkConfigSlot(deps: {
   readonly gateway: Pick<PaymentsGateway, "loadSdkConfig">;
   readonly logger: Logger;
-  readonly clock: Pick<ClockPort, "now">;
+  readonly clock: ClockPort;
 }): SdkConfigSlot {
   const { gateway, logger, clock } = deps;
   let current: SdkConfigState = { status: "pending" };
@@ -31,10 +34,17 @@ export function createSdkConfigSlot(deps: {
   let isDisposed = false;
   // Aborts the request and its retries once the answer can no longer be used.
   let inFlight: AbortController | undefined;
+  const waiters = new Set<() => void>();
+  // Releases every `whenSettled` call once the state is no longer pending.
+  const notify = (): void => {
+    if (current.status === "pending") return;
+    for (const release of [...waiters]) release();
+  };
 
   const fail = (reason: string): void => {
     // A failed reload keeps the last good config.
     if (current.status !== "ready") current = { status: "unavailable", reason };
+    notify();
     logger.log("forms.config_unavailable", { "error.type": safe(reason) }, "WARN");
   };
 
@@ -62,6 +72,7 @@ export function createSdkConfigSlot(deps: {
     }
     const config = result.value;
     current = { status: "ready", config };
+    notify();
     // SECURITY: counts and an enum only, never a connector, id or condition value.
     logger.log("forms.config_loaded", {
       "openpurchase.sdk_config.context_count": config.counts.contexts,
@@ -81,6 +92,7 @@ export function createSdkConfigSlot(deps: {
       run(generation, inFlight.signal).catch(() => {
         if (!isDisposed && current.status === "pending") {
           current = { status: "unavailable", reason: "unexpected_error" };
+          notify();
         }
       });
     },
@@ -88,6 +100,7 @@ export function createSdkConfigSlot(deps: {
       if (isDisposed) return;
       generation += 1;
       current = { status: "unavailable", reason };
+      notify();
       // A throwing logger must not fail the session over E2.
       try {
         logger.log("forms.config_unavailable", { "error.type": safe(reason) }, "WARN");
@@ -96,12 +109,27 @@ export function createSdkConfigSlot(deps: {
       }
     },
     state: () => current,
+    whenSettled(ms) {
+      if (current.status !== "pending") return Promise.resolve(current);
+      return new Promise<SdkConfigState>((resolve) => {
+        // A holder, not a binding: a clock that fires synchronously reaches `finish` before the handle exists.
+        const timer: { handle?: unknown } = {};
+        const finish = (): void => {
+          waiters.delete(finish);
+          clock.clearTimeout(timer.handle);
+          resolve(current);
+        };
+        waiters.add(finish);
+        timer.handle = clock.setTimeout(finish, ms);
+      });
+    },
     dispose() {
       isDisposed = true;
       generation += 1;
       inFlight?.abort();
       inFlight = undefined;
       current = { status: "unavailable", reason: "disposed" };
+      notify();
     },
   };
 }

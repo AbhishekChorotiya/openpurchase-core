@@ -1,11 +1,12 @@
 // Tests for runConfirm: guards, the happy path, declines and the reconcile retry.
 import { describe, expect, it } from "vitest";
 
-import type {
-  ApiFailure,
-  PaymentMethodList,
-  PaymentsGateway,
-  PaymentUpdate,
+import {
+  type ApiFailure,
+  type PaymentMethodList,
+  type PaymentsGateway,
+  type PaymentUpdate,
+  SensitiveIntentPrefill,
 } from "../api/index.js";
 import type { PaymentSummary } from "../domain/index.js";
 import { IntegrationError, type OpError } from "../errors/index.js";
@@ -14,6 +15,7 @@ import type { ClockPort, DevicePort, NextActionHost } from "../ports/index.js";
 import type { SavedPaymentMethod } from "../public/index.js";
 import type { Logger } from "../telemetry/index.js";
 import { type ConfirmDeps, runConfirm } from "./confirm.js";
+import { createFormsEngine } from "./forms-engine.js";
 import {
   type CollectRequest,
   type FieldErrors,
@@ -186,6 +188,17 @@ function confirmDeps(options: {
 }): { deps: ConfirmDeps; events: SessionFlowEvent[]; logNames: string[] } {
   const events: SessionFlowEvent[] = [];
   const { logger, names: logNames } = fakeLogger();
+  const getList = (): PaymentMethodList | undefined =>
+    options.list && {
+      payment: BASE_PAYMENT,
+      paymentMethods: [],
+      savedPaymentMethods: options.saved ?? [],
+      savedWireTypes: new Map(),
+      cardNetworksByType: {},
+      prefill: new SensitiveIntentPrefill(),
+      intent: { paymentType: undefined, hasMandatePayment: false, isGuest: false },
+      ...options.list,
+    };
   const deps: ConfirmDeps = {
     snapshot: fakeSnapshot(
       options.state ?? "ready",
@@ -196,15 +209,13 @@ function confirmDeps(options: {
       events.push(event);
     },
     gateway: options.gateway,
-    getList: () =>
-      options.list && {
-        payment: BASE_PAYMENT,
-        paymentMethods: [],
-        savedPaymentMethods: options.saved ?? [],
-        savedWireTypes: new Map(),
-        intent: { paymentType: undefined, hasMandatePayment: false, isGuest: false },
-        ...options.list,
-      },
+    getList,
+    forms: createFormsEngine({
+      slot: { whenSettled: () => Promise.resolve({ status: "unavailable", reason: "test" }) },
+      getList,
+      clock: fakeClock(),
+      logger,
+    }),
     isRefreshing: () => options.isRefreshing ?? false,
     nextId: () => "flow-1",
     secureInput: options.secureInput,
@@ -440,7 +451,12 @@ describe("runConfirm", () => {
           },
           returnUrl: "https://merchant.test/custom-return",
           browserInfo: BROWSER_INFO,
-          intent: { paymentType: undefined, hasMandatePayment: false, isGuest: false },
+          intent: {
+            paymentType: undefined,
+            hasMandatePayment: false,
+            isGuest: false,
+            hasEmail: false,
+          },
           saveConsent: { isChecked: false, saveSupport: "no" },
         },
       ]);

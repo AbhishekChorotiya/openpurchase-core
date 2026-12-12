@@ -24,9 +24,11 @@ export {
   readSdkConfig,
   type SdkConfig,
   type SdkConfigPaymentMethod,
+  type SdkConfigIds,
   type SdkConfigRaw,
   type SensitiveSdkConfigRaw,
 } from "./readers/sdk-config.js";
+export { readIntentPrefill, SensitiveIntentPrefill } from "./readers/intent-prefill.js";
 export type { PaymentMethodList } from "./readers/payment-method-list.js";
 export type {
   ConfirmIntentInput,

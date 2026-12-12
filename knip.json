@@ -6,7 +6,7 @@
       "ignore": ["src/generated/**"]
     },
     ".": {
-      "entry": ["scripts/*.js"]
+      "entry": ["scripts/*.{js,mjs}"]
     }
   }
 }

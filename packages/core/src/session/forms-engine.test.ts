@@ -1,0 +1,220 @@
+// Tests for the forms engine adapter: E2 waiting, memoisation, country handling and per-type pairs.
+import { describe, expect, it } from "vitest";
+
+// The recorded fixture is test data of the forms layer, not part of its index.
+// eslint-disable-next-line boundaries/dependencies
+import fixture from "../forms/fixtures/sdk-config.card.json" with { type: "json" };
+import { type PaymentMethodList, readSdkConfig, SensitiveIntentPrefill } from "../api/index.js";
+import { markSensitive } from "../lib/index.js";
+import type { Logger } from "../telemetry/index.js";
+import { createFormsEngine, E2_WAIT_MS, mandateOf } from "./forms-engine.js";
+import type { SdkConfigState } from "./sdk-config-slot.js";
+
+const ALL = [
+  "Visa",
+  "Mastercard",
+  "AmericanExpress",
+  "Discover",
+  "JCB",
+  "DinersClub",
+  "UnionPay",
+  "Interac",
+  "CartesBancaires",
+];
+
+function configOf() {
+  const config = readSdkConfig(fixture, () => undefined);
+  if (config === undefined) throw new Error("the recorded config must parse");
+  return config;
+}
+
+function listOf(
+  over: Partial<PaymentMethodList> = {},
+  prefill: Record<string, string> = {},
+): PaymentMethodList {
+  return {
+    payment: { id: "pay_1", status: "requires_payment_method", amount: 1, kind: "payment" },
+    paymentMethods: [],
+    savedPaymentMethods: [],
+    savedWireTypes: new Map(),
+    cardNetworksByType: { credit: ALL, debit: ALL },
+    prefill: new SensitiveIntentPrefill(new Map(Object.entries(prefill))),
+    intent: { paymentType: undefined, hasMandatePayment: false, isGuest: false },
+    ...over,
+  };
+}
+
+function setup(
+  options: {
+    state?: SdkConfigState;
+    list?: PaymentMethodList | undefined;
+  } = {},
+) {
+  const config = configOf();
+  const waits: number[] = [];
+  const logs: { name: string; attributes: unknown }[] = [];
+  const logger: Logger = {
+    log: (name, attributes) => {
+      logs.push({ name, attributes });
+    },
+    flush: () => undefined,
+    destroy: () => undefined,
+  };
+  let state: SdkConfigState = options.state ?? { status: "ready", config };
+  let list = "list" in options ? options.list : listOf();
+  const engine = createFormsEngine({
+    slot: {
+      whenSettled: (ms) => {
+        waits.push(ms);
+        return Promise.resolve(state);
+      },
+    },
+    getList: () => list,
+    clock: { now: () => 0 },
+    logger,
+  });
+  return {
+    engine,
+    config,
+    waits,
+    logs,
+    setState: (next: SdkConfigState) => {
+      state = next;
+    },
+    setList: (next: PaymentMethodList | undefined) => {
+      list = next;
+    },
+  };
+}
+
+const request = (over: Record<string, unknown> = {}) => ({
+  paymentMethod: "card",
+  mandateType: "non_mandate" as const,
+  ...over,
+});
+const ids = (compiled: { schema: { fields: readonly { id: string }[] } }) =>
+  compiled.schema.fields.map((field) => field.id);
+const compiledLogs = (logs: { name: string }[]) =>
+  logs.filter((record) => record.name === "forms.schema_compiled").length;
+
+describe("createFormsEngine", () => {
+  it("gives an empty form without a list, for another method, or without a usable E2", async () => {
+    const none = setup({ list: undefined });
+    expect(ids(await none.engine.compile(request()))).toEqual([]);
+    expect(none.waits).toEqual([]);
+
+    const wallet = setup();
+    expect(ids(await wallet.engine.compile(request({ paymentMethod: "paypal" })))).toEqual([]);
+
+    for (const state of [
+      { status: "pending" },
+      { status: "unavailable", reason: "network_offline" },
+    ] as const) {
+      const { engine, waits } = setup({ state });
+      const compiled = await engine.compile(request());
+      expect(compiled.schema.fields).toEqual([]);
+      expect(compiled.missing).toEqual([]);
+      expect(waits).toEqual([E2_WAIT_MS]);
+    }
+  });
+
+  it("evaluates the union of eligible connectors (recorded config): US 9, DE 8, no country asks the state", async () => {
+    const { engine } = setup();
+    const us = await engine.compile(request({ billingCountry: markSensitive(" us ") }));
+    expect(ids(us)).toHaveLength(9);
+    expect(ids(us)).toContain("billing.address.state");
+    expect(us.schema.dependsOnCountry).toBe("billing.address.country");
+    const de = await engine.compile(request({ billingCountry: markSensitive("DE") }));
+    expect(ids(de)).toHaveLength(8);
+    expect(ids(de)).not.toContain("billing.address.state");
+  });
+
+  it("ignores a country outside the config's enum and falls back to the intent's", async () => {
+    const { engine } = setup({ list: listOf({}, { "billing.address.country": "de" }) });
+    const prefilled = await engine.compile(request());
+    expect(ids(prefilled)).not.toContain("billing.address.state");
+    // A typed country beats the intent's; "ZZ" is not in the enum, so evaluation runs without a country.
+    const bogus = setup();
+    const withoutCountry = await bogus.engine.compile(request());
+    const zz = await bogus.engine.compile(request({ billingCountry: markSensitive("ZZ") }));
+    expect(ids(zz)).toEqual(ids(withoutCountry));
+  });
+
+  it("takes the typed country from the values too", async () => {
+    const { engine } = setup();
+    const compiled = await engine.compile(
+      request({ values: markSensitive({ "billing.address.country": "us" }) }),
+    );
+    expect(ids(compiled)).toContain("billing.address.state");
+  });
+
+  it("evaluates per (type, connector) pair: networks of a type that is not offered give no pairs", async () => {
+    const both = setup();
+    const full = await both.engine.compile(request({ billingCountry: markSensitive("US") }));
+    expect(full.schema.fields.length).toBeGreaterThan(0);
+
+    const none = setup({ list: listOf({ cardNetworksByType: {} }) });
+    expect((await none.engine.compile(request())).schema.fields).toEqual([]);
+
+    const debitOnly = setup({ list: listOf({ cardNetworksByType: { credit: ALL } }) });
+    const saved = await debitOnly.engine.compile(request(), { cardType: "debit" });
+    expect(saved.schema.fields).toEqual([]);
+    const credit = await debitOnly.engine.compile(request(), { cardType: "credit" });
+    expect(credit.schema.fields.length).toBeGreaterThan(0);
+  });
+
+  it("memoises the config-only work per config object, country, mandate and pairs", async () => {
+    const harness = setup();
+    const { engine, logs } = harness;
+    const us = request({ billingCountry: markSensitive("US") });
+    await engine.compile(us);
+    await engine.compile(us);
+    await engine.compile({ ...us, values: markSensitive({ email: "a@b.co" }) });
+    expect(compiledLogs(logs)).toBe(1);
+    await engine.compile(request({ billingCountry: markSensitive("DE") }));
+    expect(compiledLogs(logs)).toBe(2);
+    await engine.compile({ ...us, mandateType: "mandate" });
+    expect(compiledLogs(logs)).toBe(3);
+    // A refreshed config is a new object.
+    harness.setState({ status: "ready", config: configOf() });
+    await engine.compile(us);
+    expect(compiledLogs(logs)).toBe(4);
+  });
+
+  it("reports counts only", async () => {
+    const { engine, logs } = setup();
+    await engine.compile(request());
+    const diagnostics = logs.find((record) => record.name === "forms.cac_diagnostics");
+    expect(diagnostics?.attributes).toEqual({
+      unsupported_conditions: expect.any(Number) as number,
+      non_regular_dimensions: 0,
+      options_conflicts: expect.any(Number) as number,
+      dropped_countries: expect.any(Number) as number,
+      dropped_regexes: expect.any(Number) as number,
+      rejected_targets: expect.any(Number) as number,
+    });
+  });
+
+  it("hides prefilled fields and keeps the value as implicit", async () => {
+    const { engine } = setup({
+      list: listOf({}, { "billing.email": "a@b.co", "billing.address.country": "US" }),
+    });
+    const compiled = await engine.compile(request());
+    expect(ids(compiled)).not.toContain("email");
+    expect(compiled.targets.has("email")).toBe(true);
+  });
+});
+
+describe("mandateOf", () => {
+  it.each([
+    ["payment", "non_mandate"],
+    ["payment-and-save", "mandate"],
+    ["setup", "mandate"],
+    ["recurring", "non_mandate"],
+  ] as const)("%s -> %s", (kind, expected) => {
+    const list = listOf({
+      payment: { id: "p", status: "requires_payment_method", amount: 1, kind },
+    });
+    expect(mandateOf(list)).toBe(expected);
+  });
+});

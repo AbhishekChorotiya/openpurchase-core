@@ -37,6 +37,7 @@ packages/core/src/
   ports/    platform interfaces (http, clock, random, device, telemetry transport)
   domain/   payment summary, payment methods, status classification
   lib/      result, async (sleep, timeout, retry), ids
+  forms/    form engine: CAC, decode, merge, plan, patch, validate (pure, no DOM)
   api/      HTTP client, wire types, readers, gateway, contract
   session/  session machine (XState), snapshot store (Zustand), engine
   telemetry/ catalog, redaction, logger

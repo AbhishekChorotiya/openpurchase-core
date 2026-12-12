@@ -1,0 +1,150 @@
+// End-to-end golden schemas over the trimmed recorded config: CAC evaluate -> decode -> merge -> plan.
+import { describe, expect, it } from "vitest";
+import fixture from "./fixtures/sdk-config.card.json" with { type: "json" };
+import { compileCac } from "./cac/compile.js";
+import { evaluateCac } from "./cac/evaluate.js";
+import { selectCardPairs } from "./connectors.js";
+import { decodeFields } from "./decode/index.js";
+import { buildEvaluationContext } from "./dimensions.js";
+import { mergeFieldSpecs } from "./merge.js";
+import { toFormWrites } from "./patch.js";
+import { planForm } from "./plan.js";
+import { prefillOf, sensitiveRecord, ZERO_DIAGNOSTICS } from "./test-helpers.js";
+import { revealSensitive } from "../lib/index.js";
+import type { ConnectorPair, ConnectorRules, RawCacConfig } from "./types.js";
+
+const raw: RawCacConfig = {
+  contexts: fixture.raw_configs.contexts,
+  overrides: fixture.raw_configs.overrides,
+  default_configs: fixture.raw_configs.default_configs,
+  dimensionEnums: { country: fixture.raw_configs.dimensions.country.schema.enum },
+};
+const compiled = compileCac(raw);
+const rules: ConnectorRules = {
+  raw,
+  ids: {
+    profile_id: fixture.context_used.profile_id,
+    processor_merchant_id: fixture.context_used.processor_merchant_id,
+    organization_id: fixture.context_used.organization_id,
+    provider_merchant_id: fixture.context_used.provider_merchant_id,
+  },
+  profile: { alwaysCollectBillingFromWallet: false, alwaysCollectShippingFromWallet: false },
+  pairs: [],
+};
+const NETWORKS = {
+  credit: [
+    "Visa",
+    "Mastercard",
+    "AmericanExpress",
+    "Discover",
+    "JCB",
+    "DinersClub",
+    "UnionPay",
+    "Interac",
+    "CartesBancaires",
+  ],
+  debit: [
+    "Visa",
+    "Mastercard",
+    "AmericanExpress",
+    "Discover",
+    "JCB",
+    "DinersClub",
+    "UnionPay",
+    "Interac",
+    "CartesBancaires",
+    "Star",
+    "Accel",
+    "Nyce",
+    "Pulse",
+  ],
+};
+const all = selectCardPairs(fixture.payment_methods, NETWORKS);
+const only = (...names: string[]): readonly ConnectorPair[] =>
+  all.filter((p) => names.includes(p.connector));
+
+function compile(
+  pairs: readonly ConnectorPair[],
+  country: string | undefined,
+  prefill: Record<string, string> = {},
+  values?: Record<string, string>,
+) {
+  const hasIntentEmail = Object.hasOwn(prefill, "email");
+  const sets = pairs.map((pair) => {
+    const flat = evaluateCac(
+      compiled,
+      buildEvaluationContext({ rules, pair, country, mandate: "non_mandate" }),
+    );
+    return decodeFields(flat, { intentHasEmail: hasIntentEmail }).fields;
+  });
+  const merged = mergeFieldSpecs(sets);
+  return planForm({
+    specs: merged.specs,
+    paymentMethodType: "card",
+    requiresSecureCardFields: true,
+    prefill: prefillOf(prefill),
+    values: values === undefined ? undefined : sensitiveRecord(values),
+    diagnostics: ZERO_DIAGNOSTICS,
+    optionsConflicts: merged.optionsConflicts,
+    dependsOnCountry: "billing.address.country",
+  });
+}
+const ids = (c: ReturnType<typeof compile>) => c.schema.fields.map((f) => f.id);
+
+describe("golden schemas (recorded config)", () => {
+  it("stripe only asks for the two name fields", () => {
+    const c = compile(only("stripe"), "US");
+    expect(ids(c)).toEqual(["billing.address.first_name", "billing.address.last_name"]);
+    expect(c.schema).toMatchSnapshot();
+  });
+
+  it("cybersource in the US", () => {
+    const c = compile(only("cybersource"), "US");
+    expect(c.schema).toMatchSnapshot();
+    expect(ids(c)).toContain("email");
+    expect(c.schema.dependsOnCountry).toBe("billing.address.country");
+  });
+
+  it("bankofamerica collects the root email", () => {
+    const c = compile(only("bankofamerica"), "US");
+    expect(c.schema).toMatchSnapshot();
+  });
+
+  it("the full union in the US has the email fan-out as one input", () => {
+    const c = compile(all, "US");
+    expect(c.schema).toMatchSnapshot();
+    expect(ids(c).filter((id) => id.includes("email"))).toEqual(["email"]);
+    expect(c.schema.fields.find((f) => f.id === "email")?.composes).toEqual(["billing.email"]);
+    expect(c.diagnostics.optionsConflicts).toBeGreaterThanOrEqual(0);
+  });
+
+  it("the union in DE has no state field", () => {
+    const c = compile(all, "DE");
+    expect(ids(c)).not.toContain("billing.address.state");
+    expect(c.schema.dependsOnCountry).toBeUndefined();
+    expect(ids(c)).toHaveLength(8);
+  });
+
+  it("an intent email hides the email input and writes only billing.email", () => {
+    const c = compile(all, "US", { email: "buyer@example.com" });
+    expect(ids(c)).not.toContain("email");
+    expect(revealSensitive(c.implicit)["email"]).toBe("buyer@example.com");
+    const paths = toFormWrites(c).writes.map((w) => w.path.join("."));
+    expect(paths).toEqual(["payment_method_data.billing.email"]);
+  });
+
+  it("writes a complete cybersource body from typed values", () => {
+    const c = compile(only("cybersource"), "US");
+    const typed: Record<string, string> = {};
+    for (const f of c.schema.fields) {
+      typed[f.id] =
+        f.options?.[0]?.value ??
+        (f.kind === "email" ? "a@b.co" : f.id.endsWith("zip") ? "94105" : "Value");
+    }
+    const filled = compile(only("cybersource"), "US", {}, typed);
+    expect(filled.missing).toEqual([]);
+    const writes = toFormWrites(filled, sensitiveRecord(typed)).writes;
+    expect(writes.length).toBeGreaterThanOrEqual(c.schema.fields.length);
+    expect(writes.every((w) => w.path.length >= 1)).toBe(true);
+  });
+});

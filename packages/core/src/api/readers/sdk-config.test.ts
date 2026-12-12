@@ -45,6 +45,36 @@ describe("readSdkConfig", () => {
     );
   });
 
+  it("keeps the context ids only inside the sensitive raw holder", () => {
+    const { config } = read(sample);
+    const ids = config?.raw.reveal().ids;
+    expect(ids).toEqual({
+      ...(sample.context_used.profile_id && { profileId: sample.context_used.profile_id }),
+      ...(sample.context_used.processor_merchant_id && {
+        processorMerchantId: sample.context_used.processor_merchant_id,
+      }),
+      ...(sample.context_used.organization_id && {
+        organizationId: sample.context_used.organization_id,
+      }),
+      ...(sample.context_used.provider_merchant_id && {
+        providerMerchantId: sample.context_used.provider_merchant_id,
+      }),
+    });
+    expect(Object.keys(ids ?? {})).toHaveLength(4);
+    expect(JSON.stringify(config)).not.toContain(sample.context_used.profile_id);
+    expect(JSON.stringify(config)).not.toContain(sample.context_used.processor_merchant_id);
+  });
+
+  it("drops empty or non-string ids and reads none when context_used is absent", () => {
+    const { config, issues } = read({
+      ...base,
+      context_used: { profile_id: "", organization_id: 7, provider_merchant_id: "org_x" },
+    });
+    expect(issues).toEqual([]);
+    expect(config?.raw.reveal().ids).toEqual({ providerMerchantId: "org_x" });
+    expect(read(base).config?.raw.reveal().ids).toEqual({});
+  });
+
   it("does not expose context_used ids or resolved_configs", () => {
     const { config } = read(sample);
     expect(config).not.toHaveProperty("resolved");

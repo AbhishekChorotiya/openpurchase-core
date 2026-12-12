@@ -1,6 +1,7 @@
 // Tests for the confirm request builder: body variants, the key allowlist and the customer_acceptance rules.
 import { describe, expect, it } from "vitest";
 
+import type { FormWrite } from "../../../forms/index.js";
 import { markSensitive } from "../../../lib/index.js";
 import { buildConfirmRequest, CONFIRM_CONTRIBUTORS } from "./build-confirm-request.js";
 import type { ConfirmContributor } from "./contributors/contributor.js";
@@ -56,6 +57,9 @@ const ALLOWED_KEYS = [
   "browser_info",
   "customer_acceptance",
   "mandate_data",
+  "shipping",
+  "email",
+  "customer",
 ];
 
 function build(over: Partial<ConfirmRequestInput> = {}) {
@@ -276,6 +280,137 @@ describe("customer_acceptance and mandate_data", () => {
   });
 });
 
+const w = (path: FormWrite["path"], value: string): FormWrite => ({
+  path,
+  value: markSensitive(value),
+});
+
+const BILLING_WRITES: FormWrite[] = [
+  w(["payment_method_data", "billing", "address", "first_name"], " Jane "),
+  w(["payment_method_data", "billing", "address", "last_name"], "Doe"),
+  w(["payment_method_data", "billing", "address", "line1"], "1 Main St"),
+  w(["payment_method_data", "billing", "address", "line2"], "  "),
+  w(["payment_method_data", "billing", "address", "country"], "us"),
+  w(["payment_method_data", "billing", "email"], "jane@example.test"),
+];
+
+describe("formPatch contributor", () => {
+  it("merges billing into payment_method_data next to a new card", () => {
+    const body = build({ form: BILLING_WRITES });
+    expect(body.payment_method_data).toEqual({
+      card: expect.objectContaining({ card_exp_month: "12" }) as unknown,
+      billing: {
+        address: { first_name: "Jane", last_name: "Doe", line1: "1 Main St", country: "US" },
+        email: "jane@example.test",
+      },
+    });
+  });
+
+  it("merges billing next to a saved card's card_token and without a cvc", () => {
+    expect(build({ method: SAVED_CARD, form: BILLING_WRITES }).payment_method_data).toMatchObject({
+      card_token: { card_cvc: "456" },
+      billing: { address: { country: "US" } },
+    });
+    const noCvc = build({
+      method: { ...SAVED_CARD, cvc: undefined } as ConfirmMethodInput,
+      form: BILLING_WRITES,
+    });
+    expect(noCvc.payment_method_data).toEqual({
+      billing: expect.objectContaining({ email: "jane@example.test" }) as unknown,
+    });
+  });
+
+  it("writes shipping, root email and document details at the top level", () => {
+    const body = build({
+      form: [
+        w(["shipping", "address", "city"], "Berlin"),
+        w(["shipping", "phone", "number"], "123456"),
+        w(["shipping", "email"], "s@example.test"),
+        w(["email"], "root@example.test"),
+        w(["customer", "document_details", "document_type"], "cpf"),
+        w(["customer", "document_details", "document_number"], "123"),
+      ],
+    });
+    expect(body).toMatchObject({
+      shipping: {
+        address: { city: "Berlin" },
+        phone: { number: "123456" },
+        email: "s@example.test",
+      },
+      email: "root@example.test",
+      customer: { document_details: { document_type: "cpf", document_number: "123" } },
+    });
+    expect(body).not.toHaveProperty("billing");
+  });
+
+  it("never overwrites an intent email", () => {
+    const body = build({
+      intent: { ...PLAIN, hasEmail: true },
+      form: [w(["email"], "root@example.test")],
+    });
+    expect(body).not.toHaveProperty("email");
+  });
+
+  it("drops paths outside the allowlist", () => {
+    const rejected: FormWrite["path"][] = [
+      ["description"],
+      ["billing", "address", "city"],
+      ["metadata", "a"],
+      ["order_details", 0, "product_name"],
+      ["customer", "date_of_birth"],
+      ["payment_method_data", "card", "card_number"],
+      ["payment_method_data", "billing", "address", "origin_zip"],
+      ["payment_method_data", "billing", "address", "__proto__"],
+      ["shipping", "__proto__", "x"],
+      ["shipping", "address", 0],
+      ["constructor", "prototype"],
+    ];
+    const body = build({ form: rejected.map((path) => w(path, "x")) });
+    expect(Object.keys(body).sort()).toEqual(
+      ["browser_info", "payment_method", "payment_method_data", "return_url"].sort(),
+    );
+    expect(Object.keys(body.payment_method_data ?? {})).toEqual(["card"]);
+    expect(({} as Record<string, unknown>)["city"]).toBeUndefined();
+  });
+
+  it("sends nothing for an empty or absent form", () => {
+    expect(build({ form: [] })).toEqual(build());
+  });
+});
+
+describe("mergeKeys", () => {
+  const withContributors = (extra: ConfirmContributor[], run: () => void): void => {
+    const original = [...CONFIRM_CONTRIBUTORS];
+    (CONFIRM_CONTRIBUTORS as ConfirmContributor[]).push(...extra);
+    try {
+      run();
+    } finally {
+      (CONFIRM_CONTRIBUTORS as ConfirmContributor[]).splice(0, Infinity, ...original);
+    }
+  };
+
+  it("throws on a duplicate second-level key even when both declare the key", () => {
+    const dup: ConfirmContributor = {
+      name: "dup",
+      mergeKeys: ["payment_method_data"],
+      build: () => ({ payment_method_data: { card: { card_number: "1" } as never } }),
+    };
+    withContributors([dup], () => {
+      expect(() => build()).toThrow(/"dup" writes duplicate key "payment_method_data.card"/);
+    });
+  });
+
+  it("throws when only one writer declares the key", () => {
+    const undeclared: ConfirmContributor = {
+      name: "undeclared",
+      build: () => ({ payment_method_data: { billing: {} } }),
+    };
+    withContributors([undeclared], () => {
+      expect(() => build()).toThrow(/"undeclared" writes duplicate key "payment_method_data"/);
+    });
+  });
+});
+
 describe("the key allowlist", () => {
   it("holds for every method and intent combination", () => {
     for (const method of [NEW_CARD, SAVED_CARD]) {
@@ -311,11 +446,13 @@ const FIELD_TABLE: readonly (readonly [field: string, owner: Owner])[] = [
   ["payment_token", "savedCard"],
   ["payment_method_data.card_token.card_cvc", "savedCard"],
   ["payment_experience", "deferred:M2"],
-  ["billing", "deferred:M2"],
-  ["shipping", "deferred:M2"],
-  ["email", "deferred:M2"],
-  ["customer.document_details", "deferred:M2"],
-  ["description", "deferred:M2"],
+  ["payment_method_data.billing", "formPatch"],
+  ["shipping", "formPatch"],
+  ["email", "formPatch"],
+  ["customer", "formPatch"],
+  ["customer.document_details", "formPatch"],
+  ["billing", "never"],
+  ["description", "never"],
   ["return_url", "base"],
   ["browser_info", "base"],
   ["customer_acceptance", "customerAcceptance"],
@@ -330,7 +467,10 @@ describe("FIELD_TABLE (doc 10 E4)", () => {
   it("names only real contributors, the api-client or a deferred milestone", () => {
     for (const [field, owner] of FIELD_TABLE) {
       const isValid =
-        owner === "api-client" || owner.startsWith("deferred:") || contributorNames.includes(owner);
+        owner === "api-client" ||
+        owner === "never" ||
+        owner.startsWith("deferred:") ||
+        contributorNames.includes(owner);
       expect(isValid, `${field} -> ${owner}`).toBe(true);
     }
   });
@@ -350,6 +490,7 @@ describe("FIELD_TABLE (doc 10 E4)", () => {
         browserInfo: BROWSER_INFO,
         intent: { ...PLAIN, hasMandatePayment: true },
         saveConsent: CONSENTED,
+        form: [w(["email"], "a@b.test"), w(["shipping", "address", "city"], "Berlin")],
       };
       for (const contributor of CONFIRM_CONTRIBUTORS) {
         const fragment = contributor.build({ input, locale: "de", now: NOW }) ?? {};

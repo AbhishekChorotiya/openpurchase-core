@@ -13,6 +13,7 @@ import type {
 import type { SessionState } from "../public/index.js";
 import { type Logger, safe } from "../telemetry/index.js";
 import { type ConfirmOptions, type ConfirmResult, runConfirm } from "./confirm.js";
+import { createFormsEngine } from "./forms-engine.js";
 import { createGateway, messagesEn as messages } from "./create-gateway.js";
 import type { SecureInputProvider } from "./providers/secure-input.js";
 import { failureToOpError } from "./api-failure.js";
@@ -46,6 +47,8 @@ export interface SessionEngineConfig {
   readonly nextId: () => string;
   readonly logger: Logger;
   readonly secureInput?: SecureInputProvider;
+  // Engine-internal, off by default (doc 24 §6): refuse a confirm while a required form field is missing.
+  readonly enforceRequiredFields?: boolean;
 }
 
 export interface SessionEngine {
@@ -71,12 +74,11 @@ export async function createSessionEngine(
   const actor = startSessionMachine(() => gateway.loadPaymentMethodList(), ports.clock);
   // E2 starts in the same tick as E1 and is never awaited: initPaymentSession resolves on E1 only.
   const sdkConfig = createSdkConfigSlot({ gateway, logger, clock: ports.clock });
-  if (credential.type === "sdkAuthorization" && !credential.hasPaymentIdInToken) {
-    // The backend rejects E2 for a token without its own payment_id, so no request is made.
-    sdkConfig.skip("no_payment_id");
-  } else {
-    sdkConfig.start();
-  }
+  // The backend rejects E2 for a token without its own payment_id, so no request is made (nor on refresh).
+  const isSdkConfigSkipped =
+    credential.type === "sdkAuthorization" && !credential.hasPaymentIdInToken;
+  if (isSdkConfigSkipped) sdkConfig.skip("no_payment_id");
+  else sdkConfig.start();
   const loaded = await actor.settled;
 
   if (loaded.state === "failed") {
@@ -84,7 +86,10 @@ export async function createSessionEngine(
     return err(failedLoadToError(loaded, logger));
   }
   // Nothing to fill for a session that has ended.
-  if (loaded.state === "expired" || loaded.state === "completed") sdkConfig.dispose();
+  if (loaded.state === "expired" || loaded.state === "completed") {
+    sdkConfig.dispose();
+    clearPrefill(loaded);
+  }
 
   const store = createSnapshotStore(initialSnapshot(credential.paymentId, loaded));
   if (loaded.state === "expired") {
@@ -100,6 +105,14 @@ export async function createSessionEngine(
   // Machine → store: readers never reach into the actor.
   actor.subscribe((machine) => {
     syncStoreFromMachine(store, machine, logger);
+    // SECURITY: customer details from the intent are not kept once the session has ended.
+    if (machine.state === "expired" || machine.state === "completed") clearPrefill(machine);
+  });
+  const forms = createFormsEngine({
+    slot: sdkConfig,
+    getList: () => actor.current().list,
+    clock: ports.clock,
+    logger,
   });
 
   // Busy or refreshing: the machine lets only one of confirm and refresh run at a time.
@@ -130,7 +143,11 @@ export async function createSessionEngine(
         if (actor.current().state === "expired")
           return { error: toOpError("session_expired", messages) };
         if (loadedAgain.ok) {
+          const previous = actor.current().list;
           actor.send({ type: "list.refreshed", list: loadedAgain.value });
+          // The new list brings its own prefill; E2 is fetched again with it (doc 10).
+          if (previous !== undefined && previous !== loadedAgain.value) previous.prefill.clear();
+          if (!isSdkConfigSkipped) sdkConfig.start();
           return {};
         }
         const error = failureToOpError(loadedAgain.error, messages);
@@ -163,11 +180,14 @@ export async function createSessionEngine(
           signal: lifetime.signal,
           allowLocalHttp: config.allowLocalHttp,
           sdkOrigin: config.sdkOrigin,
+          forms,
+          enforceRequiredFields: config.enforceRequiredFields,
         },
         options,
       ),
     sdkConfig: () => sdkConfig.state(),
     destroy() {
+      clearPrefill(actor.current());
       sdkConfig.dispose();
       lifetime.abort();
       actor.stop();
@@ -190,6 +210,10 @@ function failedLoadToError(loaded: SessionMachineView, logger: Logger): OpError 
   }
   // A `reconcile` failure (IR_14, which E1 never answers) is a retryable internal error too.
   return failureToOpError(failure, messages);
+}
+
+function clearPrefill({ list }: SessionMachineView): void {
+  list?.prefill.clear();
 }
 
 function initialSnapshot(paymentId: string, loaded: SessionMachineView): SessionSnapshot {

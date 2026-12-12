@@ -1,0 +1,314 @@
+// The form engine inside a real session engine over a fake HttpPort: exact E4 bodies, enforcement, saved card, lifecycle.
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import { SensitiveIntentPrefill } from "../api/index.js";
+import { markSensitive } from "../lib/index.js";
+import { confirmBodies, e1Body, e2Body, json, startEngine } from "./forms-harness.js";
+
+const US_ADDRESS = {
+  "billing.address.first_name": " Ada ",
+  "billing.address.last_name": "Lovelace",
+  "billing.address.line1": "1 Main St",
+  "billing.address.city": "San Francisco",
+  "billing.address.state": "CA",
+  "billing.address.zip": "94105",
+  "billing.address.country": "us",
+  email: "ada@example.com",
+};
+const withoutEmail = Object.fromEntries(
+  Object.entries(US_ADDRESS).filter(([id]) => id !== "email"),
+);
+const values = (extra: Record<string, string> = {}) => markSensitive({ ...US_ADDRESS, ...extra });
+
+const CARD_BODY = {
+  card_number: "4242424242424242", // gitleaks:allow
+  card_exp_month: "12",
+  card_exp_year: "30",
+  card_cvc: "123",
+};
+const ADDRESS_BODY = {
+  city: "San Francisco",
+  country: "US",
+  first_name: "Ada",
+  last_name: "Lovelace",
+  line1: "1 Main St",
+  state: "CA",
+  zip: "94105",
+};
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+describe("confirm with required billing fields", () => {
+  it("cybersource in the US: billing address and billing.email under payment_method_data, nothing else", async () => {
+    const { engine, requests } = await startEngine({ e2: json(200, e2Body("cybersource")) });
+    const result = await engine.confirm({ forms: { values: values() } });
+    expect(result.status).toBe("succeeded");
+    const [body] = confirmBodies(requests);
+    expect(body?.["payment_method_data"]).toEqual({
+      card: CARD_BODY,
+      billing: { address: ADDRESS_BODY, email: "ada@example.com" },
+    });
+    // The owner's constraint: nothing at the top level except what existed before.
+    expect(Object.keys(body ?? {}).sort()).toEqual([
+      "browser_info",
+      "client_secret",
+      "payment_method",
+      "payment_method_data",
+    ]);
+    engine.destroy();
+  });
+
+  it("bankofamerica in the US: the email goes to the root `email`, not billing", async () => {
+    const { engine, requests } = await startEngine({ e2: json(200, e2Body("bankofamerica")) });
+    await engine.confirm({ forms: { values: values() } });
+    const [body] = confirmBodies(requests);
+    expect(body?.["email"]).toBe("ada@example.com");
+    expect(body?.["payment_method_data"]).toEqual({
+      card: CARD_BODY,
+      billing: { address: ADDRESS_BODY },
+    });
+    expect(Object.keys(body ?? {}).sort()).toEqual([
+      "browser_info",
+      "client_secret",
+      "email",
+      "payment_method",
+      "payment_method_data",
+    ]);
+    engine.destroy();
+  });
+
+  it("never overwrites an email the intent already carries (root email target dropped)", async () => {
+    const { engine, requests } = await startEngine({
+      e1: () => json(200, e1Body({ email: "intent@example.com" })),
+      e2: json(200, e2Body("bankofamerica")),
+      enforceRequiredFields: true,
+    });
+    const result = await engine.confirm({ forms: { values: markSensitive(withoutEmail) } });
+    expect(result.status).toBe("succeeded");
+    const [body] = confirmBodies(requests);
+    expect(body).not.toHaveProperty("email");
+    expect(body?.["payment_method_data"]).toEqual({
+      card: CARD_BODY,
+      billing: { address: ADDRESS_BODY },
+    });
+    engine.destroy();
+  });
+
+  it("hides billing.email and sends the customer's prefilled value", async () => {
+    const { engine, requests } = await startEngine({
+      e1: () => json(200, e1Body({ email: "intent@example.com" })),
+      e2: json(200, e2Body("cybersource")),
+      enforceRequiredFields: true,
+    });
+    const result = await engine.confirm({ forms: { values: markSensitive(withoutEmail) } });
+    expect(result.status).toBe("succeeded");
+    const [body] = confirmBodies(requests);
+    expect(body?.["payment_method_data"]).toMatchObject({
+      billing: { email: "intent@example.com" },
+    });
+    expect(body).not.toHaveProperty("email");
+    engine.destroy();
+  });
+
+  it("uses the intent's billing country to pick the DE rules (no state field)", async () => {
+    const { engine, requests } = await startEngine({
+      e1: () => json(200, e1Body({ billing: { address: { country: "de" } } })),
+      e2: json(200, e2Body("cybersource")),
+      enforceRequiredFields: true,
+    });
+    const typed = markSensitive({
+      ...US_ADDRESS,
+      "billing.address.country": "DE",
+      "billing.address.state": "",
+      "billing.address.zip": "10115",
+    });
+    const result = await engine.confirm({ forms: { values: typed } });
+    expect(result.status).toBe("succeeded");
+    const [body] = confirmBodies(requests);
+    expect(JSON.stringify(body?.["payment_method_data"])).not.toContain('"state"');
+    engine.destroy();
+  });
+
+  it("sends the same body as before when E2 is unavailable, even with enforcement on", async () => {
+    const { engine, requests } = await startEngine({
+      e2: json(500, { error: { code: "HE_00" } }),
+      enforceRequiredFields: true,
+    });
+    const result = await engine.confirm({ forms: { values: values() } });
+    expect(result.status).toBe("succeeded");
+    const [body] = confirmBodies(requests);
+    expect(body?.["payment_method_data"]).toEqual({ card: CARD_BODY });
+    engine.destroy();
+  });
+});
+
+describe("enforcement", () => {
+  it("off (default): logs the count and sends what exists", async () => {
+    const logs: { name: string; attributes: unknown }[] = [];
+    const { engine, requests } = await startEngine({ e2: json(200, e2Body("cybersource")), logs });
+    const result = await engine.confirm();
+    expect(result.status).toBe("succeeded");
+    expect(confirmBodies(requests)).toHaveLength(1);
+    const unmet = logs.find((record) => record.name === "forms.required_unmet");
+    expect(unmet?.attributes).toEqual({ count: 8, enforced: false });
+    engine.destroy();
+  });
+
+  it("on: requires_payment_method naming the first missing field, no card read, no E4", async () => {
+    const collected = { count: 0 };
+    const { engine, requests } = await startEngine({
+      e2: json(200, e2Body("cybersource")),
+      enforceRequiredFields: true,
+      collected,
+    });
+    const result = await engine.confirm({
+      forms: { values: markSensitive({ "billing.address.first_name": "Ada" }) },
+    });
+    expect(result.status).toBe("requires_payment_method");
+    expect(result.error).toMatchObject({
+      type: "validation_error",
+      code: "field_required",
+      field: "billing.address.last_name",
+    });
+    expect(confirmBodies(requests)).toHaveLength(0);
+    expect(collected.count).toBe(0);
+    // The session is usable again.
+    expect(engine.snapshot.getState().state).toBe("ready");
+    engine.destroy();
+  });
+
+  it("on: an invalid value is field_invalid with the field id", async () => {
+    const { engine, requests } = await startEngine({
+      e2: json(200, e2Body("cybersource")),
+      enforceRequiredFields: true,
+    });
+    const result = await engine.confirm({ forms: { values: values({ email: "not-an-email" }) } });
+    expect(result.error).toMatchObject({ code: "field_invalid", field: "email" });
+    expect(confirmBodies(requests)).toHaveLength(0);
+    engine.destroy();
+  });
+
+  it("on: complete values go through", async () => {
+    const { engine } = await startEngine({
+      e2: json(200, e2Body("cybersource")),
+      enforceRequiredFields: true,
+    });
+    await expect(engine.confirm({ forms: { values: values() } })).resolves.toMatchObject({
+      status: "succeeded",
+    });
+    engine.destroy();
+  });
+});
+
+describe("saved card", () => {
+  const saved = {
+    payment_token: "token_1",
+    payment_method: "card",
+    payment_method_type: "credit",
+    default_payment_method_set: false,
+    requires_cvv: false,
+    payment_method_data: {
+      card: { last4_digits: "4242", expiry_month: "12", expiry_year: "2030", card_network: "Visa" },
+    },
+  };
+
+  it("collects and writes the required billing fields too (C9)", async () => {
+    const { engine, requests } = await startEngine({
+      e1: () => json(200, e1Body({}, [saved])),
+      e2: json(200, e2Body("cybersource")),
+      enforceRequiredFields: true,
+    });
+    const result = await engine.confirm({
+      paymentMethod: { savedPaymentMethodId: "token_1" },
+      forms: { values: values() },
+    });
+    expect(result.status).toBe("succeeded");
+    const [body] = confirmBodies(requests);
+    expect(body?.["payment_token"]).toBe("token_1");
+    expect(body?.["payment_method_data"]).toEqual({
+      billing: { address: ADDRESS_BODY, email: "ada@example.com" },
+    });
+    engine.destroy();
+  });
+
+  it("enforcement applies before the saved card is used", async () => {
+    const { engine, requests } = await startEngine({
+      e1: () => json(200, e1Body({}, [saved])),
+      e2: json(200, e2Body("cybersource")),
+      enforceRequiredFields: true,
+    });
+    const result = await engine.confirm({ paymentMethod: { savedPaymentMethodId: "token_1" } });
+    expect(result.error?.code).toBe("field_required");
+    expect(confirmBodies(requests)).toHaveLength(0);
+    engine.destroy();
+  });
+});
+
+describe("E2 and prefill lifecycle", () => {
+  it("waits for a late E2 up to the cap, then confirms without extra fields", async () => {
+    const { engine, requests } = await startEngine({
+      e2: new Promise(() => undefined) as never,
+      enforceRequiredFields: true,
+    });
+    // The harness clock fires the 1.5 s wait at once, so a pending E2 means an empty form.
+    const result = await engine.confirm({ forms: { values: values() } });
+    expect(result.status).toBe("succeeded");
+    expect(confirmBodies(requests)).toHaveLength(1);
+    engine.destroy();
+  });
+
+  it("clears the intent prefill on destroy, on completion and when a refresh replaces it", async () => {
+    const clear = vi.spyOn(SensitiveIntentPrefill.prototype, "clear");
+    const { engine } = await startEngine({ e2: json(200, e2Body("cybersource")) });
+    await engine.refresh();
+    expect(clear).toHaveBeenCalledTimes(1);
+    engine.destroy();
+    expect(clear).toHaveBeenCalledTimes(2);
+
+    clear.mockClear();
+    const done = await startEngine({
+      e1: () => json(200, e1Body()),
+      e2: json(200, e2Body("cybersource")),
+    });
+    await done.engine.confirm({ forms: { values: values() } });
+    // The payment completed, so the customer details are dropped.
+    expect(clear).toHaveBeenCalled();
+    done.engine.destroy();
+  });
+
+  it("fetches E2 again on refresh and uses the replaced prefill", async () => {
+    let call = 0;
+    const { engine, requests, e2Requests } = await startEngine({
+      e1: () => {
+        call += 1;
+        return json(200, e1Body(call === 1 ? {} : { email: "second@example.com" }));
+      },
+      e2: json(200, e2Body("cybersource")),
+      enforceRequiredFields: true,
+    });
+    expect(e2Requests).toHaveLength(1);
+    await engine.refresh();
+    await Promise.resolve();
+    expect(e2Requests).toHaveLength(2);
+    await engine.confirm({ forms: { values: markSensitive(withoutEmail) } });
+    const [body] = confirmBodies(requests);
+    expect(body?.["payment_method_data"]).toMatchObject({
+      billing: { email: "second@example.com" },
+    });
+    engine.destroy();
+  });
+
+  it("makes no E2 request on refresh for a token without a payment id", async () => {
+    const { engine, e2Requests } = await startEngine({
+      credential: {
+        sdkAuthorization:
+          "Y2xpZW50X3NlY3JldD1wYXlfNzdfc2VjcmV0X2FiYyxwcm9maWxlX2lkPXByXzEscHVibGlzaGFibGVfa2V5PXBrX3NuZF8xMjM=", // gitleaks:allow
+      },
+    });
+    await engine.refresh();
+    expect(e2Requests).toHaveLength(0);
+    engine.destroy();
+  });
+});

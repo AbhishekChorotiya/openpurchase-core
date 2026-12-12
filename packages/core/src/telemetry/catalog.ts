@@ -113,6 +113,16 @@ export interface TelemetryCatalog {
     duration_ms: number;
   };
   "forms.config_unavailable": { "error.type": string };
+  // SECURITY: counts and a flag only.
+  "forms.required_unmet": { count: number; enforced: boolean };
+  "forms.cac_diagnostics": {
+    unsupported_conditions: number;
+    non_regular_dimensions: number;
+    options_conflicts: number;
+    dropped_countries: number;
+    dropped_regexes: number;
+    rejected_targets: number;
+  };
   "forms.rule_unknown": FormsIdAttributes;
   "forms.kind_unknown": FormsIdAttributes;
   "forms.target_rejected": FormsIdAttributes;

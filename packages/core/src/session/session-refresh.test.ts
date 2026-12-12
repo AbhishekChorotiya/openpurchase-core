@@ -264,9 +264,11 @@ describe("refresh", () => {
     );
     expect(timerDelays.at(-1)).toBe(HOUR);
 
+    const armed = timerDelays.length;
     await engine.refresh();
 
-    expect(timerDelays.at(-1)).toBe(2 * HOUR);
+    // The refresh also restarts E2, whose retries arm short timers of their own.
+    expect(timerDelays.slice(armed)).toContain(2 * HOUR);
     engine.destroy();
   });
 

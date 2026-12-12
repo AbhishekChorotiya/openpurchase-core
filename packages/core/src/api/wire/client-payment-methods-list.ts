@@ -52,7 +52,14 @@ export interface PaymentMethodListIntentDataWire {
   readonly payment_type?: string | null | undefined;
   readonly mandate_payment?: unknown;
   readonly is_guest_customer?: boolean | null | undefined;
+  // Prefill sources for the form engine (E2 `_intent_data_read_path`). Read as unknown and flattened by the
+  // prefill reader: only string leaves under the allowlisted roots are kept. SECURITY: customer data.
+  readonly billing?: unknown;
+  readonly shipping?: unknown;
+  readonly email?: unknown;
+  readonly phone?: unknown;
+  readonly name?: unknown;
 }
 
 // Fields above the pinned spec doesn't list yet (doc 28 §3.1); must stay optional.
-export type ClientPaymentMethodsListNotInSpec = never;
+export type ClientPaymentMethodsListNotInSpec = "intent_data.phone" | "intent_data.name";
