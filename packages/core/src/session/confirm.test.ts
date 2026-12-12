@@ -272,6 +272,145 @@ describe("runConfirm", () => {
     });
   });
 
+  describe("precondition order", () => {
+    const unknownSelection = { paymentMethod: { savedPaymentMethodId: "gone" } };
+    const savedExpiredNoCvc: SavedPaymentMethod = {
+      id: "tok_1",
+      type: "card",
+      card: { last4: "4242", expiryMonth: 1, expiryYear: 2020, isExpired: true },
+      isDefault: false,
+      requiresCvc: true,
+    };
+
+    it("reports an open refresh as flow_in_progress before the destroyed state", async () => {
+      const { deps } = confirmDeps({
+        gateway: uncalledGateway(),
+        secureInput: undefined,
+        state: "destroyed",
+        isRefreshing: true,
+      });
+      await expect(runConfirm(deps)).rejects.toMatchObject({ code: "flow_in_progress" });
+    });
+
+    it("returns expired before it validates the saved selection", async () => {
+      const { deps, events } = confirmDeps({
+        gateway: uncalledGateway(),
+        secureInput: undefined,
+        state: "expired",
+      });
+      const result = await runConfirm(deps, unknownSelection);
+      expect(result).toMatchObject({ status: "expired", error: { code: "session_expired" } });
+      expect(events).toEqual([]);
+    });
+
+    it("returns the completed result before it validates the saved selection", async () => {
+      const completedPayment: PaymentSummary = { ...BASE_PAYMENT, status: "succeeded" };
+      const { deps } = confirmDeps({
+        gateway: uncalledGateway(),
+        secureInput: undefined,
+        state: "completed",
+        payment: completedPayment,
+      });
+      const result = await runConfirm(deps, unknownSelection);
+      expect(result).toEqual({ status: "succeeded", payment: completedPayment });
+    });
+
+    it("reports an expired saved card before a missing CVC element", async () => {
+      const { deps, events } = confirmDeps({
+        gateway: uncalledGateway(),
+        secureInput: undefined,
+        saved: [savedExpiredNoCvc],
+      });
+      const result = await runConfirm(deps, { paymentMethod: { savedPaymentMethodId: "tok_1" } });
+      expect(result).toMatchObject({
+        status: "requires_payment_method",
+        error: { code: "payment_method_unavailable" },
+      });
+      expect(events).toEqual([]);
+    });
+
+    it("throws the unknown-id message for a selection the snapshot lacks", async () => {
+      const { deps } = confirmDeps({ gateway: uncalledGateway(), secureInput: undefined });
+      await expect(runConfirm(deps, unknownSelection)).rejects.toThrow(
+        "confirm(): no saved payment method has that id in this session.",
+      );
+    });
+  });
+
+  describe("flow events and outcome logs", () => {
+    const failure: ApiFailure = {
+      kind: "error",
+      error: {
+        type: "payment_error",
+        code: "payment_failed",
+        message: "msg:payment_failed",
+        isRetryable: false,
+      },
+    };
+
+    it("logs payment.confirm.failed at WARN with the error code and no completion", async () => {
+      const { gateway } = stubGateway({ confirmCard: () => Promise.resolve(err(failure)) });
+      const { deps } = confirmDeps({ gateway, secureInput: fakeSecureInput(ok(CARD)) });
+      const calls: { name: string; fields: unknown; level: unknown }[] = [];
+      const logged: ConfirmDeps = {
+        ...deps,
+        logger: {
+          ...deps.logger,
+          log: (name, fields, level) => {
+            calls.push({ name, fields, level });
+          },
+        },
+      };
+
+      await runConfirm(logged);
+
+      expect(calls.map((call) => call.name)).toEqual([
+        "payment.confirm.started",
+        "payment.confirm.failed",
+      ]);
+      expect(calls[0]?.fields).toMatchObject({ trigger: "headless" });
+      expect(calls[1]?.level).toBe("WARN");
+      expect(calls[1]?.fields).toMatchObject({ duration_ms: 0 });
+    });
+
+    it("ends the flow with the closed payment when session_expired arrives on a terminal status", async () => {
+      const expired: ApiFailure = {
+        kind: "error",
+        error: {
+          type: "session_error",
+          code: "session_expired",
+          message: "msg:session_expired",
+          isRetryable: false,
+        },
+      };
+      const { gateway } = stubGateway({ confirmCard: () => Promise.resolve(err(expired)) });
+      const terminal: PaymentSummary = { ...BASE_PAYMENT, status: "succeeded" };
+      const { deps, events } = confirmDeps({
+        gateway,
+        secureInput: fakeSecureInput(ok(CARD)),
+        payment: terminal,
+      });
+
+      const result = await runConfirm(deps);
+
+      expect(result.status).toBe("expired");
+      expect(events).toEqual([{ type: "flow.start" }, { type: "flow.end", payment: terminal }]);
+    });
+
+    it("maps a reconcile failure to unknown + payment_outcome_unknown", async () => {
+      const { gateway } = stubGateway({
+        confirmCard: () => Promise.resolve(err({ kind: "reconcile", backendCode: "IR_14" })),
+        retrievePayment: () => Promise.resolve(err({ kind: "reconcile", backendCode: "IR_14" })),
+      });
+      const { deps } = confirmDeps({ gateway, secureInput: fakeSecureInput(ok(CARD)) });
+      const result = await runConfirm(deps);
+      expect(result).toMatchObject({
+        status: "unknown",
+        error: { code: "payment_outcome_unknown" },
+      });
+    });
+  });
+
   describe("happy path", () => {
     it("confirms with the collected card, the override return url and the device's browser info", async () => {
       const update: PaymentUpdate = { status: "succeeded", amount: 1000, currency: "usd" };

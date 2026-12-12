@@ -135,6 +135,13 @@ describe("retrievePayment", () => {
     expect(malformed.requests).toEqual([]);
   });
 
+  it("resolves a retryable internal_error for a reconcile failure", async () => {
+    const { config } = configFor(() => json(400, { error: { code: "IR_14" } }));
+    await expect(retrievePayment(config)).resolves.toMatchObject({
+      error: { code: "internal_error", isRetryable: true },
+    });
+  });
+
   it("asks the backend again on every call: nothing is cached", async () => {
     const { config, requests } = configFor(() => json(200, payment("processing")));
     await retrievePayment(config);
