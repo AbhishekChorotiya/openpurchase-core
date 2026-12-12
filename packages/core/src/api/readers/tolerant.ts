@@ -27,3 +27,13 @@ export function readEnum<Value extends string, Fallback>(
 export function issuePath(error: z.ZodError): string {
   return error.issues[0]?.path.join(".") ?? "";
 }
+
+// Reports a response that failed its schema; `pathPrefix` prepends where the failing value sits.
+export function reportSchemaMismatch(
+  report: ContractReporter,
+  endpoint: string,
+  error: z.ZodError,
+  pathPrefix = "",
+): void {
+  report({ kind: "schema_mismatch", endpoint, path: `${pathPrefix}${issuePath(error)}` });
+}

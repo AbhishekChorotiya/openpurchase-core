@@ -7,7 +7,7 @@ import type {
   PollStatusResponseWire,
   ThreeDsDataWire,
 } from "../wire/index.js";
-import { type ContractReporter, issuePath, readEnum } from "./tolerant.js";
+import { type ContractReporter, readEnum, reportSchemaMismatch } from "./tolerant.js";
 
 /** The 3DS method result the backend is told about: Y completed, N timed out, U not applicable. */
 export type MethodIndicator = "Y" | "N" | "U";
@@ -34,23 +34,20 @@ export interface HiddenIframeInvoke {
 }
 
 // Only the fields the SDK reads. Not an endpoint response, so not part of the contract manifest.
-const threeDsDataSchema: z.ZodType<ThreeDsDataWire> = z.looseObject({
-  three_ds_authentication_url: z.string().nullish(),
-  three_ds_authorize_url: z.string().nullish(),
+// The method fields the flat `three_ds_data` and its nested `three_ds_method_details` share.
+const threeDsMethodShape = {
   three_ds_method_data_submission: z.boolean().nullish(),
   three_ds_method_data: z.string().nullish(),
   three_ds_method_url: z.string().nullish(),
   three_ds_method_key: z.string().nullish(),
   consume_post_message_for_three_ds_method_completion: z.boolean().nullish(),
-  three_ds_method_details: z
-    .looseObject({
-      three_ds_method_data_submission: z.boolean().nullish(),
-      three_ds_method_data: z.string().nullish(),
-      three_ds_method_url: z.string().nullish(),
-      three_ds_method_key: z.string().nullish(),
-      consume_post_message_for_three_ds_method_completion: z.boolean().nullish(),
-    })
-    .nullish(),
+};
+
+const threeDsDataSchema: z.ZodType<ThreeDsDataWire> = z.looseObject({
+  three_ds_authentication_url: z.string().nullish(),
+  three_ds_authorize_url: z.string().nullish(),
+  ...threeDsMethodShape,
+  three_ds_method_details: z.looseObject(threeDsMethodShape).nullish(),
 });
 
 const iframeDataSchema: z.ZodType<IframeDataWire> = z.looseObject({
@@ -132,6 +129,9 @@ export const authenticationSchema: z.ZodType<ExternalAuthenticationResponseWire>
 const DEFAULT_CHALLENGE_FIELD = "creq";
 const CHALLENGE_FIELD_PATTERN = /^[A-Za-z][A-Za-z0-9_]{0,31}$/;
 
+const challengeFieldName = (key: string | null | undefined): string =>
+  key && CHALLENGE_FIELD_PATTERN.test(key) ? key : DEFAULT_CHALLENGE_FIELD;
+
 // Returns undefined (and reports) when the response is unusable.
 export function readAuthentication(
   body: unknown,
@@ -139,18 +139,10 @@ export function readAuthentication(
 ): ThreeDsAuthentication | undefined {
   const parsed = authenticationSchema.safeParse(body);
   if (!parsed.success) {
-    report({
-      kind: "schema_mismatch",
-      endpoint: "threeDsAuthentication",
-      path: issuePath(parsed.error),
-    });
+    reportSchemaMismatch(report, "threeDsAuthentication", parsed.error);
     return undefined;
   }
   const wire = parsed.data;
-  const fieldName =
-    wire.challenge_request_key && CHALLENGE_FIELD_PATTERN.test(wire.challenge_request_key)
-      ? wire.challenge_request_key
-      : DEFAULT_CHALLENGE_FIELD;
   return {
     transStatus: readEnum(wire.trans_status, TRANS_STATUSES, {
       location: "trans_status",
@@ -159,7 +151,11 @@ export function readAuthentication(
     }),
     ...(wire.acs_url &&
       wire.challenge_request && {
-        challenge: { acsUrl: wire.acs_url, request: wire.challenge_request, fieldName },
+        challenge: {
+          acsUrl: wire.acs_url,
+          request: wire.challenge_request,
+          fieldName: challengeFieldName(wire.challenge_request_key),
+        },
       }),
   };
 }
@@ -177,7 +173,7 @@ export const pollStatusSchema: z.ZodType<PollStatusResponseWire> = z.object({
 export function readPollStatus(body: unknown, report: ContractReporter): PollStatus | undefined {
   const parsed = pollStatusSchema.safeParse(body);
   if (!parsed.success) {
-    report({ kind: "schema_mismatch", endpoint: "pollStatus", path: issuePath(parsed.error) });
+    reportSchemaMismatch(report, "pollStatus", parsed.error);
     return undefined;
   }
   return readEnum(parsed.data.status, POLL_STATUSES, {

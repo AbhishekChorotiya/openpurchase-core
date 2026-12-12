@@ -16,7 +16,7 @@ import type {
 } from "../wire/index.js";
 import { readSavedMethods, type SavedMethods, savedMethodsSchema } from "./saved-methods.js";
 import { readTimestamp } from "./timestamp.js";
-import { type ContractReporter, issuePath, readEnum } from "./tolerant.js";
+import { type ContractReporter, readEnum, reportSchemaMismatch } from "./tolerant.js";
 
 const methodSchema = z.object({
   payment_method: z.string(),
@@ -68,11 +68,7 @@ export function readPaymentMethodList(
 ): PaymentMethodList | undefined {
   const parsed = paymentMethodListSchema.safeParse(body);
   if (!parsed.success) {
-    report({
-      kind: "schema_mismatch",
-      endpoint: "paymentMethodList",
-      path: issuePath(parsed.error),
-    });
+    reportSchemaMismatch(report, "paymentMethodList", parsed.error);
     return undefined;
   }
   const {
@@ -82,7 +78,28 @@ export function readPaymentMethodList(
   } = parsed.data;
   const expiresAt = intent.expires_on ? readTimestamp(intent.expires_on) : undefined;
 
-  const payment: PaymentSummary = {
+  const payment = toPaymentSummary(intent, expiresAt, report);
+  const available = methods.map((method) => toAvailableMethod(method, report));
+  const saved = readSavedMethods(savedItems ?? [], report, now);
+  return {
+    payment,
+    paymentMethods: mergeCardTypes(available),
+    savedPaymentMethods: saved.methods,
+    savedWireTypes: saved.wireTypes,
+    intent: {
+      paymentType: intent.payment_type ?? undefined,
+      hasMandatePayment: hasMandatePayment(intent),
+      isGuest: intent.is_guest_customer === true,
+    },
+  };
+}
+
+function toPaymentSummary(
+  intent: PaymentMethodListIntentDataWire,
+  expiresAt: ReturnType<typeof readTimestamp>,
+  report: ContractReporter,
+): PaymentSummary {
+  return {
     id: intent.payment_id,
     status: readEnum(intent.status, PAYMENT_STATUSES, {
       location: "intent_data.status",
@@ -96,19 +113,10 @@ export function readPaymentMethodList(
     ...(intent.return_url && { returnUrl: intent.return_url }),
     ...(expiresAt && { expiresAt }),
   };
-  const available = methods.map((method) => toAvailableMethod(method, report));
-  const saved = readSavedMethods(savedItems ?? [], report, now);
-  return {
-    payment,
-    paymentMethods: mergeCardTypes(available),
-    savedPaymentMethods: saved.methods,
-    savedWireTypes: saved.wireTypes,
-    intent: {
-      paymentType: intent.payment_type ?? undefined,
-      hasMandatePayment: intent.mandate_payment !== undefined && intent.mandate_payment !== null,
-      isGuest: intent.is_guest_customer === true,
-    },
-  };
+}
+
+function hasMandatePayment(intent: PaymentMethodListIntentDataWire): boolean {
+  return intent.mandate_payment !== undefined && intent.mandate_payment !== null;
 }
 
 function paymentKind(intent: PaymentMethodListIntentDataWire): PaymentKind {
@@ -116,7 +124,7 @@ function paymentKind(intent: PaymentMethodListIntentDataWire): PaymentKind {
   if (intent.payment_type === "recurring_mandate") return "recurring";
   const isSaving =
     intent.payment_type === "new_mandate" ||
-    (intent.mandate_payment !== undefined && intent.mandate_payment !== null) ||
+    hasMandatePayment(intent) ||
     intent.setup_future_usage === "off_session";
   return isSaving ? "payment-and-save" : "payment";
 }
@@ -178,13 +186,20 @@ function mergeCardTypes(methods: readonly AvailablePaymentMethod[]): AvailablePa
   if (first === undefined) return others;
   const networks = new Set(cards.flatMap((card) => card.cardNetworks ?? []));
   const experience = new Set(cards.flatMap((card) => card.experience));
-  const saveSupport = cards.every((card) => card.saveSupport === "yes")
-    ? "yes"
-    : cards.some((card) => card.saveSupport !== "no")
-      ? "some-connectors"
-      : "no";
   return [
-    { ...first, saveSupport, experience: [...experience], cardNetworks: [...networks] },
+    {
+      ...first,
+      saveSupport: mergedSaveSupport(cards),
+      experience: [...experience],
+      cardNetworks: [...networks],
+    },
     ...others,
   ];
+}
+
+function mergedSaveSupport(
+  cards: readonly AvailablePaymentMethod[],
+): AvailablePaymentMethod["saveSupport"] {
+  if (cards.every((card) => card.saveSupport === "yes")) return "yes";
+  return cards.some((card) => card.saveSupport !== "no") ? "some-connectors" : "no";
 }

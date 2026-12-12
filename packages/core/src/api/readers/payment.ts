@@ -4,7 +4,7 @@ import * as z from "zod";
 import { PAYMENT_STATUSES, type PaymentStatus } from "../../domain/index.js";
 import type { EndpointId } from "../http/endpoints.js";
 import type { NextActionPayloadWire, PaymentsResponseWire } from "../wire/index.js";
-import { type ContractReporter, issuePath, readEnum } from "./tolerant.js";
+import { type ContractReporter, readEnum, reportSchemaMismatch } from "./tolerant.js";
 
 // Also exported into contract-manifest.json.
 export const paymentSchema: z.ZodType<PaymentsResponseWire> = z.object({
@@ -41,7 +41,7 @@ export function readPayment(
 ): PaymentUpdate | undefined {
   const parsed = paymentSchema.safeParse(body);
   if (!parsed.success) {
-    report({ kind: "schema_mismatch", endpoint, path: issuePath(parsed.error) });
+    reportSchemaMismatch(report, endpoint, parsed.error);
     return undefined;
   }
   const payment = parsed.data;

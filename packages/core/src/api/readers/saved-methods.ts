@@ -5,11 +5,15 @@ import { brandFromNetworkName, isExpiryPast } from "../../domain/index.js";
 import type { CardBrand, SavedPaymentMethod } from "../../public/index.js";
 import type { CustomerPaymentMethodForClientWire } from "../wire/index.js";
 import { readTimestamp } from "./timestamp.js";
-import { type ContractReporter, issuePath } from "./tolerant.js";
+import { type ContractReporter, reportSchemaMismatch } from "./tolerant.js";
 
 // Doc 07 §5.1; the snapshot schema of the web SDK repeats these caps.
 export const MAX_SAVED_METHODS = 200;
 const MAX_NAME_LENGTH = 128;
+const LAST4_PATTERN = /^\d{4}$/;
+const EXPIRY_MONTH_PATTERN = /^\d{1,2}$/;
+const EXPIRY_YEAR_PATTERN = /^(\d{2}|\d{4})$/;
+const TWO_DIGIT_YEAR_BASE = 2000;
 
 const itemSchema: z.ZodType<CustomerPaymentMethodForClientWire> = z.object({
   payment_token: z.string(),
@@ -58,11 +62,12 @@ export function readSavedMethods(
     if (methods.length === MAX_SAVED_METHODS) break;
     const parsed = itemSchema.safeParse(item);
     if (!parsed.success) {
-      report({
-        kind: "schema_mismatch",
-        endpoint: "paymentMethodList",
-        path: `customer_payment_methods[].${issuePath(parsed.error)}`,
-      });
+      reportSchemaMismatch(
+        report,
+        "paymentMethodList",
+        parsed.error,
+        "customer_payment_methods[].",
+      );
       continue;
     }
     const method = toSavedMethod(parsed.data, report, now);
@@ -89,7 +94,7 @@ function toSavedMethod(
     return undefined;
   }
   const expiry = readExpiry(card.expiry_month, card.expiry_year);
-  if (!card.last4_digits || !/^\d{4}$/.test(card.last4_digits) || expiry === undefined) {
+  if (!card.last4_digits || !LAST4_PATTERN.test(card.last4_digits) || expiry === undefined) {
     report({
       kind: "schema_mismatch",
       endpoint: "paymentMethodList",
@@ -105,8 +110,8 @@ function toSavedMethod(
       value: "unmapped",
     });
   }
-  const holderName = card.card_holder_name?.trim().slice(0, MAX_NAME_LENGTH);
-  const nickname = card.nick_name?.trim().slice(0, MAX_NAME_LENGTH);
+  const holderName = truncateName(card.card_holder_name);
+  const nickname = truncateName(card.nick_name);
   const lastUsedAt = item.last_used_at ? readTimestamp(item.last_used_at) : undefined;
   return {
     id: item.payment_token,
@@ -126,6 +131,9 @@ function toSavedMethod(
   };
 }
 
+const truncateName = (name: string | null | undefined): string | undefined =>
+  name?.trim().slice(0, MAX_NAME_LENGTH);
+
 function readBrand(
   network: string | null | undefined,
   scheme: string | null | undefined,
@@ -138,9 +146,12 @@ function readExpiry(
   month: string | null | undefined,
   year: string | null | undefined,
 ): { month: number; year: number } | undefined {
-  if (!month || !year || !/^\d{1,2}$/.test(month) || !/^(\d{2}|\d{4})$/.test(year))
+  if (!month || !year || !EXPIRY_MONTH_PATTERN.test(month) || !EXPIRY_YEAR_PATTERN.test(year))
     return undefined;
   const monthNumber = Number(month);
   if (monthNumber < 1 || monthNumber > 12) return undefined;
-  return { month: monthNumber, year: year.length === 2 ? 2000 + Number(year) : Number(year) };
+  return {
+    month: monthNumber,
+    year: year.length === 2 ? TWO_DIGIT_YEAR_BASE + Number(year) : Number(year),
+  };
 }

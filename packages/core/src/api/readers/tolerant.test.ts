@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import * as z from "zod";
 
-import { type ContractIssue, issuePath, readEnum } from "./tolerant.js";
+import { type ContractIssue, issuePath, readEnum, reportSchemaMismatch } from "./tolerant.js";
 
 describe("readEnum", () => {
   it("returns a known value without reporting", () => {
@@ -41,5 +41,25 @@ describe("issuePath", () => {
     const parsed = z.string().safeParse(1);
     if (parsed.success) throw new Error("expected a parse failure");
     expect(issuePath(parsed.error)).toBe("");
+  });
+});
+
+describe("reportSchemaMismatch", () => {
+  it("reports the endpoint and the failing path only", () => {
+    const parsed = z.object({ a: z.string() }).safeParse({ a: "secret-value".length });
+    if (parsed.success) throw new Error("expected a parse failure");
+    const issues: ContractIssue[] = [];
+    reportSchemaMismatch((issue) => issues.push(issue), "pollStatus", parsed.error);
+    expect(issues).toEqual([{ kind: "schema_mismatch", endpoint: "pollStatus", path: "a" }]);
+  });
+
+  it("prepends the path prefix", () => {
+    const parsed = z.object({ a: z.string() }).safeParse({});
+    if (parsed.success) throw new Error("expected a parse failure");
+    const issues: ContractIssue[] = [];
+    reportSchemaMismatch((issue) => issues.push(issue), "paymentMethodList", parsed.error, "x[].");
+    expect(issues).toEqual([
+      { kind: "schema_mismatch", endpoint: "paymentMethodList", path: "x[].a" },
+    ]);
   });
 });
