@@ -11,7 +11,14 @@ const dictionary = new StyleDictionary({
       transformGroup: "css",
       prefix: "op",
       buildPath: "dist/",
-      files: [{ destination: "tokens.css", format: "css/variables" }],
+      files: [
+        {
+          destination: "tokens.css",
+          format: "css/variables",
+          // Tier 1 primitives are SDK-internal: aliases resolve to values, so they need no variable.
+          filter: (token) => token.path[0] !== "ref",
+        },
+      ],
     },
   },
 });

@@ -1,0 +1,35 @@
+{
+  "ref": {
+    "color": {
+      "$type": "color",
+      "white": { "$value": "#ffffff" },
+      "gray": {
+        "50": { "$value": "#f8f9fb" },
+        "100": { "$value": "#eef0f4" },
+        "300": { "$value": "#c9ced8" },
+        "500": { "$value": "#6b7280" },
+        "600": { "$value": "#555c6b" },
+        "900": { "$value": "#1a1d24" }
+      },
+      "blue": {
+        "50": { "$value": "#eff6ff" },
+        "600": { "$value": "#2563eb" },
+        "700": { "$value": "#1d4ed8" },
+        "800": { "$value": "#1e40af" }
+      },
+      "red": {
+        "50": { "$value": "#fef2f2" },
+        "700": { "$value": "#b91c1c" }
+      },
+      "green": { "700": { "$value": "#15803d" } },
+      "amber": { "700": { "$value": "#b45309" } }
+    },
+    "space": {
+      "$type": "dimension",
+      "1": { "$value": { "value": 4, "unit": "px" } },
+      "2": { "$value": { "value": 8, "unit": "px" } },
+      "3": { "$value": { "value": 12, "unit": "px" } },
+      "4": { "$value": { "value": 16, "unit": "px" } }
+    }
+  }
+}

@@ -15,5 +15,18 @@ export {
   isOpError,
 } from "../errors/index.js";
 export type { CardBrand } from "./card-brand.js";
+export type {
+  CardElement,
+  CardElementChangeEvent,
+  CardElementOptions,
+  Elements,
+  MountTarget,
+} from "./elements.js";
 export type { OpenPurchase, OpFactory, OpOptions } from "./open-purchase.js";
-export type { PaymentSession, PaymentSessionOptions, SessionState } from "./payment-session.js";
+export type {
+  ConfirmParams,
+  ConfirmResult,
+  PaymentSession,
+  PaymentSessionOptions,
+  SessionState,
+} from "./payment-session.js";

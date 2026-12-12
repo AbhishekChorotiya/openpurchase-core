@@ -1,5 +1,22 @@
 // Public barrel for the domain folder.
-export type { CardDetails } from "./card.js";
+export {
+  type BrandMatch,
+  CARD_BRAND_SPECS,
+  type CardBrandSpec,
+  type CardDetails,
+  type CardNumberOptions,
+  detectBrand,
+  getCardBrandSpec,
+  maskCardNumber,
+  maskExpiry,
+  type MaskResult,
+  passesLuhn,
+  validateCardNumber,
+  validateCvc,
+  validateExpiry,
+  type ValidCardNumber,
+  type ValidExpiry,
+} from "./card/index.js";
 export {
   classifyPaymentStatus,
   isTerminalPaymentStatus,

@@ -15,6 +15,7 @@ import { type OpError, type OpErrorCode, IntegrationError } from "../errors/inde
 import { type Backoff, err, type Result, retry, type Sensitive } from "../lib/index.js";
 import type { ClockPort, DevicePort } from "../ports/index.js";
 import { type Logger, safe } from "../telemetry/index.js";
+import type { ConfirmParams, ConfirmResult } from "../public/index.js";
 import type { SessionFlowEvent } from "./session-machine.js";
 import type { ReadableStore } from "./snapshot-store.js";
 import type { SessionSnapshot } from "./snapshot.js";
@@ -23,21 +24,8 @@ export interface SecureInputProvider {
   collect(): Promise<Result<Sensitive<CardDetails>>>;
 }
 
-export interface ConfirmOptions {
-  readonly returnUrl?: string;
-}
-
-export type ConfirmResult =
-  | {
-      readonly status: "succeeded" | "requires_capture" | "processing";
-      readonly payment: PaymentSummary;
-      readonly error?: undefined;
-    }
-  | {
-      readonly status: "failed" | "requires_payment_method" | "expired" | "unknown";
-      readonly payment: PaymentSummary;
-      readonly error: OpError;
-    };
+export type ConfirmOptions = Pick<ConfirmParams, "returnUrl">;
+export type { ConfirmResult };
 
 export interface ConfirmDeps {
   readonly snapshot: ReadableStore<SessionSnapshot>;

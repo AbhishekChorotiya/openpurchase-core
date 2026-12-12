@@ -13,6 +13,7 @@
   "sideEffects": false,
   "exports": {
     "./public": "./src/public/index.ts",
+    "./domain": "./src/domain/index.ts",
     "./ports": "./src/ports/index.ts",
     "./lib": "./src/lib/index.ts",
     "./api": "./src/api/index.ts",

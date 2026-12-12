@@ -1,4 +1,6 @@
 // Public barrel for the session folder.
+export type { CardDetails } from "../domain/index.js";
+export { ERROR_MESSAGES_EN } from "../errors/index.js";
 export type { ConfirmOptions, ConfirmResult, SecureInputProvider } from "./confirm.js";
 export {
   createSessionEngine,
