@@ -64,6 +64,26 @@ const unsupported =
   (type: NextActionTypeWire): Resolver =>
   () => ({ kind: "unsupported", type });
 
+type Checked<T> =
+  { readonly ok: true; readonly value: T } | { readonly ok: false; readonly reason: UrlRejection };
+
+const checkedUrl = (raw: string, options: UrlPolicyOptions): Checked<string> => {
+  const checked = checkBackendUrl(raw, options);
+  return checked.ok ? { ok: true, value: checked.url.href } : checked;
+};
+
+const checkedOptionalUrl = (
+  raw: string | undefined,
+  options: UrlPolicyOptions,
+): Checked<string | undefined> =>
+  raw === undefined ? { ok: true, value: undefined } : checkedUrl(raw, options);
+
+const rejected = (
+  type: string,
+  context: Extract<NextActionPlan, { kind: "rejected" }>["context"],
+  reason: UrlRejection,
+): NextActionPlan => ({ kind: "rejected", type, context, reason });
+
 const redirectToUrl: Resolver = (payload, options, context) => {
   const target = payload["redirect_to_url"];
   if (typeof target !== "string") return { kind: "invalid", type: "redirect_to_url" };
@@ -74,12 +94,7 @@ const redirectToUrl: Resolver = (payload, options, context) => {
         url: checked.url.href,
         target: context.isIframeRedirectionEnabled ? "frame" : "page",
       }
-    : {
-        kind: "rejected",
-        type: "redirect_to_url",
-        context: "redirect_to_url",
-        reason: checked.reason,
-      };
+    : rejected("redirect_to_url", "redirect_to_url", checked.reason);
 };
 
 const invokeDdc: Resolver = (payload, options) => {
@@ -89,7 +104,7 @@ const invokeDdc: Resolver = (payload, options) => {
   }
   const checked = checkBackendUrl(data["iframe_url"], options);
   if (!checked.ok) {
-    return { kind: "rejected", type: "invoke_ddc", context: "ddc", reason: checked.reason };
+    return rejected("invoke_ddc", "ddc", checked.reason);
   }
   const requested = data["timeout_ms"];
   const timeoutMs =
@@ -97,14 +112,6 @@ const invokeDdc: Resolver = (payload, options) => {
       ? Math.min(Math.max(requested, DDC_TIMEOUT_MIN_MS), DDC_TIMEOUT_MAX_MS)
       : DDC_TIMEOUT_DEFAULT_MS;
   return { kind: "ddc", url: checked.url.href, timeoutMs };
-};
-
-type Checked<T> =
-  { readonly ok: true; readonly value: T } | { readonly ok: false; readonly reason: UrlRejection };
-
-const checkedUrl = (raw: string, options: UrlPolicyOptions): Checked<string> => {
-  const checked = checkBackendUrl(raw, options);
-  return checked.ok ? { ok: true, value: checked.url.href } : checked;
 };
 
 function toMethodPlan(
@@ -128,26 +135,16 @@ function toMethodPlan(
 const threeDsInvoke: Resolver = (payload, options) => {
   const invoke = readThreeDsInvoke(payload["three_ds_data"]);
   if (invoke === undefined) return { kind: "invalid", type: "three_ds_invoke" };
-  const rejected = (reason: UrlRejection): NextActionPlan => ({
-    kind: "rejected",
-    type: "three_ds_invoke",
-    context: "three_ds",
-    reason,
-  });
   const authentication = checkedUrl(invoke.authenticationUrl, options);
-  if (!authentication.ok) return rejected(authentication.reason);
-  let authorizeUrl: string | undefined;
-  if (invoke.authorizeUrl !== undefined) {
-    const authorize = checkedUrl(invoke.authorizeUrl, options);
-    if (!authorize.ok) return rejected(authorize.reason);
-    authorizeUrl = authorize.value;
-  }
+  if (!authentication.ok) return rejected("three_ds_invoke", "three_ds", authentication.reason);
+  const authorize = checkedOptionalUrl(invoke.authorizeUrl, options);
+  if (!authorize.ok) return rejected("three_ds_invoke", "three_ds", authorize.reason);
   const method = toMethodPlan(invoke.method, options);
-  if (!method.ok) return rejected(method.reason);
+  if (!method.ok) return rejected("three_ds_invoke", "three_ds", method.reason);
   return {
     kind: "three_ds",
     authenticationUrl: authentication.value,
-    authorizeUrl,
+    authorizeUrl: authorize.value,
     method: method.value,
   };
 };
@@ -158,12 +155,7 @@ const invokeHiddenIframe: Resolver = (payload, options) => {
   const method = toMethodPlan(invoke.method, options);
   return method.ok
     ? { kind: "hidden_iframe", method: method.value }
-    : {
-        kind: "rejected",
-        type: "invoke_hidden_iframe",
-        context: "hidden_iframe",
-        reason: method.reason,
-      };
+    : rejected("invoke_hidden_iframe", "hidden_iframe", method.reason);
 };
 
 // `satisfies` makes a type added to the wire union fail the build until it is listed here.
