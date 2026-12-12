@@ -25,6 +25,14 @@ import type { ContractReporter } from "./readers/tolerant.js";
 import type { ConfirmRequestInput } from "./requests/confirm/confirm-request-input.js";
 import { buildConfirmRequest } from "./requests/confirm/build-confirm-request.js";
 
+// Marks a confirm sent by the SDK (as opposed to a merchant server).
+const CONFIRM_SOURCE_HEADER = "X-Payment-Confirm-Source";
+const CONFIRM_SOURCE_SDK = "sdk";
+// 3DS device channel: browser.
+const BROWSER_DEVICE_CHANNEL = "BRW";
+
+const isSuccessStatus = (status: number): boolean => status >= 200 && status < 300;
+
 export interface PaymentsGateway {
   loadPaymentMethodList(): Promise<Result<PaymentMethodList, ApiFailure>>;
   // Never retried: a lost response is reconciled with retrievePayment instead.
@@ -50,6 +58,12 @@ interface PaymentsGatewayConfig extends ApiClientConfig {
 export function createV1Gateway(config: PaymentsGatewayConfig): PaymentsGateway {
   const { credential, messages, reportContract } = config;
   const client = createApiClient(config);
+  const paymentParams = { payment_id: credential.paymentId };
+
+  const unexpectedResponse = (requestId: string | undefined): ApiFailure => ({
+    kind: "error",
+    error: toOpError("api_unexpected_response", messages, { requestId }),
+  });
 
   const call = async <T>(
     send: () => Promise<ApiResponse>,
@@ -62,72 +76,59 @@ export function createV1Gateway(config: PaymentsGatewayConfig): PaymentsGateway 
       if (error instanceof ApiTransportError) return err(mapApiFailure(error, messages));
       throw error;
     }
-    if (response.status < 200 || response.status >= 300) {
-      return err(mapApiFailure(response, messages));
-    }
+    if (!isSuccessStatus(response.status)) return err(mapApiFailure(response, messages));
     const value = read(response.body);
     if (value !== undefined) return ok(value);
-    const { requestId } = response;
-    return err({
-      kind: "error",
-      error: toOpError("api_unexpected_response", messages, { requestId }),
-    });
+    return err(unexpectedResponse(response.requestId));
   };
 
   return {
     loadPaymentMethodList() {
       return call(
-        () => client.send("paymentMethodList", { payment_id: credential.paymentId }),
+        () => client.send("paymentMethodList", paymentParams),
         (body) => readPaymentMethodList(body, reportContract, config.ports.clock.now()),
       );
     },
     confirmCard(input) {
       return call(
         () =>
-          client.send(
-            "confirmPayment",
-            { payment_id: credential.paymentId },
-            {
-              body: buildConfirmRequest(input, {
-                locale: config.client.locale,
-                now: config.ports.clock.now(),
-              }),
-              headers: { "X-Payment-Confirm-Source": "sdk" },
-            },
-          ),
+          client.send("confirmPayment", paymentParams, {
+            body: buildConfirmRequest(input, {
+              locale: config.client.locale,
+              now: config.ports.clock.now(),
+            }),
+            headers: { [CONFIRM_SOURCE_HEADER]: CONFIRM_SOURCE_SDK },
+          }),
         (body) => readPayment(body, "confirmPayment", reportContract),
       );
     },
     retrievePayment({ forceSync }) {
       return call(
         () =>
-          client.send(
-            "retrievePayment",
-            { payment_id: credential.paymentId },
-            { query: { force_sync: String(forceSync) } },
-          ),
+          client.send("retrievePayment", paymentParams, {
+            query: { force_sync: String(forceSync) },
+          }),
         (body) => readPayment(body, "retrievePayment", reportContract),
       );
     },
     authenticate3ds({ methodIndicator }) {
       return call(
         () =>
-          client.send(
-            "threeDsAuthentication",
-            { payment_id: credential.paymentId },
-            { body: { device_channel: "BRW", threeds_method_comp_ind: methodIndicator } },
-          ),
+          client.send("threeDsAuthentication", paymentParams, {
+            body: {
+              device_channel: BROWSER_DEVICE_CHANNEL,
+              threeds_method_comp_ind: methodIndicator,
+            },
+          }),
         (body) => readAuthentication(body, reportContract),
       );
     },
     completeAuthorize({ methodIndicator }) {
       return call(
         () =>
-          client.send(
-            "completeAuthorize",
-            { payment_id: credential.paymentId },
-            { body: { threeds_method_comp_ind: methodIndicator } },
-          ),
+          client.send("completeAuthorize", paymentParams, {
+            body: { threeds_method_comp_ind: methodIndicator },
+          }),
         (body) => readPayment(body, "completeAuthorize", reportContract),
       );
     },

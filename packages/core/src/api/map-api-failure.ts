@@ -59,35 +59,56 @@ export function toOpError(
   };
 }
 
-// Backend `message` text is never shown: it is not translated and may contain internal detail.
-export function mapApiFailure(
-  failure: ApiResponse | ApiTransportError,
+const SERVER_ERROR_STATUS = 500;
+// Connector errors, and codes newer than this SDK.
+const CONNECTOR_ERROR_PREFIX = "CE_";
+
+const opError = (
   messages: ErrorMessages,
-): ApiFailure {
-  const asError = (code: OpErrorCode, extra?: Parameters<typeof toOpError>[2]): ApiFailure => ({
-    kind: "error",
-    error: toOpError(code, messages, extra),
+  code: OpErrorCode,
+  extra?: Parameters<typeof toOpError>[2],
+): ApiFailure => ({
+  kind: "error",
+  error: toOpError(code, messages, extra),
+});
+
+function mapTransportFailure(failure: ApiTransportError, messages: ErrorMessages): ApiFailure {
+  return opError(messages, failure.reason === "timeout" ? "network_timeout" : "network_offline", {
+    isRetryable: true,
   });
+}
 
-  if (failure instanceof ApiTransportError) {
-    return asError(failure.reason === "timeout" ? "network_timeout" : "network_offline", {
-      isRetryable: true,
-    });
-  }
+function lookupBackendMapping(code: string): Mapping | undefined {
+  return Object.hasOwn(BY_BACKEND_CODE, code) ? BY_BACKEND_CODE[code] : undefined;
+}
 
+function mapResponseFailure(failure: ApiResponse, messages: ErrorMessages): ApiFailure {
   const { status, requestId } = failure;
-  if (status >= 500) return asError("internal_error", { isRetryable: true, requestId });
+  if (status >= SERVER_ERROR_STATUS) {
+    return opError(messages, "internal_error", { isRetryable: true, requestId });
+  }
   const code = readBackendErrorCode(failure.body);
-  if (code === undefined) return asError("api_unexpected_response", { requestId });
+  if (code === undefined) return opError(messages, "api_unexpected_response", { requestId });
 
-  const mapped = Object.hasOwn(BY_BACKEND_CODE, code) ? BY_BACKEND_CODE[code] : undefined;
+  const mapped = lookupBackendMapping(code);
   if (mapped === "reconcile") return { kind: "reconcile", backendCode: code };
   if (typeof mapped === "object") {
     const [integrationCode, message] = mapped.integration;
     return { kind: "integration", error: new IntegrationError(integrationCode, message) };
   }
-  if (mapped !== undefined) return asError(mapped, { backendCode: code, requestId });
-  // Connector errors, and codes newer than this SDK.
-  if (code.startsWith("CE_")) return asError("payment_failed", { backendCode: code, requestId });
-  return asError("api_unexpected_response", { backendCode: code, requestId });
+  if (mapped !== undefined) return opError(messages, mapped, { backendCode: code, requestId });
+  if (code.startsWith(CONNECTOR_ERROR_PREFIX)) {
+    return opError(messages, "payment_failed", { backendCode: code, requestId });
+  }
+  return opError(messages, "api_unexpected_response", { backendCode: code, requestId });
+}
+
+// Backend `message` text is never shown: it is not translated and may contain internal detail.
+export function mapApiFailure(
+  failure: ApiResponse | ApiTransportError,
+  messages: ErrorMessages,
+): ApiFailure {
+  return failure instanceof ApiTransportError
+    ? mapTransportFailure(failure, messages)
+    : mapResponseFailure(failure, messages);
 }

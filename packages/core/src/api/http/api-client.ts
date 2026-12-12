@@ -67,18 +67,29 @@ interface ApiClient {
 
 const RETRY_BACKOFF: Backoff = { initialMs: 300, factor: 2, maxAttempts: 3 };
 
-// GETs retry on network failure, timeout or 5xx (2 extra attempts); POSTs never retry — confirm reconciles via E5.
-export function createApiClient({
-  baseUrl,
-  publishableKey,
-  credential,
+// A 5xx status inside a retry loop; after the last attempt it is unwrapped back into a response.
+class RetryableStatus extends Error {
+  constructor(readonly response: ApiResponse) {
+    super(`HTTP ${response.status}`);
+  }
+}
+
+interface PreparedRequest {
+  readonly url: string;
+  readonly headers: Record<string, string>;
+  readonly body?: string;
+}
+
+const isServerError = (status: number): boolean => status >= 500;
+
+// Header spellings match `router/src/lib.rs`.
+// SECURITY: the credential goes only into headers, the query or the body; never into logs.
+function buildDefaultHeaders({
   client,
-  ports: { http, clock },
-  nextId,
-}: ApiClientConfig): ApiClient {
-  // Header spellings match `router/src/lib.rs`.
-  // SECURITY: the credential goes only into headers, the query or the body; never into logs.
-  const headers: Record<string, string> = {
+  credential,
+  publishableKey,
+}: Pick<ApiClientConfig, "client" | "credential" | "publishableKey">): Record<string, string> {
+  return {
     "X-Client-Version": client.version,
     "X-Client-Source": client.source,
     "x-client-platform": client.platform,
@@ -88,15 +99,50 @@ export function createApiClient({
       ? { Authorization: revealSensitive(credential.token) }
       : { "api-key": publishableKey }),
   };
+}
+
+// GETs retry on network failure, timeout or 5xx (2 extra attempts); POSTs never retry — confirm reconciles via E5.
+export function createApiClient({
+  baseUrl,
+  publishableKey,
+  credential,
+  client,
+  ports: { http, clock },
+  nextId,
+}: ApiClientConfig): ApiClient {
+  const headers = buildDefaultHeaders({ client, credential, publishableKey });
   // `client_secret` goes in the JSON body of a POST and in the query of a GET.
   const secret =
     credential.type === "clientSecret"
       ? { client_secret: revealSensitive(credential.clientSecret) }
       : undefined;
 
+  const buildRequest = (
+    endpoint: EndpointSpec,
+    pathParams: Readonly<Record<string, string>>,
+    { query, body, headers: callHeaders }: CallOptions,
+  ): PreparedRequest => {
+    const isPost = endpoint.method === "post";
+    const endpointSecret = endpoint.hasClientSecret ? secret : undefined;
+    return {
+      url: buildUrl(
+        baseUrl,
+        endpoint.path,
+        pathParams,
+        isPost ? query : { ...query, ...endpointSecret },
+      ),
+      headers: {
+        ...headers,
+        ...callHeaders,
+        ...(isPost && { "Content-Type": "application/json" }),
+      },
+      ...(isPost && { body: JSON.stringify({ ...body, ...endpointSecret }) }),
+    };
+  };
+
   const sendOnce = async (
     endpoint: EndpointSpec,
-    request: { url: string; headers: Record<string, string>; body?: string },
+    request: PreparedRequest,
   ): Promise<ApiResponse> => {
     const requestId = nextId();
     const timeout = timeoutSignal(endpoint.timeoutMs, { clock });
@@ -122,53 +168,38 @@ export function createApiClient({
     };
   };
 
-  return {
-    async send(endpointId, pathParams, { query, body, headers: callHeaders } = {}) {
-      const endpoint = ENDPOINTS[endpointId];
-      const isPost = endpoint.method === "post";
-      const endpointSecret = endpoint.hasClientSecret ? secret : undefined;
-      const request = {
-        url: buildUrl(
-          baseUrl,
-          endpoint.path,
-          pathParams,
-          isPost ? query : { ...query, ...endpointSecret },
-        ),
-        headers: {
-          ...headers,
-          ...callHeaders,
-          ...(isPost && { "Content-Type": "application/json" }),
+  const sendWithRetry = async (
+    endpoint: EndpointSpec,
+    request: PreparedRequest,
+  ): Promise<ApiResponse> => {
+    try {
+      return await retry(
+        async () => {
+          const response = await sendOnce(endpoint, request);
+          if (isServerError(response.status)) throw new RetryableStatus(response);
+          return response;
         },
-        ...(isPost && { body: JSON.stringify({ ...body, ...endpointSecret }) }),
-      };
-      if (!endpoint.isIdempotent) return sendOnce(endpoint, request);
-      try {
-        return await retry(
-          async () => {
-            const response = await sendOnce(endpoint, request);
-            if (response.status >= 500) throw new RetryableStatus(response);
-            return response;
-          },
-          {
-            clock,
-            backoff: RETRY_BACKOFF,
-            shouldRetry: (error) =>
-              error instanceof ApiTransportError || error instanceof RetryableStatus,
-          },
-        );
-      } catch (error) {
-        // After the last attempt a 5xx is still a response, not an exception.
-        if (error instanceof RetryableStatus) return error.response;
-        throw error;
-      }
+        {
+          clock,
+          backoff: RETRY_BACKOFF,
+          shouldRetry: (error) =>
+            error instanceof ApiTransportError || error instanceof RetryableStatus,
+        },
+      );
+    } catch (error) {
+      // After the last attempt a 5xx is still a response, not an exception.
+      if (error instanceof RetryableStatus) return error.response;
+      throw error;
+    }
+  };
+
+  return {
+    async send(endpointId, pathParams, options = {}) {
+      const endpoint = ENDPOINTS[endpointId];
+      const request = buildRequest(endpoint, pathParams, options);
+      return endpoint.isIdempotent ? sendWithRetry(endpoint, request) : sendOnce(endpoint, request);
     },
   };
-}
-
-class RetryableStatus extends Error {
-  constructor(readonly response: ApiResponse) {
-    super(`HTTP ${response.status}`);
-  }
 }
 
 function buildUrl(
