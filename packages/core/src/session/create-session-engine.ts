@@ -15,7 +15,12 @@ import { type Logger, safe } from "../telemetry/index.js";
 import { type ConfirmOptions, type ConfirmResult, runConfirm } from "./confirm.js";
 import { createGateway, messagesEn as messages } from "./create-gateway.js";
 import type { SecureInputProvider } from "./providers/secure-input.js";
-import { type SessionMachineState, startSessionMachine } from "./session-machine.js";
+import { failureToOpError } from "./api-failure.js";
+import {
+  type SessionActor,
+  type SessionMachineState,
+  startSessionMachine,
+} from "./session-machine.js";
 import { createSnapshotStore, type ReadableStore } from "./snapshot-store.js";
 import type { SessionSnapshot } from "./snapshot.js";
 
@@ -63,36 +68,9 @@ export async function createSessionEngine(
   const actor = startSessionMachine(() => gateway.loadPaymentMethodList(), ports.clock);
   const loaded = await actor.settled;
 
-  if (loaded.state === "failed") {
-    const failure = loaded.failure;
-    if (failure?.kind === "integration") throw failure.error;
-    if (failure === undefined) {
-      // SECURITY: only the error class name; the message may contain anything.
-      const type = loaded.bug instanceof Error ? loaded.bug.name : typeof loaded.bug;
-      logger.log("exception", { "exception.type": safe(type) }, "ERROR");
-    }
-    // A thrown load, or `reconcile` (IR_14, which E1 never answers), is a retryable internal error.
-    return err(
-      failure?.kind === "error"
-        ? failure.error
-        : toOpError("internal_error", messages, { isRetryable: true }),
-    );
-  }
+  if (loaded.state === "failed") return err(failedLoadToError(loaded, logger));
 
-  const store = createSnapshotStore({
-    id: credential.paymentId,
-    state: publicState(loaded.state),
-    // An expired session still resolves; it has nothing to show.
-    payment: loaded.list?.payment ?? {
-      id: credential.paymentId,
-      status: "expired",
-      amount: 0,
-      kind: "payment",
-    },
-    paymentMethods: loaded.list?.paymentMethods ?? [],
-    savedPaymentMethods: loaded.list?.savedPaymentMethods ?? [],
-  });
-
+  const store = createSnapshotStore(initialSnapshot(credential.paymentId, loaded));
   if (loaded.state === "expired") {
     logger.log("session.expired", { reason: "backend" }, "WARN");
   } else {
@@ -104,33 +82,8 @@ export async function createSessionEngine(
   }
 
   // Machine → store: readers never reach into the actor.
-  actor.subscribe(({ state, list }) => {
-    const previous = store.readable.getState();
-    const next = publicState(state);
-    const payment = list?.payment ?? previous.payment;
-    const paymentMethods = list?.paymentMethods ?? previous.paymentMethods;
-    const savedPaymentMethods = list?.savedPaymentMethods ?? previous.savedPaymentMethods;
-    // A refresh can change only the lists, so they count as much as the payment.
-    if (
-      next === previous.state &&
-      payment === previous.payment &&
-      paymentMethods === previous.paymentMethods &&
-      savedPaymentMethods === previous.savedPaymentMethods
-    ) {
-      return;
-    }
-    if (next !== previous.state) {
-      if (next === "expired") {
-        // From `busy`, the backend said so during a flow; otherwise the timer fired.
-        const reason = previous.state === "busy" ? "backend" : "timer";
-        logger.log("session.expired", { reason }, "WARN");
-      }
-      logger.log("session.state.changed", {
-        "openpurchase.session.from": safe(previous.state),
-        "openpurchase.session.to": safe(next),
-      });
-    }
-    store.write({ ...previous, state: next, payment, paymentMethods, savedPaymentMethods });
+  actor.subscribe((machine) => {
+    syncStoreFromMachine(store, machine, logger);
   });
 
   let isRefreshing = false;
@@ -157,13 +110,9 @@ export async function createSessionEngine(
           actor.send({ type: "list.refreshed", list: loadedAgain.value });
           return {};
         }
-        const { error: failure } = loadedAgain;
-        if (failure.kind === "integration") throw failure.error;
-        if (failure.kind === "reconcile") {
-          return { error: toOpError("internal_error", messages, { isRetryable: true }) };
-        }
-        if (failure.error.code === "session_expired") actor.send({ type: "flow.expired" });
-        return { error: failure.error };
+        const error = failureToOpError(loadedAgain.error, messages);
+        if (error.code === "session_expired") actor.send({ type: "flow.expired" });
+        return { error };
       } finally {
         isRefreshing = false;
       }
@@ -198,6 +147,72 @@ export async function createSessionEngine(
       actor.stop();
     },
   });
+}
+
+type SessionMachineView = ReturnType<SessionActor["current"]>;
+type SnapshotStore = ReturnType<typeof createSnapshotStore>;
+
+// The error a failed first load resolves with. An integration failure throws.
+function failedLoadToError(loaded: SessionMachineView, logger: Logger): OpError {
+  const { failure } = loaded;
+  if (failure === undefined) {
+    // SECURITY: only the error class name; the message may contain anything.
+    const type = loaded.bug instanceof Error ? loaded.bug.name : typeof loaded.bug;
+    logger.log("exception", { "exception.type": safe(type) }, "ERROR");
+    // A thrown load is a retryable internal error.
+    return toOpError("internal_error", messages, { isRetryable: true });
+  }
+  // A `reconcile` failure (IR_14, which E1 never answers) is a retryable internal error too.
+  return failureToOpError(failure, messages);
+}
+
+function initialSnapshot(paymentId: string, loaded: SessionMachineView): SessionSnapshot {
+  return {
+    id: paymentId,
+    state: publicState(loaded.state),
+    // An expired session still resolves; it has nothing to show.
+    payment: loaded.list?.payment ?? {
+      id: paymentId,
+      status: "expired",
+      amount: 0,
+      kind: "payment",
+    },
+    paymentMethods: loaded.list?.paymentMethods ?? [],
+    savedPaymentMethods: loaded.list?.savedPaymentMethods ?? [],
+  };
+}
+
+function syncStoreFromMachine(
+  store: SnapshotStore,
+  { state, list }: SessionMachineView,
+  logger: Logger,
+): void {
+  const previous = store.readable.getState();
+  const next = publicState(state);
+  const payment = list?.payment ?? previous.payment;
+  const paymentMethods = list?.paymentMethods ?? previous.paymentMethods;
+  const savedPaymentMethods = list?.savedPaymentMethods ?? previous.savedPaymentMethods;
+  // A refresh can change only the lists, so they count as much as the payment.
+  if (
+    next === previous.state &&
+    payment === previous.payment &&
+    paymentMethods === previous.paymentMethods &&
+    savedPaymentMethods === previous.savedPaymentMethods
+  ) {
+    return;
+  }
+  if (next !== previous.state) {
+    if (next === "expired") {
+      // From `busy`, the backend said so during a flow; otherwise the timer fired.
+      const reason = previous.state === "busy" ? "backend" : "timer";
+      logger.log("session.expired", { reason }, "WARN");
+    }
+    logger.log("session.state.changed", {
+      "openpurchase.session.from": safe(previous.state),
+      "openpurchase.session.to": safe(next),
+    });
+  }
+  store.write({ ...previous, state: next, payment, paymentMethods, savedPaymentMethods });
 }
 
 // `loading`/`failed` never occur after `settled`; map both to `ready`.

@@ -153,6 +153,127 @@ describe("createSessionEngine", () => {
     await expect(createSessionEngine(config)).rejects.toBeInstanceOf(IntegrationError);
   });
 
+  describe("session logs", () => {
+    const recordingLogger = (): { logger: Logger; calls: unknown[][] } => {
+      const calls: unknown[][] = [];
+      return {
+        calls,
+        logger: { ...noopLogger, log: (...args: unknown[]) => void calls.push(args) },
+      };
+    };
+
+    it("logs session.ready with the method counts and the load duration", async () => {
+      const { logger, calls } = recordingLogger();
+      const { config } = engineConfig(() => json(200, listBody()), { logger });
+      const result = await createSessionEngine(config);
+      if (!result.ok) throw new Error("expected the engine to load");
+      expect(calls).toEqual([
+        [
+          "session.ready",
+          {
+            "openpurchase.payment_method.count": 1,
+            "openpurchase.saved_method.count": 0,
+            duration_ms: 0,
+          },
+        ],
+      ]);
+      result.value.destroy();
+    });
+
+    it("logs session.expired with the backend reason when the load says IR_08", async () => {
+      const { logger, calls } = recordingLogger();
+      const { config } = engineConfig(() => json(400, { error: { code: "IR_08" } }), { logger });
+      const result = await createSessionEngine(config);
+      if (!result.ok) throw new Error("an expired session still resolves");
+      expect(calls).toEqual([["session.expired", { reason: "backend" }, "WARN"]]);
+      result.value.destroy();
+    });
+  });
+
+  describe("refresh", () => {
+    async function readyEngine(
+      respond: (request: HttpRequest) => HttpResponse,
+      logger: Logger = noopLogger,
+    ): ReturnType<typeof createSessionEngine> {
+      const { config } = engineConfig(respond, { logger });
+      return createSessionEngine(config);
+    }
+
+    it("replaces the lists and keeps the state", async () => {
+      let body: unknown = listBody();
+      const result = await readyEngine(() => json(200, body));
+      if (!result.ok) throw new Error("expected the engine to load");
+      body = listBody({ amount: 2500 });
+      await expect(result.value.refresh()).resolves.toEqual({});
+      const snapshot = result.value.snapshot.getState();
+      expect(snapshot.state).toBe("ready");
+      expect(snapshot.payment.amount).toBe(2500);
+      result.value.destroy();
+    });
+
+    it("expires the session and logs the timer reason when the backend says IR_08", async () => {
+      const calls: unknown[][] = [];
+      const logger: Logger = { ...noopLogger, log: (...args: unknown[]) => void calls.push(args) };
+      let isExpiredResponse = false;
+      const result = await readyEngine(
+        () => (isExpiredResponse ? json(400, { error: { code: "IR_08" } }) : json(200, listBody())),
+        logger,
+      );
+      if (!result.ok) throw new Error("expected the engine to load");
+      isExpiredResponse = true;
+      const outcome = await result.value.refresh();
+      expect(outcome.error?.code).toBe("session_expired");
+      expect(result.value.snapshot.getState().state).toBe("expired");
+      expect(calls.slice(1)).toEqual([
+        ["session.expired", { reason: "timer" }, "WARN"],
+        [
+          "session.state.changed",
+          { "openpurchase.session.from": "ready", "openpurchase.session.to": "expired" },
+        ],
+      ]);
+      await expect(result.value.refresh()).resolves.toMatchObject({
+        error: { code: "session_expired" },
+      });
+      result.value.destroy();
+    });
+
+    it("keeps the old list and returns the error for an unexpected response", async () => {
+      let isBroken = false;
+      const result = await readyEngine(() =>
+        isBroken ? json(400, "nonsense") : json(200, listBody()),
+      );
+      if (!result.ok) throw new Error("expected the engine to load");
+      isBroken = true;
+      const outcome = await result.value.refresh();
+      expect(outcome.error?.code).toBe("api_unexpected_response");
+      expect(result.value.snapshot.getState().paymentMethods).toHaveLength(1);
+      result.value.destroy();
+    });
+
+    it("throws IntegrationError when the backend rejects the key", async () => {
+      let isKeyRejected = false;
+      const result = await readyEngine(() =>
+        isKeyRejected ? json(401, { error: { code: "IR_01" } }) : json(200, listBody()),
+      );
+      if (!result.ok) throw new Error("expected the engine to load");
+      isKeyRejected = true;
+      await expect(result.value.refresh()).rejects.toMatchObject({
+        code: "invalid_publishable_key",
+      });
+      result.value.destroy();
+    });
+
+    it("returns session_completed for a completed session and throws once destroyed", async () => {
+      const result = await readyEngine(() => json(200, listBody({ status: "succeeded" })));
+      if (!result.ok) throw new Error("expected the engine to load");
+      await expect(result.value.refresh()).resolves.toMatchObject({
+        error: { code: "session_completed" },
+      });
+      result.value.destroy();
+      await expect(result.value.refresh()).rejects.toMatchObject({ code: "session_destroyed" });
+    });
+  });
+
   describe("confirm with a next action", () => {
     const card = markSensitive<SecureParts>({
       cardNumber: "4242424242424242", // gitleaks:allow
