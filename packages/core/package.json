@@ -26,6 +26,8 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "card-validator": "catalog:",
+    "credit-card-type": "catalog:",
     "uuid": "catalog:",
     "xstate": "catalog:",
     "zod": "catalog:",

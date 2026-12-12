@@ -1,0 +1,26 @@
+{
+  "name": "@openpurchase/assets",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Platform-neutral design tokens (DTCG) shared by the OpenPurchase web and React Native SDKs, built with Style Dictionary",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/AbhishekChorotiya/openpurchase-core.git",
+    "directory": "packages/assets"
+  },
+  "type": "module",
+  "sideEffects": [
+    "*.css"
+  ],
+  "exports": {
+    "./tokens.css": "./dist/tokens.css",
+    "./package.json": "./package.json"
+  },
+  "scripts": {
+    "build": "node scripts/build-tokens.js"
+  },
+  "devDependencies": {
+    "style-dictionary": "catalog:"
+  }
+}

@@ -14,5 +14,6 @@ export {
   type IntegrationErrorCode,
   isOpError,
 } from "../errors/index.js";
+export type { CardBrand } from "./card-brand.js";
 export type { OpenPurchase, OpFactory, OpOptions } from "./open-purchase.js";
 export type { PaymentSession, PaymentSessionOptions, SessionState } from "./payment-session.js";

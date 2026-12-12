@@ -1,0 +1,11 @@
+{
+  "color": {
+    "$type": "color",
+    "text": {
+      "primary": { "$value": "#1a1a1a" }
+    },
+    "surface": {
+      "default": { "$value": "#ffffff" }
+    }
+  }
+}
