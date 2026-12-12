@@ -1,7 +1,7 @@
 // Shared builders for the merge, semantics, plan, patch and validate tests.
 import { markSensitive, type Sensitive } from "../lib/index.js";
-import type { FieldSpec } from "./merge.js";
-import type { FormDiagnostics, PrefillSource } from "./types.js";
+import type { SealedValues } from "./sealed.js";
+import type { FieldSpec, FormDiagnostics, PrefillSource } from "./types.js";
 
 export function spec(id: string, patch: Partial<FieldSpec> = {}): FieldSpec {
   const path =
@@ -39,12 +39,13 @@ export function sensitiveRecord(
 }
 
 export const ZERO_DIAGNOSTICS: FormDiagnostics = {
-  unsupportedConditions: 0,
-  nonRegularDimensions: 0,
-  unknownRules: 0,
-  unknownKinds: 0,
   rejectedTargets: 0,
   droppedRegexes: 0,
   optionsConflicts: 0,
-  droppedCountries: 0,
+  providerCounts: {},
 };
+
+/** Test-only: reveals a sealed holder as a plain record. */
+export function revealAll(sealed: SealedValues): Record<string, string> {
+  return Object.fromEntries(sealed.ids().map((id) => [id, sealed.reveal(id) ?? ""]));
+}

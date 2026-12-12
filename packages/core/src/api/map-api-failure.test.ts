@@ -120,6 +120,11 @@ describe("IR_04 naming a billing, shipping or email path", () => {
     ["Missing required param: shipping.email", "shipping.email"],
     ["Missing required param: payment_method_data.billing.email", "email"],
     ["Missing required param: email", "email"],
+    [
+      "Missing required param: customer.document_details.document_type",
+      "customer.document_details.document_type",
+    ],
+    ["Missing required param: metadata.note", "metadata.note"],
   ])("maps %s to field_required with the field id", (message, field) => {
     expect(failure(message)).toEqual({
       kind: "error",
@@ -133,6 +138,20 @@ describe("IR_04 naming a billing, shipping or email path", () => {
         requestId: "req-4",
       },
     });
+  });
+
+  it("ignores oversized, over-deep and policy-denied paths and bounds the message it reads", () => {
+    const denied = [
+      "Missing required param: payment_method_data.billing.__proto__.x",
+      "Missing required param: payment_method_data.card.card_number",
+      "Missing required param: mandate_data.customer_acceptance",
+      "Missing required param: billing.a.b.c.d.e.f.g",
+      `Missing required param: billing.address.${"x".repeat(130)}`,
+      `${"y".repeat(600)} Missing required param: billing.address.city`,
+    ];
+    for (const message of denied) {
+      expect(failure(message)).toMatchObject({ error: { code: "internal_error" } });
+    }
   });
 
   it("keeps other IR_04 as internal_error and never echoes backend text", () => {

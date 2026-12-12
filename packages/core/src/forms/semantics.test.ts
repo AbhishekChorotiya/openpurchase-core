@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { defaultRules, groupOf, inputIdOf, isRootEmailTarget, toInputSpecs } from "./semantics.js";
+import { defaultRules, groupOf, inputIdOf, toInputSpecs } from "./semantics.js";
 import { spec } from "./test-helpers.js";
 
 describe("groupOf", () => {
@@ -50,12 +50,6 @@ describe("email fan-out", () => {
 });
 
 describe("helpers", () => {
-  it("recognises the root email target only", () => {
-    expect(isRootEmailTarget({ path: ["email"] })).toBe(true);
-    expect(isRootEmailTarget({ path: ["shipping", "email"] })).toBe(false);
-    expect(isRootEmailTarget({ path: ["payment_method_data", "billing", "email"] })).toBe(false);
-  });
-
   it("adds implicit rules per kind", () => {
     expect(defaultRules("email")).toEqual([{ rule: "email" }]);
     expect(defaultRules("phone")).toEqual([{ rule: "phone" }]);

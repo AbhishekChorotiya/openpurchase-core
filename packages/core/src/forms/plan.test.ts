@@ -1,8 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { revealSensitive } from "../lib/index.js";
 import { planForm, type PlanInput } from "./plan.js";
-import { prefillOf, sensitiveRecord, spec, ZERO_DIAGNOSTICS } from "./test-helpers.js";
-import type { FieldSpec } from "./merge.js";
+import { prefillOf, revealAll, sensitiveRecord, spec, ZERO_DIAGNOSTICS } from "./test-helpers.js";
+import type { FieldSpec } from "./types.js";
 
 const SENTINEL = "SENTINEL-VALUE-123";
 
@@ -16,12 +15,14 @@ function plan(
     paymentMethodType: "card",
     requiresSecureCardFields: true,
     prefill: prefillOf(prefill),
+    intentHasEmail: Object.hasOwn(prefill, "email"),
     diagnostics: ZERO_DIAGNOSTICS,
     ...extra,
   });
 }
 const ids = (c: ReturnType<typeof plan>) => c.schema.fields.map((f) => f.id);
-const implicit = (c: ReturnType<typeof plan>) => revealSensitive(c.implicit);
+const implicit = (c: ReturnType<typeof plan>) => revealAll(c.implicit);
+const defaults = (c: ReturnType<typeof plan>) => revealAll(c.defaults);
 
 const NAME = [
   spec("billing.address.first_name", { kind: "name", order: 10 }),
@@ -71,7 +72,8 @@ describe("planForm visibility", () => {
     });
     expect(ids(c)).toEqual(["billing.address.line1"]);
     expect(implicit(c)).toEqual({});
-    expect(c.missing).toEqual(["billing.address.line1"]);
+    expect(defaults(c)).toEqual({ "billing.address.line1": "1 Main" });
+    expect(c.missing).toEqual([]);
   });
 
   it("makes the whole group visible when one member is visible (prefilled members are defaults)", () => {
@@ -85,6 +87,11 @@ describe("planForm visibility", () => {
       "billing.address.zip",
     ]);
     expect(implicit(c)).toEqual({});
+    expect(defaults(c)).toEqual({
+      "billing.address.line1": "1 Main",
+      "billing.address.city": "Berlin",
+    });
+    expect(c.missing).toEqual(["billing.address.zip"]);
   });
 
   it("hides a fully prefilled group", () => {
@@ -209,6 +216,37 @@ describe("email fan-out prefill matrix (C13)", () => {
   });
 });
 
+describe("write-path policy in the planner", () => {
+  it("drops a spec whose every target is denied, counts it and reports its id", () => {
+    const c = plan([
+      spec("amount", { target: { path: ["amount"] } }),
+      spec("card.number", { target: { path: ["payment_method_data", "card", "number"] } }),
+      spec("billing.address.line1"),
+    ]);
+    expect(ids(c)).toEqual(["billing.address.line1"]);
+    expect(c.diagnostics.rejectedTargets).toBe(2);
+    expect(c.rejectedIds).toEqual(["amount", "card.number"]);
+    expect(c.targets.has("amount")).toBe(false);
+  });
+
+  it("does not count a root email dropped only because the intent has one", () => {
+    const c = plan([spec("email", { kind: "email" })], {}, { intentHasEmail: true });
+    expect(ids(c)).toEqual([]);
+    expect(c.diagnostics.rejectedTargets).toBe(0);
+    expect(c.rejectedIds).toEqual([]);
+  });
+
+  it("takes intentHasEmail from the input, not from the prefill", () => {
+    const c = plan(
+      [spec("email", { kind: "email" })],
+      { email: "r@b.co" },
+      { intentHasEmail: false },
+    );
+    expect(ids(c)).toEqual([]);
+    expect(c.targets.get("email")?.map((t) => t.path.join("."))).toEqual(["email"]);
+  });
+});
+
 describe("missing, schema and diagnostics", () => {
   it("excludes fields with a typed value", () => {
     const c = plan(
@@ -219,15 +257,65 @@ describe("missing, schema and diagnostics", () => {
     expect(c.missing).toEqual(["billing.address.line1", "billing.address.zip"]);
   });
 
-  it("sets dependsOnCountry only when a state field is visible", () => {
+  it("sets dependsOnCountry when a country field is visible", () => {
+    const c = plan(
+      [spec("billing.address.country", { kind: "country" })],
+      {},
+      { dependsOnCountry: "billing.address.country" },
+    );
+    expect(c.schema.dependsOnCountry).toBe("billing.address.country");
+  });
+
+  it("falls back to the visible country field id", () => {
+    const c = plan([spec("billing.address.country", { kind: "country" })]);
+    expect(c.schema.dependsOnCountry).toBe("billing.address.country");
+  });
+
+  it("sets dependsOnCountry when the provider reports that country changes its result", () => {
+    const c = plan(
+      ADDRESS,
+      {},
+      { dependsOnCountry: "billing.address.country", countryChangesResult: true },
+    );
+    expect(c.schema.dependsOnCountry).toBe("billing.address.country");
+  });
+
+  it("leaves dependsOnCountry unset without a visible country field or a provider report", () => {
     const withState = plan(
       [spec("billing.address.state", { kind: "state" })],
       {},
       { dependsOnCountry: "billing.address.country" },
     );
-    expect(withState.schema.dependsOnCountry).toBe("billing.address.country");
-    const without = plan(ADDRESS, {}, { dependsOnCountry: "billing.address.country" });
-    expect(without.schema.dependsOnCountry).toBeUndefined();
+    expect(withState.schema.dependsOnCountry).toBeUndefined();
+    const hiddenCountry = plan(
+      [spec("billing.address.country", { kind: "country" })],
+      { "billing.address.country": "DE" },
+      { dependsOnCountry: "billing.address.country" },
+    );
+    expect(hiddenCountry.schema.dependsOnCountry).toBeUndefined();
+  });
+
+  it("counts an unsafe provider regex as dropped and removes the rule", () => {
+    const c = plan([
+      spec("billing.address.zip", {
+        rules: [
+          { rule: "required" },
+          { rule: "regex", pattern: "^(a|b)+$" },
+          { rule: "regex", pattern: "^\\d+$" },
+        ],
+      }),
+    ]);
+    expect(c.diagnostics.droppedRegexes).toBe(1);
+    expect(c.schema.fields[0]?.rules.filter((r) => r.rule === "regex")).toHaveLength(1);
+  });
+
+  it("holds visible prefilled values as redacting defaults", () => {
+    const c = plan([spec("billing.address.line1", { renderWhenPrefilled: true })], {
+      "billing.address.line1": SENTINEL,
+    });
+    expect(JSON.stringify(c.defaults)).not.toContain(SENTINEL);
+    expect(JSON.stringify(c.implicit)).not.toContain(SENTINEL);
+    expect(String(c.defaults)).toBe("[redacted]");
   });
 
   it("adds options conflicts to the diagnostics and turns options into FieldOptions", () => {

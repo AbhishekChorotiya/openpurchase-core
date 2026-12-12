@@ -195,6 +195,7 @@ describe("readPaymentMethodList", () => {
     });
     expect(issues).toEqual([]);
     expect(list?.prefill.has("email")).toBe(true);
+    expect(list?.hasEmail).toBe(true);
     expect(list?.prefill.has("billing.address.city")).toBe(true);
     expect(JSON.stringify(list)).not.toContain("sentinel");
     expect(JSON.stringify(list)).not.toContain("SentinelCity");

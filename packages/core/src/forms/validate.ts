@@ -1,18 +1,39 @@
 // Field value rules (doc 24 section 8). One of the two places that reveal Sensitive values (the other is patch.ts).
 // SECURITY: errors carry the field id, a code and a rule id only; never the value or a pattern.
 import { markSensitive, revealSensitive, type Sensitive } from "../lib/index.js";
+import { compileSafeRegex } from "./regex-guard.js";
+import type { SealedValues } from "./sealed.js";
 import type { FieldId, FieldKind, FormError, FormField, FormSchema, RuleRef } from "./types.js";
 
-const MAX_PATTERN_LENGTH = 512;
 const EMAIL_MAX_LENGTH = 254;
 const EMAIL_SHAPE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/u;
 const PHONE_SEPARATORS = /[\s\-().]/gu;
 const PHONE_DIGITS = /^\+?\d{6,15}$/u;
 const NAME_MAX_LENGTH = 255;
 
-/** Trim; country codes are uppercased (the backend enum is uppercase). */
+const DOB_DAY_FIRST = /^(\d{2})-(\d{2})-(\d{4})$/u;
+const DOB_ISO = /^(\d{4})-(\d{2})-(\d{2})$/u;
+
+/** A real calendar date typed as `dd-MM-yyyy` (the config's input format) or `yyyy-MM-dd`; the ISO form, or undefined. */
+function toIsoDate(value: string): string | undefined {
+  const dayFirst = DOB_DAY_FIRST.exec(value);
+  const iso = DOB_ISO.exec(value);
+  const [year, month, day] = dayFirst
+    ? [dayFirst[3], dayFirst[2], dayFirst[1]]
+    : [iso?.[1], iso?.[2], iso?.[3]];
+  if (year === undefined || month === undefined || day === undefined) return undefined;
+  const date = new Date(Date.UTC(Number(year), Number(month) - 1, Number(day)));
+  const isReal =
+    date.getUTCFullYear() === Number(year) &&
+    date.getUTCMonth() === Number(month) - 1 &&
+    date.getUTCDate() === Number(day);
+  return isReal ? `${year}-${month}-${day}` : undefined;
+}
+
+/** Trim; country codes are uppercased (the backend enum is uppercase); a valid date of birth is written as ISO. */
 export function normalizeValue(kind: FieldKind, value: Sensitive<string>): Sensitive<string> {
   const trimmed = revealSensitive(value).trim();
+  if (kind === "date_of_birth") return markSensitive(toIsoDate(trimmed) ?? trimmed);
   return markSensitive(kind === "country" ? trimmed.toUpperCase() : trimmed);
 }
 
@@ -29,14 +50,6 @@ export function lookupValue(
   const record = revealSensitive(values);
   const value = Object.hasOwn(record, id) ? record[id] : undefined;
   return value === undefined ? undefined : markSensitive(value);
-}
-
-/** Seals entries into one sensitive record without a prototype chain. */
-export function sealValues(
-  entries: readonly (readonly [FieldId, Sensitive<string>])[],
-): Sensitive<Readonly<Record<FieldId, string>>> {
-  const record = new Map(entries.map(([id, value]) => [id, revealSensitive(value)]));
-  return markSensitive(Object.fromEntries(record));
 }
 
 function invalid(field: FieldId, rule: string): FormError {
@@ -78,6 +91,8 @@ function passes(rule: RuleRef, value: string): boolean {
       return PHONE_DIGITS.test(value.replace(PHONE_SEPARATORS, ""));
     case "name":
       return value.length <= NAME_MAX_LENGTH && !/^\d+$/u.test(value);
+    case "date_of_birth":
+      return toIsoDate(value) !== undefined;
     case "regex":
       return matchesPattern(rule.pattern, value);
     case "max_length":
@@ -87,24 +102,26 @@ function passes(rule: RuleRef, value: string): boolean {
   }
 }
 
-// A pattern that cannot compile is skipped: decode already dropped and counted bad patterns (guard in decode/rules).
+// A pattern the guard refuses or that cannot compile is skipped: plan already dropped and counted such patterns.
 function matchesPattern(pattern: string, value: string): boolean {
-  if (pattern.length > MAX_PATTERN_LENGTH) return true;
-  try {
-    return new RegExp(pattern, "u").test(value);
-  } catch {
-    return true;
-  }
+  return compileSafeRegex(pattern)?.test(value) ?? true;
 }
 
-/** Validates typed values against the visible fields, in schema order. Never includes values in the result. */
+/**
+ * Validates typed values against the visible fields, in schema order. A blank typed value falls back to the field's
+ * default (a prefilled value that is shown), as the confirm write does. Never includes values in the result.
+ */
 export function validateForm(
   schema: FormSchema,
   values: Sensitive<Readonly<Record<FieldId, string>>>,
+  defaults?: SealedValues,
 ): readonly FormError[] {
   const errors: FormError[] = [];
   for (const field of schema.fields) {
-    const error = validateValue(field, lookupValue(values, field.id));
+    const typed = lookupValue(values, field.id);
+    const fallback = defaults?.reveal(field.id);
+    const effective = isBlank(typed) && fallback !== undefined ? markSensitive(fallback) : typed;
+    const error = validateValue(field, effective);
     if (error) errors.push(error);
   }
   return errors;

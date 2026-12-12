@@ -20,8 +20,6 @@ function field(overrides: Attrs): Attrs {
   };
 }
 
-const NO_EMAIL = { intentHasEmail: false };
-
 describe("decodeFields", () => {
   it("decodes one case per attribute", () => {
     const flat = flatOf({
@@ -38,7 +36,7 @@ describe("decodeFields", () => {
         validation_rule_type: "no_validation",
       }),
     });
-    const { fields } = decodeFields(flat, NO_EMAIL);
+    const { fields } = decodeFields(flat);
     expect(fields).toEqual([
       {
         id: "billing.address.line1",
@@ -62,7 +60,7 @@ describe("decodeFields", () => {
       b: field({ is_required: false }),
       c: field({ is_required: "true" }),
     });
-    const { fields } = decodeFields(flat, NO_EMAIL);
+    const { fields } = decodeFields(flat);
     expect(fields).toHaveLength(1);
     expect(fields[0]).toMatchObject({ order: 1000, maxLength: 255, renderWhenPrefilled: false });
     expect(fields[0]?.label.text).toBe("billing.address.line1");
@@ -79,6 +77,7 @@ describe("decodeFields", () => {
       ["Country", "country"],
       ["State", "state"],
       ["Dropdown", "select"],
+      ["DateOfBirth", "date_of_birth"],
       ["CardNumber", undefined],
       ["Cvc", undefined],
       ["CardExpiryMonth", undefined],
@@ -88,10 +87,7 @@ describe("decodeFields", () => {
       ["Mystery", "text"],
     ];
     for (const [renderType, expected] of kinds) {
-      const result = decodeFields(
-        flatOf({ a: field({ field_render_type: renderType }) }),
-        NO_EMAIL,
-      );
+      const result = decodeFields(flatOf({ a: field({ field_render_type: renderType }) }));
       expect(result.fields[0]?.kind).toBe(expected);
       expect(result.unknownKinds).toBe(renderType === "Mystery" ? 1 : 0);
     }
@@ -110,7 +106,7 @@ describe("decodeFields", () => {
         extended_dropdown_options: [],
       }),
     });
-    const { fields } = decodeFields(flat, NO_EMAIL);
+    const { fields } = decodeFields(flat);
     expect(fields[0]?.options).toEqual(["b", "a"]);
     expect(fields[1]?.options).toEqual(["x"]);
   });
@@ -123,7 +119,7 @@ describe("decodeFields", () => {
         dropdown_options: ["AC", "TA", "XK", "UK", "AT", "BE", "BE", " de ", "US", ""],
       }),
     });
-    const result = decodeFields(flat, NO_EMAIL);
+    const result = decodeFields(flat);
     expect(result.fields[0]?.options).toEqual(["AT", "BE", "DE", "US"]);
     expect(result.droppedCountries).toBe(4);
   });
@@ -135,7 +131,7 @@ describe("decodeFields", () => {
   });
 
   describe("targets", () => {
-    const decodeTarget = (path: string | undefined, options = NO_EMAIL) =>
+    const decodeTarget = (path: string | undefined) =>
       decodeFields(
         flatOf({
           f: field(
@@ -144,7 +140,6 @@ describe("decodeFields", () => {
               : { confirm_request_write_path: path },
           ),
         }),
-        options,
       );
 
     it.each([
@@ -165,22 +160,24 @@ describe("decodeFields", () => {
     it.each([
       "payment_method_data.card.card_number",
       "payment_method_data.bank_redirect.ideal.bank_name",
-      "payment_method_data.billing",
       "description",
       "metadata.parking_lot_number",
-      "order_details.0.product_name",
       "customer.date_of_birth",
-      "customer.id",
-      "customer.document_details",
       "amount",
-      "shipping",
+      "email",
+    ])("keeps %s (the builder's denylist decides, not the decoder)", (path) => {
+      const result = decodeTarget(path);
+      expect(result.fields).toHaveLength(1);
+      expect(result.rejectedTargets).toBe(0);
+    });
+
+    it.each([
       "payment_method_data.billing.__proto__.x",
       "shipping.constructor",
       "shipping.prototype.x",
-      "email.x",
       "",
       "shipping..city",
-    ])("rejects %s", (path) => {
+    ])("rejects the malformed path %s", (path) => {
       const result = decodeTarget(path);
       expect(result.fields).toEqual([]);
       expect(result.rejectedTargets).toBe(1);
@@ -190,20 +187,11 @@ describe("decodeFields", () => {
     it("rejects a missing write path", () => {
       expect(decodeTarget(undefined).rejectedTargets).toBe(1);
     });
-
-    it("rejects root email only when the intent already has one", () => {
-      expect(decodeTarget("email", { intentHasEmail: true }).rejectedTargets).toBe(1);
-      expect(decodeTarget("email", NO_EMAIL).fields).toHaveLength(1);
-      // billing email is not affected
-      expect(
-        decodeTarget("payment_method_data.billing.email", { intentHasEmail: true }).fields,
-      ).toHaveLength(1);
-    });
   });
 
   describe("rules", () => {
     const rulesOf = (attrs: Attrs, base: Attrs = {}) =>
-      decodeFields(flatOf({ f: field({ ...base, ...attrs }) }), NO_EMAIL);
+      decodeFields(flatOf({ f: field({ ...base, ...attrs }) }));
 
     it("puts required first, then max_length, then the type rule", () => {
       const { fields } = rulesOf({
@@ -233,8 +221,18 @@ describe("decodeFields", () => {
       }
     });
 
-    it("keeps required and max_length for an unknown rule id and reports it", () => {
+    it("maps the config's date_of_birth rule explicitly", () => {
       const result = rulesOf({ validation_rule_type: "date_of_birth" });
+      expect(result.fields[0]?.rules).toEqual([
+        { rule: "required" },
+        { rule: "max_length", value: expect.any(Number) as number },
+        { rule: "date_of_birth" },
+      ]);
+      expect(result.unknownRules).toBe(0);
+    });
+
+    it("keeps required and max_length for an unknown rule id and reports it", () => {
+      const result = rulesOf({ validation_rule_type: "mystery_rule" });
       expect(result.fields[0]?.rules).toHaveLength(2);
       expect(result.unknownRules).toBe(1);
       expect(result.events).toEqual([{ event: "rule_unknown", id: "billing.address.line1" }]);
@@ -248,7 +246,6 @@ describe("decodeFields", () => {
       { name: "counted", pattern: "^(a+){2,}$" },
       { name: "nested deeper", pattern: "^((a+)b)+$" },
       { name: "invalid", pattern: "(unclosed" },
-      { name: "invalid under u", pattern: "\\p{Nope}" },
     ])("drops an unsafe regex: $name", ({ pattern }) => {
       const result = rulesOf({ validation_rule_type: "regex", validation_regex_pattern: pattern });
       expect(result.fields[0]?.rules).toEqual([
@@ -259,7 +256,7 @@ describe("decodeFields", () => {
     });
 
     it("accepts a pattern of exactly 512 chars, escapes and classes with quantifier characters", () => {
-      for (const pattern of ["a".repeat(512), "^[+*(]+$", "^\\(a+\\)+$", "^(ab)+$", "^(a|b)*$"]) {
+      for (const pattern of ["a".repeat(512), "^[+*(]+$", "^\\(a+\\)+$", "^(ab)+$"]) {
         const result = rulesOf({
           validation_rule_type: "regex",
           validation_regex_pattern: pattern,

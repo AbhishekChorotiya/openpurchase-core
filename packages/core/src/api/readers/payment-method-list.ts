@@ -64,6 +64,9 @@ export interface PaymentMethodList {
   readonly cardNetworksByType: Readonly<Record<string, readonly string[]>>;
   // SECURITY: customer PII from the intent; the holder redacts itself and is cleared by the session.
   readonly prefill: SensitiveIntentPrefill;
+  // Whether the merchant's intent carries a non-empty root `email`. Read once from the raw intent so it survives the
+  // prefill being cleared; the form never overwrites a merchant-set email.
+  readonly hasEmail: boolean;
   readonly intent: {
     readonly paymentType: string | undefined;
     readonly hasMandatePayment: boolean;
@@ -100,6 +103,7 @@ export function readPaymentMethodList(
     savedWireTypes: saved.wireTypes,
     cardNetworksByType: cardNetworksByType(methods),
     prefill: readIntentPrefill(intent),
+    hasEmail: typeof intent.email === "string" && intent.email.trim() !== "",
     intent: {
       paymentType: intent.payment_type ?? undefined,
       hasMandatePayment: hasMandatePayment(intent),

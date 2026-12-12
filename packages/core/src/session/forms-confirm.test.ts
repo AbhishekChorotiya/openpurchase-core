@@ -190,6 +190,24 @@ describe("enforcement", () => {
     engine.destroy();
   });
 
+  it("on: a prefilled member of a visible group counts as filled (defaults reach validation)", async () => {
+    const { engine, requests } = await startEngine({
+      e1: () => json(200, e1Body({ billing: { address: { first_name: "Grace" } } })),
+      e2: json(200, e2Body("cybersource")),
+      enforceRequiredFields: true,
+    });
+    const rest = Object.fromEntries(
+      Object.entries(US_ADDRESS).filter(([id]) => id !== "billing.address.first_name"),
+    );
+    const result = await engine.confirm({ forms: { values: markSensitive(rest) } });
+    expect(result.status).toBe("succeeded");
+    const [body] = confirmBodies(requests);
+    expect(body?.["payment_method_data"]).toMatchObject({
+      billing: { address: { first_name: "Grace", last_name: "Lovelace" } },
+    });
+    engine.destroy();
+  });
+
   it("on: complete values go through", async () => {
     const { engine } = await startEngine({
       e2: json(200, e2Body("cybersource")),

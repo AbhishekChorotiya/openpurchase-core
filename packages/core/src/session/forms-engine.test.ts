@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 
 // The recorded fixture is test data of the forms layer, not part of its index.
 // eslint-disable-next-line boundaries/dependencies
-import fixture from "../forms/fixtures/sdk-config.card.json" with { type: "json" };
+import fixture from "../field-config/superposition/fixtures/sdk-config.card.json" with { type: "json" };
 import { type PaymentMethodList, readSdkConfig, SensitiveIntentPrefill } from "../api/index.js";
 import { markSensitive } from "../lib/index.js";
 import type { Logger } from "../telemetry/index.js";
@@ -39,6 +39,7 @@ function listOf(
     savedWireTypes: new Map(),
     cardNetworksByType: { credit: ALL, debit: ALL },
     prefill: new SensitiveIntentPrefill(new Map(Object.entries(prefill))),
+    hasEmail: "email" in prefill,
     intent: { paymentType: undefined, hasMandatePayment: false, isGuest: false },
     ...over,
   };
@@ -218,3 +219,194 @@ describe("mandateOf", () => {
     expect(mandateOf(list)).toBe(expected);
   });
 });
+
+describe("createFormsEngine with an injected provider", () => {
+  it("plans whatever the provider returns, once per config object", async () => {
+    const config = configOf();
+    const requests: unknown[] = [];
+    let built = 0;
+    const engine = createFormsEngine({
+      slot: { whenSettled: () => Promise.resolve({ status: "ready", config }) },
+      getList: () => listOf({}, { email: "a@example.com" }),
+      clock: { now: () => 0 },
+      logger: { log: () => undefined, flush: () => undefined, destroy: () => undefined },
+      createFieldConfig: () => {
+        built += 1;
+        return {
+          id: "fake",
+          fieldsFor: (req) => {
+            requests.push(req);
+            return {
+              specs: [
+                {
+                  id: "billing.address.city",
+                  kind: "text",
+                  target: { path: ["payment_method_data", "billing", "address", "city"] },
+                  order: 1,
+                  renderWhenPrefilled: false,
+                  rules: [{ rule: "required" }],
+                  maxLength: 50,
+                  label: { text: "City" },
+                },
+              ],
+              diagnostics: {
+                rejectedTargets: 0,
+                droppedRegexes: 0,
+                optionsConflicts: 0,
+                providerCounts: {},
+              },
+              events: [],
+              isCached: false,
+            };
+          },
+        };
+      },
+    });
+    const first = await engine.compile(request());
+    await engine.compile(request());
+    expect(ids(first)).toEqual(["billing.address.city"]);
+    expect(built).toBe(1);
+    expect(requests[0]).toMatchObject({ paymentMethod: "card", intentHasEmail: true });
+  });
+
+  it("passes the provider's countryChangesResult on, logs rejected targets and keeps the telemetry names", async () => {
+    const config = configOf();
+    const logs: { name: string; attributes: unknown }[] = [];
+    const engine = createFormsEngine({
+      slot: { whenSettled: () => Promise.resolve({ status: "ready", config }) },
+      getList: () => listOf(),
+      clock: { now: () => 0 },
+      logger: {
+        log: (name, attributes) => {
+          logs.push({ name, attributes });
+        },
+        flush: () => undefined,
+        destroy: () => undefined,
+      },
+      createFieldConfig: () => ({
+        id: "fake",
+        fieldsFor: () => ({
+          specs: [
+            {
+              id: "billing.address.city",
+              kind: "text",
+              target: { path: ["payment_method_data", "billing", "address", "city"] },
+              order: 1,
+              renderWhenPrefilled: false,
+              rules: [{ rule: "required" }],
+              maxLength: 50,
+              label: { text: "City" },
+            },
+            {
+              id: "amount",
+              kind: "text",
+              target: { path: ["amount"] },
+              order: 2,
+              renderWhenPrefilled: false,
+              rules: [{ rule: "required" }],
+              maxLength: 50,
+              label: { text: "Amount" },
+            },
+          ],
+          diagnostics: {
+            rejectedTargets: 0,
+            droppedRegexes: 0,
+            optionsConflicts: 0,
+            providerCounts: { unsupportedConditions: 3, droppedCountries: 2 },
+          },
+          events: [],
+          isCached: false,
+          dependsOnCountry: true,
+        }),
+      }),
+    });
+    const form = await engine.compile(request());
+    // No country field is visible, yet the provider says the country changes its answer.
+    expect(ids(form)).toEqual(["billing.address.city"]);
+    expect(form.schema.dependsOnCountry).toBe("billing.address.country");
+    expect(
+      logs.filter((record) => record.name === "forms.target_rejected").map((r) => r.attributes),
+    ).toEqual([{ id: "amount" }]);
+    expect(logs.find((record) => record.name === "forms.cac_diagnostics")?.attributes).toEqual({
+      unsupported_conditions: 3,
+      non_regular_dimensions: 0,
+      options_conflicts: 0,
+      dropped_countries: 2,
+      dropped_regexes: 0,
+      rejected_targets: 1,
+    });
+  });
+
+  it("logs forms.compile_failed (exception type only) and gives an empty form when compile throws", async () => {
+    const config = configOf();
+    const logs: { name: string; attributes: unknown }[] = [];
+    const engine = createFormsEngine({
+      slot: { whenSettled: () => Promise.resolve({ status: "ready", config }) },
+      getList: () => listOf(),
+      clock: { now: () => 0 },
+      logger: {
+        log: (name, attributes) => {
+          logs.push({ name, attributes });
+        },
+        flush: () => undefined,
+        destroy: () => undefined,
+      },
+      createFieldConfig: () => ({
+        id: "broken",
+        fieldsFor: () => {
+          throw new TypeError("SENTINEL-secret-detail");
+        },
+      }),
+    });
+    const form = await engine.compile(request());
+    expect(ids(form)).toEqual([]);
+    expect(form.missing).toEqual([]);
+    const failed = logs.filter((record) => record.name === "forms.compile_failed");
+    expect(failed).toHaveLength(1);
+    expect(JSON.stringify(failed)).not.toContain("SENTINEL");
+    expect(JSON.stringify(failed)).toContain("TypeError");
+  });
+
+  it("reads hasEmail from the list, not from the prefill, and gives an empty form after dispose", async () => {
+    const config = configOf();
+    const requests: { intentHasEmail: boolean }[] = [];
+    const list = listOf({ hasEmail: true });
+    list.prefill.clear();
+    let built = 0;
+    const engine = createFormsEngine({
+      slot: { whenSettled: () => Promise.resolve({ status: "ready", config }) },
+      getList: () => list,
+      clock: { now: () => 0 },
+      logger: { log: () => undefined, flush: () => undefined, destroy: () => undefined },
+      createFieldConfig: () => {
+        built += 1;
+        return {
+          id: "fake",
+          fieldsFor: (req) => {
+            requests.push(req);
+            return {
+              specs: [],
+              diagnostics: zeroDiagnostics,
+              events: [],
+              isCached: false,
+            };
+          },
+        };
+      },
+    });
+    await engine.compile(request());
+    expect(requests[0]?.intentHasEmail).toBe(true);
+    engine.dispose();
+    const after = await engine.compile(request());
+    expect(ids(after)).toEqual([]);
+    expect(built).toBe(1);
+    expect(requests).toHaveLength(1);
+  });
+});
+
+const zeroDiagnostics = {
+  rejectedTargets: 0,
+  droppedRegexes: 0,
+  optionsConflicts: 0,
+  providerCounts: {},
+};

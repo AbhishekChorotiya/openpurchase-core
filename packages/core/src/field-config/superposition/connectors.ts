@@ -1,5 +1,6 @@
 // Connector selection (doc 24 §4): one (payment method type, connector) pair per eligible connector, from the E2
 // `payment_methods` eligibility rules filtered by the E1 card networks of the SAME wire type.
+import type { CardNetworksByType } from "../../forms/index.js";
 import { cardWireType } from "./dimensions.js";
 import type { ConnectorPair } from "./types.js";
 
@@ -16,12 +17,6 @@ interface EligibilityType {
 export interface EligibilityEntry {
   readonly payment_method: string;
   readonly payment_method_types: readonly EligibilityType[];
-}
-
-/** E1 card networks per wire type, read before credit and debit are merged. `undefined`: the type is not offered. */
-export interface CardNetworksByType {
-  readonly credit?: readonly string[] | undefined;
-  readonly debit?: readonly string[] | undefined;
 }
 
 /**
@@ -56,7 +51,12 @@ export function selectCardPairs(
   }
   return [...pairs.values()].sort(
     (a, b) =>
-      a.paymentMethodType.localeCompare(b.paymentMethodType) ||
-      a.connector.localeCompare(b.connector),
+      compareUnits(a.paymentMethodType, b.paymentMethodType) ||
+      compareUnits(a.connector, b.connector),
   );
+}
+
+/** UTF-16 code-unit order: locale independent, so pair order never varies by device. */
+function compareUnits(a: string, b: string): number {
+  return a < b ? -1 : a > b ? 1 : 0;
 }

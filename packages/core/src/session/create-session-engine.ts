@@ -189,6 +189,7 @@ export async function createSessionEngine(
     destroy() {
       clearPrefill(actor.current());
       sdkConfig.dispose();
+      forms.dispose();
       lifetime.abort();
       actor.stop();
     },

@@ -155,7 +155,7 @@ export async function runConfirm(
       browserInfo: device.browserInfo(),
       intent: {
         ...(list?.intent ?? DEFAULT_INTENT),
-        hasEmail: list?.prefill.has("email") ?? false,
+        hasEmail: list?.hasEmail ?? false,
       },
       ...(form.writes.length > 0 && { form: form.writes }),
       // No consent UI yet, so a saved card is only requested through mandate terms (doc 10 §4.3).
@@ -201,7 +201,7 @@ export async function runConfirm(
       logger.log("forms.required_unmet", { count: compiled.missing.length, enforced: isEnforced });
     }
     if (isEnforced) {
-      const [first] = validateForm(compiled.schema, values ?? markSensitive({}));
+      const [first] = validateForm(compiled.schema, values ?? markSensitive({}), compiled.defaults);
       if (first !== undefined) {
         return { error: { ...toOpError(first.code, messages), field: first.field }, writes: [] };
       }

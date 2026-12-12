@@ -1,14 +1,22 @@
 // Shared contracts of the form engine (docs 24 and 28). Types only: no runtime code, no DOM, no wire imports.
-// The engine must not import `api`; `session/forms-engine.ts` adapts SdkConfig and the prefill holder to the
-// structural inputs below.
+// The builder must not import `api` or a provider; `session/forms-engine.ts` adapts E1 and the provider to it.
 import type { Sensitive } from "../lib/index.js";
+import type { SealedValue, SealedValues } from "./sealed.js";
 
 /** Stable field id: the write path without `dynamic_fields.` and without a `payment_method_data.` card prefix, e.g. `billing.address.line1`. `email` is the canonical fan-out input. */
 export type FieldId = string;
 
 /** Kinds step 1 uses. Card, expiry, cvc and network kinds are excluded and never appear in a schema. */
 export type FieldKind =
-  "name" | "text" | "email" | "phone" | "phone_country_code" | "country" | "state" | "select";
+  | "name"
+  | "text"
+  | "email"
+  | "phone"
+  | "phone_country_code"
+  | "country"
+  | "state"
+  | "select"
+  | "date_of_birth";
 
 /** Validation rule reference. Serializable; carries no values. */
 export type RuleRef =
@@ -17,7 +25,8 @@ export type RuleRef =
   | { readonly rule: "regex"; readonly pattern: string }
   | { readonly rule: "email" }
   | { readonly rule: "phone" }
-  | { readonly rule: "name" };
+  | { readonly rule: "name" }
+  | { readonly rule: "date_of_birth" };
 
 /** Atomic groups: any visible member shows the whole group (doc 24 §6). */
 export type FieldGroup = "name" | "address" | "phone" | "shipping_address" | "shipping_phone";
@@ -48,7 +57,7 @@ export interface FormSchema {
   /** SDK payment method type, e.g. `card`. */
   readonly paymentMethodType: string;
   readonly requiresSecureCardFields: boolean;
-  /** Set when the country dimension changes the result. */
+  /** Set when the form has a visible country field or the provider reports that country changes its result. */
   readonly dependsOnCountry?: FieldId;
   readonly fields: readonly FormField[];
 }
@@ -58,34 +67,37 @@ export interface FieldTarget {
   readonly path: readonly (string | number)[];
 }
 
-/** SECURITY: the value is revealed only in `form-patch.ts` and `validate.ts`. */
+/** SECURITY: an opaque redacting holder; the value is revealed only in `form-patch.ts` (and the builder's validation). */
 export interface FormWrite {
   readonly path: readonly (string | number)[];
-  readonly value: Sensitive<string>;
+  readonly value: SealedValue;
 }
 
 /** Counts only; never ids of the merchant, connectors or values. */
 export interface FormDiagnostics {
-  readonly unsupportedConditions: number;
-  readonly nonRegularDimensions: number;
-  readonly unknownRules: number;
-  readonly unknownKinds: number;
+  /** Targets refused by the write-path policy or malformed (builder and provider). */
   readonly rejectedTargets: number;
+  /** Regex rules refused by the builder's guard (or by a provider that pre-checks). */
   readonly droppedRegexes: number;
   readonly optionsConflicts: number;
-  readonly droppedCountries: number;
+  /** Provider-specific counts by name (e.g. Superposition's `unsupportedConditions`); the builder never reads them. */
+  readonly providerCounts: Readonly<Record<string, number>>;
 }
 
 /** Engine-internal result. Never serialized, logged, snapshotted or sent over a link. */
 export interface CompiledForm {
   /** Visible fields only. */
   readonly schema: FormSchema;
-  /** Prefilled values that stay hidden. SECURITY: sensitive. */
-  readonly implicit: Sensitive<Readonly<Record<FieldId, string>>>;
-  /** Required, visible fields without a value yet. */
+  /** Prefilled values of hidden fields. SECURITY: opaque redacting holder. */
+  readonly implicit: SealedValues;
+  /** Prefilled values of visible fields (shown with the atomic group or rendered when prefilled). SECURITY: opaque. */
+  readonly defaults: SealedValues;
+  /** Required, visible fields without a typed value or default yet. */
   readonly missing: readonly FieldId[];
   readonly targets: ReadonlyMap<FieldId, readonly FieldTarget[]>;
   readonly diagnostics: FormDiagnostics;
+  /** Field ids (config keys, never values) whose every target the write-path policy refused; the engine logs them. */
+  readonly rejectedIds: readonly FieldId[];
 }
 
 export interface FormRequest {
@@ -107,56 +119,79 @@ export interface FormError {
   readonly rule?: string;
 }
 
-// ---- Structural inputs (no `api` import) ----
-
-export type ConditionScalar = string | boolean | number;
-
-export interface RawCacContext {
-  readonly id: string;
-  readonly condition: Readonly<Record<string, unknown>>;
-  readonly priority: number;
-  readonly override_with_keys: readonly string[];
-}
-
-/** Superposition `raw_configs` as the engine reads it. SECURITY: sensitive, stays in the controller. */
-export interface RawCacConfig {
-  readonly contexts: readonly RawCacContext[];
-  readonly overrides: Readonly<Record<string, Readonly<Record<string, unknown>>>>;
-  readonly default_configs: Readonly<Record<string, unknown>>;
-  /** Dimension name -> allowed values (only `country` is read). */
-  readonly dimensionEnums: Readonly<Record<string, readonly string[]>>;
-}
-
-/** Identifiers from `context_used`, used as context dimensions. SECURITY: never logged. */
-export interface RawCacIds {
-  readonly profile_id?: string;
-  readonly processor_merchant_id?: string;
-  readonly organization_id?: string;
-  readonly provider_merchant_id?: string;
-}
-
-/** One eligible (payment method type, connector) pair from E2 filtered by E1 networks of that wire type. */
-export interface ConnectorPair {
-  /** Backend casing: `Credit` or `Debit` in step 1. */
-  readonly paymentMethodType: string;
-  /** Lowercase connector name. */
-  readonly connector: string;
-}
-
-export interface ConnectorRules {
-  readonly raw: RawCacConfig;
-  readonly ids: RawCacIds;
-  readonly profile: {
-    readonly alwaysCollectBillingFromWallet: boolean;
-    readonly alwaysCollectShippingFromWallet: boolean;
-  };
-  readonly currency?: string | undefined;
-  readonly pairs: readonly ConnectorPair[];
-}
+// ---- Provider contract (doc 24, doc 28): the builder consumes FieldSpec[] and never imports a provider ----
 
 /** Read-only view of E1 intent prefill: dotted path to non-empty string. SECURITY: values are sensitive. */
 export interface PrefillSource {
   get(path: string): Sensitive<string> | undefined;
   /** True when the intent already carries a root email (root `email` target allowlist rule). */
   has(path: string): boolean;
+}
+
+/** E1 card networks per wire type, read before credit and debit are merged. `undefined`: the type is not offered. */
+export interface CardNetworksByType {
+  readonly credit?: readonly string[] | undefined;
+  readonly debit?: readonly string[] | undefined;
+}
+
+/**
+ * One required field of one provider answer, before the builder's semantics and plan. Provider-neutral: a provider
+ * (Superposition today) fills it from its own config. SECURITY: carries config only, never user or prefill values.
+ */
+export interface FieldSpec {
+  readonly id: FieldId;
+  /** Where the value is written; the builder re-checks it against the write-path policy. */
+  readonly target: FieldTarget;
+  /** Dotted intent path the prefill reader looks up. */
+  readonly prefillFrom?: string;
+  readonly kind: FieldKind;
+  readonly order: number;
+  /** Deduplicated option values. */
+  readonly options?: readonly string[];
+  readonly renderWhenPrefilled: boolean;
+  /** `required`, `max_length`, then at most one type rule. */
+  readonly rules: readonly RuleRef[];
+  readonly maxLength: number;
+  readonly autocomplete?: string;
+  readonly label: { readonly key?: string; readonly text: string };
+  readonly placeholder?: { readonly key?: string; readonly text: string };
+}
+
+/** What a provider needs to answer; provider-neutral data derived from E1 and the engine's inputs. */
+export interface FieldConfigRequest {
+  /** SDK payment method type; `card` today. */
+  readonly paymentMethod: string;
+  /** A saved card's type (`credit` or `debit`): only that type is asked. */
+  readonly cardType?: string | undefined;
+  readonly cardNetworks: CardNetworksByType;
+  /** First non-blank country (typed, then prefilled); the provider normalises it. SECURITY: sensitive. */
+  readonly countryCandidate?: Sensitive<string> | undefined;
+  readonly mandateType: "mandate" | "non_mandate";
+  readonly currency?: string | undefined;
+  /** True when the intent already carries a root email. */
+  readonly intentHasEmail: boolean;
+}
+
+/** A provider-side finding worth a warning log; the id is a config key, never a value. */
+export interface FieldConfigEvent {
+  readonly event: "rule_unknown" | "kind_unknown" | "target_rejected";
+  readonly id: string;
+}
+
+export interface FieldConfigResult {
+  readonly specs: readonly FieldSpec[];
+  /** Counts only; includes the provider's `optionsConflicts`. */
+  readonly diagnostics: FormDiagnostics;
+  /** Events of a fresh computation; empty when the answer came from the provider's memo. */
+  readonly events: readonly FieldConfigEvent[];
+  /** True when the answer came from the provider's memo (no new events or logs). */
+  readonly isCached: boolean;
+  /** True when the country changes the provider's answer; the builder then sets `dependsOnCountry`. */
+  readonly dependsOnCountry?: boolean;
+}
+
+/** Source of required fields for a payment. Synchronous: the caller awaits whatever the provider needs first. */
+export interface FieldConfigProvider {
+  readonly id: string;
+  fieldsFor(request: FieldConfigRequest): FieldConfigResult;
 }

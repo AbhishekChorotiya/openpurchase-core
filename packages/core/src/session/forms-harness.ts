@@ -2,7 +2,7 @@
 // `*.test.ts` files import it.
 // The recorded fixture is test data of the forms layer, not part of its index.
 // eslint-disable-next-line boundaries/dependencies
-import fixture from "../forms/fixtures/sdk-config.card.json" with { type: "json" };
+import fixture from "../field-config/superposition/fixtures/sdk-config.card.json" with { type: "json" };
 import { markSensitive, ok } from "../lib/index.js";
 import type { ClockPort, HttpRequest, HttpResponse } from "../ports/index.js";
 import type { Logger } from "../telemetry/index.js";

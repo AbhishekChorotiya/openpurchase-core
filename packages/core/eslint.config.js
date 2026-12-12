@@ -33,6 +33,7 @@ export default [
       ports: "src/ports",
       domain: "src/domain",
       forms: "src/forms",
+      "field-config": "src/field-config",
       api: "src/api",
       telemetry: "src/telemetry",
       session: "src/session",
@@ -40,9 +41,10 @@ export default [
     rules: {
       ...Object.fromEntries(lowerLayers.map((layer) => [layer, lowerLayers])),
       forms: ["lib", "errors", "domain"],
+      "field-config": ["lib", "errors", "domain", "forms"],
       api: [...lowerLayers, "forms"],
       telemetry: ["lib", "ports", "errors"],
-      session: [...lowerLayers, "api", "forms", "telemetry"],
+      session: [...lowerLayers, "api", "forms", "field-config", "telemetry"],
     },
     policies: [
       {

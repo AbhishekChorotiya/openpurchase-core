@@ -1,7 +1,7 @@
 // Tests for the confirm request builder: body variants, the key allowlist and the customer_acceptance rules.
 import { describe, expect, it } from "vitest";
 
-import type { FormWrite } from "../../../forms/index.js";
+import { type FormWrite, SealedValue } from "../../../forms/index.js";
 import { markSensitive } from "../../../lib/index.js";
 import { buildConfirmRequest, CONFIRM_CONTRIBUTORS } from "./build-confirm-request.js";
 import type { ConfirmContributor } from "./contributors/contributor.js";
@@ -282,7 +282,7 @@ describe("customer_acceptance and mandate_data", () => {
 
 const w = (path: FormWrite["path"], value: string): FormWrite => ({
   path,
-  value: markSensitive(value),
+  value: new SealedValue(value),
 });
 
 const BILLING_WRITES: FormWrite[] = [
@@ -351,19 +351,19 @@ describe("formPatch contributor", () => {
     expect(body).not.toHaveProperty("email");
   });
 
-  it("drops paths outside the allowlist", () => {
+  it("drops paths the builder's write-path denylist refuses", () => {
     const rejected: FormWrite["path"][] = [
-      ["description"],
-      ["billing", "address", "city"],
-      ["metadata", "a"],
-      ["order_details", 0, "product_name"],
-      ["customer", "date_of_birth"],
       ["payment_method_data", "card", "card_number"],
-      ["payment_method_data", "billing", "address", "origin_zip"],
       ["payment_method_data", "billing", "address", "__proto__"],
       ["shipping", "__proto__", "x"],
-      ["shipping", "address", 0],
       ["constructor", "prototype"],
+      ["client_secret"],
+      ["return_url"],
+      ["amount"],
+      ["confirm"],
+      ["customer_acceptance", "acceptance_type"],
+      ["browser_info", "language"],
+      ["payment_method_data"],
     ];
     const body = build({ form: rejected.map((path) => w(path, "x")) });
     expect(Object.keys(body).sort()).toEqual(
@@ -371,6 +371,28 @@ describe("formPatch contributor", () => {
     );
     expect(Object.keys(body.payment_method_data ?? {})).toEqual(["card"]);
     expect(({} as Record<string, unknown>)["city"]).toBeUndefined();
+  });
+
+  it("writes a numeric segment as an array index and refuses a shape clash", () => {
+    const body = build({
+      form: [
+        w(["order_details", 0, "product_name"], "Shirt"),
+        w(["order_details", 0, "quantity"], "2"),
+        w(["order_details", 1, "product_name"], "Hat"),
+        w(["metadata", "note"], "n"),
+        // A string key on an array, a number on an object: both skipped.
+        w(["order_details", "x"], "bad"),
+        w(["metadata", 0], "bad"),
+      ],
+    });
+    expect(body).toMatchObject({
+      order_details: [{ product_name: "Shirt", quantity: "2" }, { product_name: "Hat" }],
+      metadata: { note: "n" },
+    });
+    const loose = body as unknown as Record<string, unknown>;
+    expect(Array.isArray(loose["order_details"])).toBe(true);
+    expect(loose["order_details"]).toHaveLength(2);
+    expect(loose["metadata"]).toEqual({ note: "n" });
   });
 
   it("sends nothing for an empty or absent form", () => {

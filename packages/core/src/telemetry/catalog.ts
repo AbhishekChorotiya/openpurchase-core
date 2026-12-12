@@ -113,6 +113,8 @@ export interface TelemetryCatalog {
     duration_ms: number;
   };
   "forms.config_unavailable": { "error.type": string };
+  // SECURITY: the exception type only; never its message.
+  "forms.compile_failed": { "exception.type": string };
   // SECURITY: counts and a flag only.
   "forms.required_unmet": { count: number; enforced: boolean };
   "forms.cac_diagnostics": {

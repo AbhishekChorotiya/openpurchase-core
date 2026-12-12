@@ -23,25 +23,19 @@ function recordedFlat(): FlatFieldsView {
 }
 
 describe("recorded config", () => {
-  const result = decodeFields(recordedFlat(), { intentHasEmail: false });
+  const result = decodeFields(recordedFlat());
   const ids = result.fields.map((f) => f.id);
 
-  it("offers only allowlisted billing, shipping, email and document targets", () => {
+  it("offers billing, shipping, email and document targets", () => {
     expect(ids).toContain("billing.address.line1");
     expect(ids).toContain("billing.email");
     expect(ids).toContain("email");
     expect(ids).toContain("shipping.address.city");
     expect(ids).toContain("customer.document_details.document_number");
-    expect(
-      ids.every(
-        (id) => !id.startsWith("card") && !id.startsWith("metadata") && id !== "description",
-      ),
-    ).toBe(true);
-    expect(result.rejectedTargets).toBeGreaterThan(0);
   });
 
-  it("never decodes the secure card fields", () => {
-    expect(ids.filter((id) => id.includes("card"))).toEqual([]);
+  it("never decodes the secure card render types", () => {
+    expect(result.fields.filter((f) => f.id.startsWith("card."))).toEqual([]);
   });
 
   it("filters the 252 recorded country options to the backend enum", () => {
@@ -51,9 +45,9 @@ describe("recorded config", () => {
     expect(result.droppedCountries).toBe(6); // billing and shipping country, 3 each
   });
 
-  it("counts recorded regexes the guard refuses", () => {
-    expect(result.droppedRegexes).toBeGreaterThanOrEqual(1);
+  it("keeps the recorded email pattern (the guard accepts a delimiter-and-class group)", () => {
+    expect(result.droppedRegexes).toBe(0);
     const email = result.fields.find((f) => f.id === "billing.email");
-    expect(email?.rules.some((r) => r.rule === "email" || r.rule === "regex")).toBe(true);
+    expect(email?.rules.some((r) => r.rule === "regex")).toBe(true);
   });
 });

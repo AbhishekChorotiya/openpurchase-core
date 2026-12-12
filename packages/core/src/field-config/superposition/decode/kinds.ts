@@ -1,4 +1,4 @@
-import type { FieldKind } from "../types.js";
+import type { FieldKind } from "../../../forms/index.js";
 
 // Render types of the card fields the secure fields own. They never appear in a schema.
 const EXCLUDED = new Set([
@@ -22,6 +22,7 @@ const KINDS: Readonly<Record<string, FieldKind>> = {
   Country: "country",
   State: "state",
   Dropdown: "select",
+  DateOfBirth: "date_of_birth",
 };
 
 export type KindLookup =

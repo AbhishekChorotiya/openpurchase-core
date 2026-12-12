@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 
 // The recorded fixture is test data of the forms layer, not part of its index.
 // eslint-disable-next-line boundaries/dependencies
-import fixture from "../forms/fixtures/sdk-config.card.json" with { type: "json" };
+import fixture from "../field-config/superposition/fixtures/sdk-config.card.json" with { type: "json" };
 import { readSdkConfig, SensitiveIntentPrefill } from "../api/index.js";
 import { markSensitive } from "../lib/index.js";
 import { createFormsEngine } from "./forms-engine.js";
@@ -158,6 +158,7 @@ describe("privacy sentinels", () => {
       savedWireTypes: new Map(),
       cardNetworksByType: { credit: ["Visa"], debit: ["Visa"] },
       prefill,
+      hasEmail: false,
       intent: { paymentType: undefined, hasMandatePayment: false, isGuest: false },
     } as const;
     expect(JSON.stringify(list)).not.toContain(PREFILL);

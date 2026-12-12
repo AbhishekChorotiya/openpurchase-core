@@ -7,6 +7,7 @@ import {
   type IntegrationErrorCode,
 } from "../errors/index.js";
 import { type ApiResponse, ApiTransportError } from "./http/api-client.js";
+import { fieldIdOfTarget, isAllowedWritePath, parseTarget } from "../forms/index.js";
 import { readBackendErrorCode } from "./readers/api-error.js";
 
 export type ApiFailure =
@@ -82,8 +83,12 @@ function lookupBackendMapping(code: string): Mapping | undefined {
   return Object.hasOwn(BY_BACKEND_CODE, code) ? BY_BACKEND_CODE[code] : undefined;
 }
 
-const MISSING_PATH =
-  /(?:^|[^a-z0-9_.])((?:payment_method_data\.billing|billing|shipping)(?:\.[a-z0-9_]+)+)(?![a-z0-9_])/;
+const MAX_MESSAGE_LENGTH = 512;
+const MAX_PATH_LENGTH = 120;
+const MAX_PATH_SEGMENTS = 6;
+const PATH_SEGMENT = /^[a-z0-9_]{1,40}$/;
+// Any dotted token (two or more segments); the write-path denylist decides whether it is a field the form could write.
+const MISSING_PATH = /(?:^|[^a-z0-9_.])([a-z0-9_]+(?:\.[a-z0-9_]+)+)(?![a-z0-9_]|\.[a-z0-9_])/g;
 // A bare `email` counts only as the named param (`...: email`), not as a word in a sentence.
 const MISSING_EMAIL = /:\s*`?email`?\s*\.?$/;
 const BILLING_EMAIL_ID = new Set(["email", "payment_method_data.billing.email", "billing.email"]);
@@ -96,11 +101,30 @@ function readMissingFieldId(body: unknown): string | undefined {
   if (typeof error !== "object" || error === null) return undefined;
   const message = (error as { message?: unknown }).message;
   if (typeof message !== "string") return undefined;
-  const text = message.toLowerCase();
-  const path = MISSING_PATH.exec(text)?.[1] ?? (MISSING_EMAIL.test(text) ? "email" : undefined);
-  if (path === undefined) return undefined;
+  // Bounded before any matching, so a huge backend message costs nothing.
+  const text = message.slice(0, MAX_MESSAGE_LENGTH).toLowerCase();
+  for (const match of text.matchAll(MISSING_PATH)) {
+    const id = fieldIdOfPath(match[1]);
+    if (id !== undefined) return id;
+  }
+  return MISSING_EMAIL.test(text) ? "email" : undefined;
+}
+
+// The same write-path policy the confirm body uses: an id the form could never write is not a field.
+function fieldIdOfPath(path: string | undefined): string | undefined {
+  if (path === undefined || !isPathShaped(path)) return undefined;
   if (BILLING_EMAIL_ID.has(path)) return "email";
-  return path.replace(/^payment_method_data\./, "");
+  const target = parseTarget(path.startsWith("billing.") ? `payment_method_data.${path}` : path);
+  if (target === undefined || !isAllowedWritePath(target.path, { intentHasEmail: false })) {
+    return undefined;
+  }
+  return fieldIdOfTarget(target);
+}
+
+function isPathShaped(path: string): boolean {
+  if (path.length > MAX_PATH_LENGTH) return false;
+  const segments = path.split(".");
+  return segments.length <= MAX_PATH_SEGMENTS && segments.every((s) => PATH_SEGMENT.test(s));
 }
 
 function mapResponseFailure(failure: ApiResponse, messages: ErrorMessages): ApiFailure {

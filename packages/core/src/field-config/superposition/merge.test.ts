@@ -25,15 +25,17 @@ describe("mergeFieldSpecs", () => {
     expect(specs[0]).toMatchObject({ order: 200, renderWhenPrefilled: true, label: { text: "A" } });
   });
 
-  it("unites rules by rule id, first parameters win", () => {
+  it("unites rules by rule id; max_length carries the minimum", () => {
     const { specs } = mergeFieldSpecs([
       [
         spec("billing.address.zip", {
+          maxLength: 10,
           rules: [{ rule: "required" }, { rule: "max_length", value: 10 }],
         }),
       ],
       [
         spec("billing.address.zip", {
+          maxLength: 20,
           rules: [
             { rule: "required" },
             { rule: "max_length", value: 20 },
@@ -46,6 +48,32 @@ describe("mergeFieldSpecs", () => {
       { rule: "required" },
       { rule: "max_length", value: 10 },
       { rule: "regex", pattern: "^\\d+$" },
+    ]);
+  });
+
+  it("takes the minimum maxLength and one max_length rule with that value", () => {
+    const withMax = (value: number) =>
+      spec("billing.address.zip", {
+        maxLength: value,
+        rules: [{ rule: "required" }, { rule: "max_length", value }],
+      });
+    const { specs } = mergeFieldSpecs([[withMax(20)], [withMax(10)], [withMax(255)]]);
+    expect(specs[0]?.maxLength).toBe(10);
+    expect(specs[0]?.rules).toEqual([{ rule: "required" }, { rule: "max_length", value: 10 }]);
+  });
+
+  it("keeps every distinct regex and dedupes an identical one", () => {
+    const withRegex = (pattern: string) =>
+      spec("billing.address.zip", { rules: [{ rule: "required" }, { rule: "regex", pattern }] });
+    const { specs } = mergeFieldSpecs([
+      [withRegex("^\\d+$")],
+      [withRegex("^.{5}$")],
+      [withRegex("^\\d+$")],
+    ]);
+    expect(specs[0]?.rules).toEqual([
+      { rule: "required" },
+      { rule: "regex", pattern: "^\\d+$" },
+      { rule: "regex", pattern: "^.{5}$" },
     ]);
   });
 
@@ -66,10 +94,15 @@ describe("mergeFieldSpecs", () => {
       expect(merged.optionsConflicts).toBe(1);
     });
 
-    it("does not let a connector without options restrict the others", () => {
-      const merged = mergeFieldSpecs([country([]), country(["DE"]), country(["US"])]);
-      expect(merged.specs[0]?.options).toEqual(["DE", "US"]);
-      expect(merged.optionsConflicts).toBe(0);
+    it("leaves the field unrestricted when any connector lists no options", () => {
+      for (const sets of [
+        [country([]), country(["DE"]), country(["US"])],
+        [country(["DE"]), country()],
+      ]) {
+        const merged = mergeFieldSpecs(sets);
+        expect(merged.specs[0]?.options).toBeUndefined();
+        expect(merged.optionsConflicts).toBe(0);
+      }
     });
 
     it("leaves options absent when nobody lists any", () => {

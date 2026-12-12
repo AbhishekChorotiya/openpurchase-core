@@ -1,9 +1,14 @@
-import type { FieldId, FieldKind, FieldTarget, RuleRef } from "../types.js";
+import {
+  fieldIdOfTarget,
+  type FieldConfigEvent,
+  type FieldKind,
+  type FieldSpec,
+  parseTarget,
+} from "../../../forms/index.js";
 import { readAttributes } from "./attributes.js";
 import { COUNTRY_ALPHA2 } from "./country-alpha2.js";
 import { lookupKind } from "./kinds.js";
 import { decodeRules } from "./rules.js";
-import { fieldIdOfTarget, isAllowedTarget, parseTarget } from "./target.js";
 
 /**
  * Flat view of one evaluated Superposition config (output of the CAC evaluator, adapted by the session layer).
@@ -15,39 +20,9 @@ export interface FlatFieldsView {
   get(base: string, attribute: string): unknown;
 }
 
-export interface DecodeOptions {
-  /** True when the intent already carries a root `email` (root `email` is then not offered, C11). */
-  readonly intentHasEmail: boolean;
-}
-
-/** One required field of one evaluated context, before merge. SECURITY: carries config only, never user values. */
-export interface DecodedField {
-  readonly id: FieldId;
-  readonly target: FieldTarget;
-  /** Dotted intent path the prefill reader looks up. */
-  readonly prefillFrom?: string;
-  readonly kind: FieldKind;
-  readonly order: number;
-  /** Deduplicated; country options are limited to `CountryAlpha2`. */
-  readonly options?: readonly string[];
-  readonly renderWhenPrefilled: boolean;
-  /** `required`, `max_length`, then at most one type rule. */
-  readonly rules: readonly RuleRef[];
-  readonly maxLength: number;
-  readonly autocomplete?: string;
-  readonly label: { readonly key?: string; readonly text: string };
-  readonly placeholder?: { readonly key?: string; readonly text: string };
-}
-
-export interface DecodeEvent {
-  readonly event: "rule_unknown" | "kind_unknown" | "target_rejected";
-  /** Field id (a config key, not PII). */
-  readonly id: string;
-}
-
 export interface DecodeResult {
-  readonly fields: readonly DecodedField[];
-  readonly events: readonly DecodeEvent[];
+  readonly fields: readonly FieldSpec[];
+  readonly events: readonly FieldConfigEvent[];
   readonly rejectedTargets: number;
   readonly unknownRules: number;
   readonly unknownKinds: number;
@@ -77,10 +52,10 @@ function normalizeOptions(raw: readonly string[], kind: FieldKind): OptionsResul
   return { options: [...seen], dropped };
 }
 
-/** Decodes every REQUIRED base of an evaluated config. Optional fields are not offered (doc 24). */
-export function decodeFields(flat: FlatFieldsView, options: DecodeOptions): DecodeResult {
-  const fields: DecodedField[] = [];
-  const events: DecodeEvent[] = [];
+/** Decodes every REQUIRED base (every required field is kept; the builder's denylist decides where it may write) of an evaluated config. Optional fields are not offered (doc 24). */
+export function decodeFields(flat: FlatFieldsView): DecodeResult {
+  const fields: FieldSpec[] = [];
+  const events: FieldConfigEvent[] = [];
   const counts = {
     rejectedTargets: 0,
     unknownRules: 0,
@@ -94,10 +69,8 @@ export function decodeFields(flat: FlatFieldsView, options: DecodeOptions): Deco
     if (!attrs.isRequired) continue;
 
     const target = attrs.writePath === undefined ? undefined : parseTarget(attrs.writePath);
-    if (
-      target === undefined ||
-      !isAllowedTarget(target.path, { intentHasEmail: options.intentHasEmail })
-    ) {
+    if (target === undefined) {
+      // Only a malformed path is refused here; the builder's write-path policy decides on every other path.
       // The base is a config key, so it is safe to report; the (maybe attacker-shaped) path is not.
       counts.rejectedTargets++;
       events.push({ event: "target_rejected", id: base });

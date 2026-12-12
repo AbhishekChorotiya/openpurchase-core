@@ -7,10 +7,8 @@ import { selectCardPairs } from "./connectors.js";
 import { decodeFields } from "./decode/index.js";
 import { buildEvaluationContext } from "./dimensions.js";
 import { mergeFieldSpecs } from "./merge.js";
-import { toFormWrites } from "./patch.js";
-import { planForm } from "./plan.js";
+import { planForm, toFormWrites } from "../../forms/index.js";
 import { prefillOf, sensitiveRecord, ZERO_DIAGNOSTICS } from "./test-helpers.js";
-import { revealSensitive } from "../lib/index.js";
 import type { ConnectorPair, ConnectorRules, RawCacConfig } from "./types.js";
 
 const raw: RawCacConfig = {
@@ -69,13 +67,12 @@ function compile(
   prefill: Record<string, string> = {},
   values?: Record<string, string>,
 ) {
-  const hasIntentEmail = Object.hasOwn(prefill, "email");
   const sets = pairs.map((pair) => {
     const flat = evaluateCac(
       compiled,
       buildEvaluationContext({ rules, pair, country, mandate: "non_mandate" }),
     );
-    return decodeFields(flat, { intentHasEmail: hasIntentEmail }).fields;
+    return decodeFields(flat).fields;
   });
   const merged = mergeFieldSpecs(sets);
   return planForm({
@@ -83,6 +80,7 @@ function compile(
     paymentMethodType: "card",
     requiresSecureCardFields: true,
     prefill: prefillOf(prefill),
+    intentHasEmail: Object.hasOwn(prefill, "email"),
     values: values === undefined ? undefined : sensitiveRecord(values),
     diagnostics: ZERO_DIAGNOSTICS,
     optionsConflicts: merged.optionsConflicts,
@@ -121,14 +119,15 @@ describe("golden schemas (recorded config)", () => {
   it("the union in DE has no state field", () => {
     const c = compile(all, "DE");
     expect(ids(c)).not.toContain("billing.address.state");
-    expect(c.schema.dependsOnCountry).toBeUndefined();
+    // The country field is visible, so the form re-asks the provider when the country changes.
+    expect(c.schema.dependsOnCountry).toBe("billing.address.country");
     expect(ids(c)).toHaveLength(8);
   });
 
   it("an intent email hides the email input and writes only billing.email", () => {
     const c = compile(all, "US", { email: "buyer@example.com" });
     expect(ids(c)).not.toContain("email");
-    expect(revealSensitive(c.implicit)["email"]).toBe("buyer@example.com");
+    expect(c.implicit.reveal("email")).toBe("buyer@example.com");
     const paths = toFormWrites(c).writes.map((w) => w.path.join("."));
     expect(paths).toEqual(["payment_method_data.billing.email"]);
   });

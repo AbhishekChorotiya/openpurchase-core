@@ -44,6 +44,7 @@ const listWith = (
   savedWireTypes: new Map(),
   cardNetworksByType: {},
   prefill: new SensitiveIntentPrefill(),
+  hasEmail: false,
   intent: { paymentType: undefined, hasMandatePayment: false, isGuest: false },
 });
 

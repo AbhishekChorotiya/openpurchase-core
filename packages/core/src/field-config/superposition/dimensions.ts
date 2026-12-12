@@ -1,6 +1,6 @@
 // Evaluation-context dimensions for the card form (doc 24 §5). Step 1 needs Card, Credit and Debit only.
-import type { PaymentKind } from "../domain/index.js";
-import { revealSensitive, type Sensitive } from "../lib/index.js";
+import type { PaymentKind } from "../../domain/index.js";
+import { revealSensitive, type Sensitive } from "../../lib/index.js";
 import type { CacContext } from "./cac/evaluate.js";
 import type { ConditionScalar, ConnectorPair, ConnectorRules } from "./types.js";
 

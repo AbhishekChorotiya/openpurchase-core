@@ -370,7 +370,10 @@ export function start(scenario: Scenario): Harness {
     signal: lifetime.signal,
     allowLocalHttp: scenario.allowLocalHttp,
     sdkOrigin: scenario.sdkOrigin,
-    forms: { compile: () => Promise.reject(new Error("no list, so no form is compiled")) },
+    forms: {
+      compile: () => Promise.reject(new Error("no list, so no form is compiled")),
+      dispose: () => undefined,
+    },
   };
   const state = { isSettled: false };
   const result = runConfirm(deps, scenario.options);

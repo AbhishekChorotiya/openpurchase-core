@@ -1,6 +1,6 @@
 // Field semantics table: groups, email fan-out, default rules per kind (doc 24 sections 5 and 6). Data, not UI code.
-import type { FieldSpec } from "./merge.js";
-import type { FieldGroup, FieldId, FieldKind, FieldTarget, RuleRef } from "./types.js";
+
+import type { FieldGroup, FieldId, FieldSpec, FieldKind, FieldTarget, RuleRef } from "./types.js";
 
 /** Canonical input id of the billing-contact email fan-out. */
 export const EMAIL_INPUT_ID: FieldId = "email";
@@ -21,6 +21,7 @@ export function defaultRules(kind: FieldKind): readonly RuleRef[] {
   if (kind === "email") return [{ rule: "email" }];
   if (kind === "phone") return [{ rule: "phone" }];
   if (kind === "name") return [{ rule: "name" }];
+  if (kind === "date_of_birth") return [{ rule: "date_of_birth" }];
   return [];
 }
 
@@ -39,10 +40,6 @@ export type InputSpec = Omit<FieldSpec, "target" | "prefillFrom" | "id"> & {
 /** Root `email` and `billing.email` share the one input `email`; `shipping.email` stays separate (C13). */
 export function inputIdOf(id: FieldId): FieldId {
   return id === BILLING_EMAIL_ID ? EMAIL_INPUT_ID : id;
-}
-
-export function isRootEmailTarget(target: FieldTarget): boolean {
-  return target.path.length === 1 && target.path[0] === "email";
 }
 
 /** Collapses fan-out members into inputs. Members keep merge order, billing email first for prefill precedence. */

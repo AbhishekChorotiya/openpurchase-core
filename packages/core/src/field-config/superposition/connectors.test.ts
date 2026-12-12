@@ -81,4 +81,19 @@ describe("selectCardPairs", () => {
       { paymentMethodType: "Credit", connector: "b" },
     ]);
   });
+
+  it("sorts connectors by code unit, not by locale", () => {
+    const entries = card([
+      {
+        payment_method_type: "credit",
+        payment_method_criteria: null,
+        criteria_rules: [rule("x", "\u00e9a", "f", "z")],
+      },
+    ]);
+    expect(selectCardPairs(entries, { credit: [] }).map((pair) => pair.connector)).toEqual([
+      "f",
+      "z",
+      "\u00e9a",
+    ]);
+  });
 });

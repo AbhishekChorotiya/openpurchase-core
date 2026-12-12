@@ -1,10 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { markSensitive, revealSensitive } from "../lib/index.js";
 import { toFormWrites } from "./patch.js";
 import { planForm } from "./plan.js";
 import { prefillOf, sensitiveRecord, spec, ZERO_DIAGNOSTICS } from "./test-helpers.js";
-import type { FieldSpec } from "./merge.js";
-import type { CompiledForm } from "./types.js";
+
+import type { CompiledForm, FieldSpec } from "./types.js";
 
 function compile(specs: FieldSpec[], prefill: Record<string, string> = {}): CompiledForm {
   return planForm({
@@ -12,12 +11,13 @@ function compile(specs: FieldSpec[], prefill: Record<string, string> = {}): Comp
     paymentMethodType: "card",
     requiresSecureCardFields: true,
     prefill: prefillOf(prefill),
+    intentHasEmail: Object.hasOwn(prefill, "email"),
     diagnostics: ZERO_DIAGNOSTICS,
   });
 }
 const flat = (c: CompiledForm, values?: Record<string, string>) => {
   const out = toFormWrites(c, values === undefined ? undefined : sensitiveRecord(values));
-  return { ...out, writes: out.writes.map((w) => [w.path.join("."), revealSensitive(w.value)]) };
+  return { ...out, writes: out.writes.map((w) => [w.path.join("."), w.value.reveal()]) };
 };
 
 describe("toFormWrites", () => {
@@ -45,7 +45,7 @@ describe("toFormWrites", () => {
     expect(writes).toEqual([]);
   });
 
-  it("merges implicit values under typed values", () => {
+  it("writes implicit values of hidden fields next to typed values of visible ones", () => {
     const c = compile(specs, {
       "billing.address.line1": "Implicit St",
       "billing.address.country": "us",
@@ -54,9 +54,12 @@ describe("toFormWrites", () => {
       ["payment_method_data.billing.address.line1", "Implicit St"],
       ["payment_method_data.billing.address.country", "US"],
     ]);
-    expect(flat(c, { "billing.address.line1": "Typed Rd" }).writes[0]).toEqual([
+    // line1 and country are hidden; first_name stays visible and takes the typed value.
+    const mixed = flat(c, { "billing.address.first_name": "Ada" });
+    expect(mixed.writes).toContainEqual(["payment_method_data.billing.address.first_name", "Ada"]);
+    expect(mixed.writes).toContainEqual([
       "payment_method_data.billing.address.line1",
-      "Typed Rd",
+      "Implicit St",
     ]);
   });
 
@@ -77,6 +80,35 @@ describe("toFormWrites", () => {
     ).toEqual(["shipping", "address", "line1"]);
   });
 
+  it("writes a visible default when nothing was typed, and typed wins over it", () => {
+    const c = compile([spec("billing.address.line1", { renderWhenPrefilled: true })], {
+      "billing.address.line1": "Default St",
+    });
+    expect(flat(c).writes).toEqual([["payment_method_data.billing.address.line1", "Default St"]]);
+    expect(flat(c, { "billing.address.line1": "Typed Rd" }).writes).toEqual([
+      ["payment_method_data.billing.address.line1", "Typed Rd"],
+    ]);
+    expect(flat(c, { "billing.address.line1": "  " }).writes).toEqual([
+      ["payment_method_data.billing.address.line1", "Default St"],
+    ]);
+  });
+
+  it("ignores and counts typed values for hidden (implicit) fields", () => {
+    const c = compile([spec("billing.address.line1")], { "billing.address.line1": "Implicit St" });
+    const out = flat(c, { "billing.address.line1": "Typed Rd" });
+    expect(out.ignoredFields).toBe(1);
+    expect(out.writes).toEqual([["payment_method_data.billing.address.line1", "Implicit St"]]);
+  });
+
+  it("never writes a root email when the intent has one", () => {
+    const c = compile([spec("email", { kind: "email" })]);
+    const values = sensitiveRecord({ email: "a@b.co" });
+    expect(toFormWrites(c, values).writes.map((w) => w.path.join("."))).toEqual(["email"]);
+    const blocked = toFormWrites(c, values, { intentHasEmail: true });
+    expect(blocked.writes).toEqual([]);
+    expect(blocked.droppedTargets).toBe(1);
+  });
+
   it("counts typed values of unknown fields and does not write them", () => {
     const out = flat(compile(specs), {
       "billing.address.line1": "x",
@@ -88,14 +120,21 @@ describe("toFormWrites", () => {
   });
 
   it("drops and counts a target that fails the allowlist", () => {
-    const bad = compile([spec("description", { target: { path: ["description"] } })]);
-    const out = toFormWrites(bad, sensitiveRecord({ description: "hello" }));
+    // The planner already drops such specs; a hand-built form checks the write-time guard on its own.
+    const base = compile([spec("billing.address.line1")]);
+    const bad: CompiledForm = {
+      ...base,
+      targets: new Map([
+        ["billing.address.line1", [{ path: ["amount"] }]],
+        ["billing.address.city", [{ path: ["payment_method_data", "card", "number"] }]],
+      ]),
+    };
+    const out = toFormWrites(
+      bad,
+      sensitiveRecord({ "billing.address.line1": "1", "billing.address.city": "x" }),
+    );
     expect(out.writes).toEqual([]);
     expect(out.droppedTargets).toBe(1);
-    const card = compile([
-      spec("card.number", { target: { path: ["payment_method_data", "card", "number"] } }),
-    ]);
-    expect(toFormWrites(card, sensitiveRecord({ "card.number": "4111" })).droppedTargets).toBe(1);
   });
 
   it("keeps values sensitive and out of counts", () => {
@@ -106,6 +145,7 @@ describe("toFormWrites", () => {
     expect(JSON.stringify({ i: out.ignoredFields, d: out.droppedTargets })).not.toContain(
       "SENTINEL",
     );
-    expect(out.writes[0]?.value).toEqual(markSensitive("SENTINEL-VALUE-123"));
+    expect(out.writes[0]?.value.reveal()).toBe("SENTINEL-VALUE-123");
+    expect(JSON.stringify(out.writes)).not.toContain("SENTINEL");
   });
 });

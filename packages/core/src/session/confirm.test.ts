@@ -196,6 +196,7 @@ function confirmDeps(options: {
       savedWireTypes: new Map(),
       cardNetworksByType: {},
       prefill: new SensitiveIntentPrefill(),
+      hasEmail: false,
       intent: { paymentType: undefined, hasMandatePayment: false, isGuest: false },
       ...options.list,
     };

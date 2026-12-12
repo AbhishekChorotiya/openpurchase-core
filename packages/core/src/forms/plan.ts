@@ -1,18 +1,21 @@
 // Visibility, prefill and implicit validation (doc 24 section 6). Produces the engine-internal CompiledForm.
 // SECURITY: prefill values stay Sensitive here; they are revealed only by validate.ts helpers.
-import type { Sensitive } from "../lib/index.js";
-import type { FieldSpec } from "./merge.js";
+import { revealSensitive, type Sensitive } from "../lib/index.js";
+
+import { SealedValues } from "./sealed.js";
+import { isAllowedWritePath } from "./write-path.js";
+import { guardRegexRules } from "./regex-guard.js";
 import {
   defaultRules,
   EMAIL_INPUT_ID,
   groupOf,
-  isRootEmailTarget,
   toInputSpecs,
   type InputSpec,
 } from "./semantics.js";
 import type {
   CompiledForm,
   FieldId,
+  FieldSpec,
   FieldTarget,
   FormDiagnostics,
   FormField,
@@ -20,17 +23,22 @@ import type {
   PrefillSource,
   RuleRef,
 } from "./types.js";
-import { isBlank, lookupValue, normalizeValue, sealValues, validateValue } from "./validate.js";
+import { isBlank, lookupValue, normalizeValue, validateValue } from "./validate.js";
 
 export interface PlanInput {
-  /** Merged specs (see `mergeFieldSpecs`). */
+  /** Specs from a field-config provider. */
   readonly specs: readonly FieldSpec[];
   readonly paymentMethodType: string;
   readonly requiresSecureCardFields: boolean;
   readonly prefill: PrefillSource;
+  /** True when the intent already carries a root `email`: a root `email` target is then never written (C11). */
+  readonly intentHasEmail: boolean;
   /** Typed values by field id; decides `missing` only. */
   readonly values?: Sensitive<Readonly<Record<FieldId, string>>> | undefined;
+  /** Id of the country field; the schema carries it when the form shows a country field or `countryChangesResult`. */
   readonly dependsOnCountry?: FieldId | undefined;
+  /** The provider reports that the country changes its answer (`FieldConfigResult.dependsOnCountry`). */
+  readonly countryChangesResult?: boolean | undefined;
   /** Counts from CAC evaluation and decode; the plan adds `optionsConflicts`. */
   readonly diagnostics: FormDiagnostics;
   readonly optionsConflicts?: number | undefined;
@@ -47,11 +55,38 @@ interface Planned {
 
 /**
  * Order: excluded kinds never arrive; a valid prefilled value hides the field unless it renders when prefilled; any
- * visible member shows its atomic group (prefilled members become defaults for a later UI, not implicit values); a
- * prefilled value that fails the field rules counts as missing and shows the field.
+ * visible member shows its atomic group (prefilled members of a visible field are held as `defaults`, not implicit
+ * values); a prefilled value that fails the field rules counts as missing and shows the field.
  */
 export function planForm(input: PlanInput): CompiledForm {
-  const planned = toInputSpecs(input.specs).flatMap((spec) => planField(spec, input.prefill));
+  // SECURITY: the builder guards every provider's regex before a typed value is matched against it.
+  let droppedRegexes = 0;
+  const guarded = input.specs.map((spec): FieldSpec => {
+    const result = guardRegexRules(spec.rules);
+    droppedRegexes += result.dropped;
+    return result.dropped === 0 ? spec : { ...spec, rules: result.rules };
+  });
+  // SECURITY: a spec whose every target the write-path policy refuses is dropped (and counted); a partly refused one
+  // keeps only its allowed targets.
+  let rejectedTargets = 0;
+  const rejectedIds: FieldId[] = [];
+  const allowed: InputSpec[] = [];
+  for (const spec of toInputSpecs(guarded)) {
+    const members = spec.members.filter((m) =>
+      isAllowedWritePath(m.target.path, { intentHasEmail: input.intentHasEmail }),
+    );
+    // Refused for a reason other than "the intent already has an email" counts as a rejected target.
+    const rejected = spec.members.filter(
+      (m) => !isAllowedWritePath(m.target.path, { intentHasEmail: false }),
+    );
+    rejectedTargets += rejected.length;
+    if (members.length === 0) {
+      if (rejected.length > 0) rejectedIds.push(spec.id);
+      continue;
+    }
+    allowed.push({ ...spec, members });
+  }
+  const planned = allowed.map((spec) => planField(spec, input.prefill));
 
   const visibleGroups = new Set<string>();
   const hidden = (p: Planned): boolean => p.implicit !== undefined && !p.rendersPrefilled;
@@ -61,50 +96,68 @@ export function planForm(input: PlanInput): CompiledForm {
   }
 
   const visible: Planned[] = [];
-  const implicit: (readonly [FieldId, Sensitive<string>])[] = [];
+  const implicit: (readonly [FieldId, string])[] = [];
+  const defaults: (readonly [FieldId, string])[] = [];
   const targets = new Map<FieldId, readonly FieldTarget[]>();
   for (const p of planned) {
     const group = groupOf(p.field.id);
-    targets.set(p.field.id, writableTargets(p.input, input.prefill));
+    targets.set(
+      p.field.id,
+      p.input.members.map((m) => m.target),
+    );
     if (
       p.implicit !== undefined &&
       hidden(p) &&
       !(group !== undefined && visibleGroups.has(group))
     ) {
-      implicit.push([p.field.id, p.implicit]);
+      implicit.push([p.field.id, revealSensitive(p.implicit)]);
     } else {
       visible.push(p);
+      if (p.implicit !== undefined) defaults.push([p.field.id, revealSensitive(p.implicit)]);
     }
   }
 
   visible.sort((a, b) => a.input.order - b.input.order);
+  const defaulted = new Set(defaults.map(([id]) => id));
   const missing = visible
-    .filter((p) => p.field.required && isBlank(lookupValue(input.values, p.field.id)))
+    .filter(
+      (p) =>
+        p.field.required &&
+        isBlank(lookupValue(input.values, p.field.id)) &&
+        !defaulted.has(p.field.id),
+    )
     .map((p) => p.field.id);
+  const countryField = visible.find((p) => p.field.kind === "country");
+  const countryId = input.dependsOnCountry ?? countryField?.field.id;
+  const dependsOnCountry =
+    countryId !== undefined && (countryField !== undefined || input.countryChangesResult === true)
+      ? countryId
+      : undefined;
 
   const schema: FormSchema = {
     version: 1,
     paymentMethodType: input.paymentMethodType,
     requiresSecureCardFields: input.requiresSecureCardFields,
-    ...(input.dependsOnCountry !== undefined && visible.some((p) => p.field.kind === "state")
-      ? { dependsOnCountry: input.dependsOnCountry }
-      : {}),
+    ...(dependsOnCountry !== undefined ? { dependsOnCountry } : {}),
     fields: visible.map((p) => p.field),
   };
   return {
     schema,
-    implicit: sealValues(implicit),
+    implicit: new SealedValues(implicit),
+    defaults: new SealedValues(defaults),
     missing,
     targets,
+    rejectedIds,
     diagnostics: {
       ...input.diagnostics,
+      rejectedTargets: input.diagnostics.rejectedTargets + rejectedTargets,
+      droppedRegexes: input.diagnostics.droppedRegexes + droppedRegexes,
       optionsConflicts: input.diagnostics.optionsConflicts + (input.optionsConflicts ?? 0),
     },
   };
 }
 
-function planField(spec: InputSpec, prefill: PrefillSource): readonly Planned[] {
-  if (writableTargets(spec, prefill).length === 0) return [];
+function planField(spec: InputSpec, prefill: PrefillSource): Planned {
   const field = toField(spec);
   let candidate: Sensitive<string> | undefined;
   // The root email can be prefilled even when decode no longer offers its write target (fan-out prefill, C13).
@@ -123,14 +176,7 @@ function planField(spec: InputSpec, prefill: PrefillSource): readonly Planned[] 
     candidate !== undefined && validateValue(field, candidate) === undefined
       ? candidate
       : undefined;
-  return [{ input: spec, field, implicit: usable, rendersPrefilled: spec.renderWhenPrefilled }];
-}
-
-// Root `email` is written only when the intent has none; a prefilled root email is never overwritten (C11).
-function writableTargets(spec: InputSpec, prefill: PrefillSource): readonly FieldTarget[] {
-  return spec.members
-    .map((m) => m.target)
-    .filter((t) => !(isRootEmailTarget(t) && prefill.has("email")));
+  return { input: spec, field, implicit: usable, rendersPrefilled: spec.renderWhenPrefilled };
 }
 
 function toField(spec: InputSpec): FormField {
