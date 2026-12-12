@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Trims a recorded E2 (Superposition SDK config) response to the card slice the form engine tests use.
-// Usage: node scripts/trim-sdk-config-fixture.mjs [input.json] [output.json]
+// Usage: node scripts/trim-sdk-config-fixture.js [input.json] [output.json]
 // Default input: ../apps/playground/server/fixtures/sdk-config-1.json (a recorded `{ status, body }` capture).
 // Default output: packages/core/src/field-config/superposition/fixtures/sdk-config.card.json
 // Keeps: contexts whose payment method is absent or `Card` (type absent, Credit or Debit); `dynamic_fields.*` defaults for
@@ -17,7 +17,8 @@ const input = resolve(
   process.argv[2] ?? resolve(root, "../apps/playground/server/fixtures/sdk-config-1.json"),
 );
 const output = resolve(
-  process.argv[3] ?? resolve(root, "packages/core/src/field-config/superposition/fixtures/sdk-config.card.json"),
+  process.argv[3] ??
+    resolve(root, "packages/core/src/field-config/superposition/fixtures/sdk-config.card.json"),
 );
 
 const recorded = JSON.parse(readFileSync(input, "utf8"));
