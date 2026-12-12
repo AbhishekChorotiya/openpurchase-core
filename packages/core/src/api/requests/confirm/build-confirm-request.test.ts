@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 
 import { markSensitive } from "../../../lib/index.js";
 import { buildConfirmRequest, CONFIRM_CONTRIBUTORS } from "./build-confirm-request.js";
+import type { ConfirmContributor } from "./contributors/contributor.js";
 import type {
   ConfirmIntentInput,
   ConfirmMethodInput,
@@ -144,14 +145,15 @@ describe("buildConfirmRequest", () => {
     expect(build({ returnUrl: undefined })).not.toHaveProperty("return_url");
   });
 
-  it("matches the doc 10 contributor table", () => {
-    expect(CONFIRM_CONTRIBUTORS.map((contributor) => contributor.name)).toEqual([
-      "base",
-      "newCard",
-      "savedCard",
-      "customerAcceptance",
-      "mandateConsent",
-    ]);
+  it("throws when two contributors write the same top-level key", () => {
+    const duplicate = { name: "dup", build: () => ({ return_url: "https://other.test" }) };
+    const original = [...CONFIRM_CONTRIBUTORS];
+    (CONFIRM_CONTRIBUTORS as ConfirmContributor[]).push(duplicate);
+    try {
+      expect(() => build()).toThrow(/"dup" writes duplicate key "return_url"/);
+    } finally {
+      (CONFIRM_CONTRIBUTORS as ConfirmContributor[]).splice(0, Infinity, ...original);
+    }
   });
 });
 
@@ -295,6 +297,71 @@ describe("the key allowlist", () => {
       "client_secret",
     ]) {
       expect(keys).not.toContain(forbidden);
+    }
+  });
+});
+
+// Doc 10 E4 field table: each field is owned by one contributor, by the API client, or deferred.
+type Owner = string;
+const FIELD_TABLE: readonly (readonly [field: string, owner: Owner])[] = [
+  ["client_secret", "api-client"],
+  ["payment_method", "base"],
+  ["payment_method_type", "savedCard"],
+  ["payment_method_data", "newCard"],
+  ["payment_token", "savedCard"],
+  ["payment_method_data.card_token.card_cvc", "savedCard"],
+  ["payment_experience", "deferred:M2"],
+  ["billing", "deferred:M2"],
+  ["shipping", "deferred:M2"],
+  ["email", "deferred:M2"],
+  ["customer.document_details", "deferred:M2"],
+  ["description", "deferred:M2"],
+  ["return_url", "base"],
+  ["browser_info", "base"],
+  ["customer_acceptance", "customerAcceptance"],
+  ["mandate_data", "mandateConsent"],
+  ["threeds_method_comp_ind", "deferred:M3"],
+  ["retry_action", "deferred:M3"],
+];
+
+describe("FIELD_TABLE (doc 10 E4)", () => {
+  const contributorNames = CONFIRM_CONTRIBUTORS.map((contributor) => contributor.name);
+
+  it("names only real contributors, the api-client or a deferred milestone", () => {
+    for (const [field, owner] of FIELD_TABLE) {
+      const isValid =
+        owner === "api-client" || owner.startsWith("deferred:") || contributorNames.includes(owner);
+      expect(isValid, `${field} -> ${owner}`).toBe(true);
+    }
+  });
+
+  it("gives every contributor at least one field", () => {
+    const owners = new Set(FIELD_TABLE.map(([, owner]) => owner));
+    for (const name of contributorNames) {
+      expect(owners.has(name), name).toBe(true);
+    }
+  });
+
+  it("keeps the builder's output keys inside the table, owned by the contributor that wrote them", () => {
+    for (const method of [NEW_CARD, SAVED_CARD]) {
+      const input: ConfirmRequestInput = {
+        method,
+        returnUrl: "https://merchant.test/return",
+        browserInfo: BROWSER_INFO,
+        intent: { ...PLAIN, hasMandatePayment: true },
+        saveConsent: CONSENTED,
+      };
+      for (const contributor of CONFIRM_CONTRIBUTORS) {
+        const fragment = contributor.build({ input, locale: "de", now: NOW }) ?? {};
+        for (const key of Object.keys(fragment)) {
+          const row = FIELD_TABLE.find(([field]) => field === key);
+          expect(row, `${key} missing from FIELD_TABLE`).toBeDefined();
+          // payment_method_data is shared by the card contributors' rows, so only the table membership is checked for it.
+          if (key !== "payment_method_data" && key !== "payment_method_type") {
+            expect(row?.[1], key).toBe(contributor.name);
+          }
+        }
+      }
     }
   });
 });

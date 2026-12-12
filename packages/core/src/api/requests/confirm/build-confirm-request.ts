@@ -24,5 +24,15 @@ export function buildConfirmRequest(
   const context = { input, locale, now };
   const fragments = CONFIRM_CONTRIBUTORS.map((contributor) => contributor.build(context));
   // The base contributor supplies the required keys.
-  return Object.assign({}, ...fragments) as PaymentsConfirmRequestWire;
+  const body: Record<string, unknown> = {};
+  CONFIRM_CONTRIBUTORS.forEach((contributor, index) => {
+    for (const [key, value] of Object.entries(fragments[index] ?? {})) {
+      // A second writer would silently overwrite the first, so two contributors on one key is a bug.
+      if (Object.hasOwn(body, key)) {
+        throw new Error(`confirm contributor "${contributor.name}" writes duplicate key "${key}"`);
+      }
+      body[key] = value;
+    }
+  });
+  return body as unknown as PaymentsConfirmRequestWire;
 }
