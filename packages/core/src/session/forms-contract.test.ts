@@ -1,6 +1,6 @@
 // Contracts of the form API over the recorded config: the id set, the IR_04 round trip and one verdict for
 // `validateForm` and `confirm` (doc 24, decisions E1, E2, J6).
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 
 // The recorded fixture is test data of the forms layer, not part of its public surface.
 import fixture from "../field-config/superposition/fixtures/sdk-config.card.json" with { type: "json" };
@@ -33,12 +33,18 @@ async function idKinds(): Promise<Record<string, string>> {
 }
 
 describe("field ids of the recorded config", () => {
-  it("pins every id with its group and kind over all countries", async () => {
-    expect(await idKinds()).toMatchSnapshot();
+  let kinds: Record<string, string> = {};
+  // One schema per country (252) for every connector: built once for both tests, with room for slow CI runners.
+  beforeAll(async () => {
+    kinds = await idKinds();
+  }, 30_000);
+
+  it("pins every id with its group and kind over all countries", () => {
+    expect(kinds).toMatchSnapshot();
   });
 
   it("matches every id a backend IR_04 can name to an input of the schema (E2)", async () => {
-    const ids = [...new Set(Object.keys(await idKinds()).map((key) => key.split(" ")[0] ?? ""))];
+    const ids = [...new Set(Object.keys(kinds).map((key) => key.split(" ")[0] ?? ""))];
     expect(ids.length).toBeGreaterThan(5);
     for (const id of ids) {
       const named =
