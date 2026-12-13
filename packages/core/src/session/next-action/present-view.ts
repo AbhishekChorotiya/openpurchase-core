@@ -25,7 +25,7 @@ export async function present(
     state.isCapped = true;
     local.abort();
   }, capMs);
-  context.deadline.pause();
+  const resumeDeadline = context.deadline.pause();
   logger.log("overlay.shown", { view_type: view.type });
   try {
     const outcome = await new Promise<PresenterOutcome | typeof ABORTED>((resolve) => {
@@ -43,6 +43,6 @@ export async function present(
   } finally {
     clock.clearTimeout(capTimer);
     signal.removeEventListener("abort", onAbort);
-    context.deadline.resume();
+    resumeDeadline();
   }
 }

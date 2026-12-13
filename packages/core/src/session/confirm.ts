@@ -150,19 +150,27 @@ export async function runConfirm(
     const returnUrl = options.returnUrl ?? payment.returnUrl;
     if (returnUrl !== undefined) validateReturnUrl(returnUrl, logger);
 
-    let response = await gateway.confirmCard({
-      method: collected.value,
-      returnUrl,
-      browserInfo: device.browserInfo(),
-      intent: {
-        ...(list?.intent ?? DEFAULT_INTENT),
-        hasEmail: list?.hasEmail ?? false,
+    let response = await gateway.confirmCard(
+      {
+        method: collected.value,
+        returnUrl,
+        browserInfo: device.browserInfo(),
+        intent: {
+          ...(list?.intent ?? DEFAULT_INTENT),
+          hasEmail: list?.hasEmail ?? false,
+        },
+        ...(form.writes.length > 0 && { form: form.writes }),
+        // No consent UI yet, so a saved card is only requested through mandate terms (doc 10 §4.3).
+        saveConsent: { isChecked: false, saveSupport: saveSupportFor(list) },
       },
-      ...(form.writes.length > 0 && { form: form.writes }),
-      // No consent UI yet, so a saved card is only requested through mandate terms (doc 10 §4.3).
-      saveConsent: { isChecked: false, saveSupport: saveSupportFor(list) },
-    });
-    if (!response.ok && isOutcomeOpen(response.error)) response = await reconcile();
+      { signal: deadline.signal },
+    );
+    if (!response.ok && isOutcomeOpen(response.error)) {
+      // The flow already ended (destroyed or past its deadline): nothing left to ask.
+      if (hasEnded()) return outcomeUnknown();
+      response = await reconcile();
+      if (!response.ok && hasEnded()) return outcomeUnknown();
+    }
     if (!response.ok) return failureResult(response.error);
     let update = response.value;
     if (classifyPaymentStatus(update.status) === "action_required") {
@@ -257,6 +265,16 @@ export async function runConfirm(
     return collectSavedCard(flowId, saved, cvcRef, list, context);
   }
 
+  function hasEnded(): boolean {
+    return deadline.signal.aborted;
+  }
+
+  // SECURITY: once the confirm request was sent, a destroy or the deadline cannot tell whether the payment went
+  // through, so the answer is "unknown" (do not pay again), never "failed" (doc 14).
+  function outcomeUnknown(): ConfirmResult {
+    return { status: "unknown", payment, error: toOpError("payment_outcome_unknown", messages) };
+  }
+
   function failureResult(failure: ApiFailure): ConfirmResult {
     if (failure.kind === "integration") throw failure.error;
     if (failure.kind === "reconcile" || failure.error.code === "payment_outcome_unknown") {
@@ -280,14 +298,24 @@ export async function runConfirm(
       const retrieved = await retry(
         async () => {
           // Without force_sync a `processing` payment returns the stored status, not the connector's.
-          const attempt = await gateway.retrievePayment({ forceSync: true });
+          const attempt = await gateway.retrievePayment(
+            { forceSync: true },
+            { signal: deadline.signal },
+          );
           if (!attempt.ok && isOutcomeOpen(attempt.error)) throw OUTCOME_OPEN;
           return attempt;
         },
-        { clock, backoff: RECONCILE_BACKOFF, shouldRetry: (error) => error === OUTCOME_OPEN },
+        {
+          clock,
+          signal: deadline.signal,
+          backoff: RECONCILE_BACKOFF,
+          shouldRetry: (error) => error === OUTCOME_OPEN,
+        },
       );
       return retrieved.ok ? retrieved : unknown;
     } catch (error) {
+      // An abort rejects the sleep with its reason.
+      if (hasEnded()) return unknown;
       if (error !== OUTCOME_OPEN) throw error;
       return unknown;
     }

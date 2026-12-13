@@ -74,7 +74,9 @@ async function pollOnce(
   target: PollTarget,
   attempt: number,
 ): Promise<NextActionOutcome | undefined> {
-  const polled = await runtime.abortable(runtime.context.gateway.pollStatus({ pollId }));
+  const polled = await runtime.abortable(
+    runtime.context.gateway.pollStatus({ pollId }, { signal: runtime.signal }),
+  );
   if (polled === ABORTED) {
     logPoll(runtime, target, attempt, "aborted");
     return runtime.abortFailure();
@@ -111,7 +113,7 @@ export async function pollByRetrieve(
         attempts = attempt + 1;
         const isLast = attempt + 1 >= RETRIEVE_POLL_BACKOFF.maxAttempts;
         const response = await runtime.abortable(
-          context.gateway.retrievePayment({ forceSync: isLast }),
+          context.gateway.retrievePayment({ forceSync: isLast }, { signal }),
         );
         if (response === ABORTED) throw POLL_ABORTED;
         if (!response.ok) {

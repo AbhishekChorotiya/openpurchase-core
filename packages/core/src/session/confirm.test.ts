@@ -138,9 +138,11 @@ function stubGateway(overrides: {
   gateway: PaymentsGateway;
   confirmCalls: Parameters<PaymentsGateway["confirmCard"]>[0][];
   retrieveCalls: Parameters<PaymentsGateway["retrievePayment"]>[0][];
+  retrieveSignals: (AbortSignal | undefined)[];
 } {
   const confirmCalls: Parameters<PaymentsGateway["confirmCard"]>[0][] = [];
   const retrieveCalls: Parameters<PaymentsGateway["retrievePayment"]>[0][] = [];
+  const retrieveSignals: (AbortSignal | undefined)[] = [];
   return {
     gateway: {
       loadPaymentMethodList: () => {
@@ -150,8 +152,9 @@ function stubGateway(overrides: {
         confirmCalls.push(input);
         return overrides.confirmCard?.(input) ?? Promise.reject(new Error("not stubbed"));
       },
-      retrievePayment: (options) => {
+      retrievePayment: (options, callOptions) => {
         retrieveCalls.push(options);
+        retrieveSignals.push(callOptions?.signal);
         return overrides.retrievePayment?.(options) ?? Promise.reject(new Error("not stubbed"));
       },
       authenticate3ds: () => {
@@ -169,6 +172,7 @@ function stubGateway(overrides: {
     },
     confirmCalls,
     retrieveCalls,
+    retrieveSignals,
   };
 }
 
@@ -733,6 +737,151 @@ describe("runConfirm", () => {
         status: "unknown",
         error: { code: "payment_outcome_unknown" },
       });
+    });
+  });
+
+  describe("reconcile cancellation", () => {
+    const openFailure: ApiFailure = { kind: "reconcile", backendCode: "IR_14" };
+    const flush = async (): Promise<void> => {
+      for (let i = 0; i < 20; i++) await Promise.resolve();
+    };
+
+    // A clock whose timers fire only when the test says so.
+    function manualTimers(): { clock: ClockPort; fire: (ms: number) => void } {
+      const timers: { ms: number; callback: () => void; isCleared: boolean }[] = [];
+      return {
+        clock: {
+          now: () => 0,
+          setTimeout: (callback, ms) => timers.push({ ms, callback, isCleared: false }) - 1,
+          clearTimeout: (handle) => {
+            const timer = timers[handle as number];
+            if (timer !== undefined) timer.isCleared = true;
+          },
+        },
+        fire: (ms) => {
+          for (const timer of timers) if (timer.ms === ms && !timer.isCleared) timer.callback();
+        },
+      };
+    }
+
+    function reconciling() {
+      const { gateway, retrieveCalls, retrieveSignals } = stubGateway({
+        confirmCard: () => Promise.resolve(err(openFailure)),
+        retrievePayment: () => Promise.resolve(err(openFailure)),
+      });
+      const destroy = new AbortController();
+      const timers = manualTimers();
+      const { deps } = confirmDeps({ gateway, secureInput: fakeSecureInput(ok(CARD)) });
+      const state = { isSettled: false };
+      const result = runConfirm({
+        ...deps,
+        clock: timers.clock,
+        signal: destroy.signal,
+      });
+      result.then(
+        () => {
+          state.isSettled = true;
+        },
+        () => {
+          state.isSettled = true;
+        },
+      );
+      return { result, state, destroy, timers, retrieveCalls, retrieveSignals };
+    }
+
+    it("stops at once when the session is destroyed between two attempts", async () => {
+      const { result, state, destroy, retrieveCalls, retrieveSignals } = reconciling();
+      await flush();
+      expect(retrieveCalls).toHaveLength(1);
+      expect(state.isSettled).toBe(false);
+
+      destroy.abort();
+      await flush();
+
+      expect(state.isSettled).toBe(true);
+      // The confirm was sent, so a destroy cannot know the outcome: never "failed" (the customer could pay twice).
+      expect(await result).toMatchObject({
+        status: "unknown",
+        error: { code: "payment_outcome_unknown" },
+      });
+      expect(retrieveCalls).toHaveLength(1);
+      // The retrieve was given the flow's signal, which the destroy aborted.
+      expect(retrieveSignals[0]?.aborted).toBe(true);
+    });
+
+    it("stops at once when the confirm deadline passes, with an unknown outcome", async () => {
+      const { result, state, timers, retrieveCalls } = reconciling();
+      await flush();
+      expect(retrieveCalls).toHaveLength(1);
+
+      // CONFIRM_DEADLINE_MS
+      timers.fire(100_000);
+      await flush();
+
+      expect(state.isSettled).toBe(true);
+      expect(await result).toMatchObject({
+        status: "unknown",
+        error: { code: "payment_outcome_unknown" },
+      });
+      expect(retrieveCalls).toHaveLength(1);
+    });
+
+    // The confirm request itself is in flight; it ends with an open outcome once aborted.
+    function confirming() {
+      let endConfirm: () => void = () => undefined;
+      const { gateway, retrieveCalls } = stubGateway({
+        confirmCard: () =>
+          new Promise((resolve) => {
+            endConfirm = () => {
+              resolve(err(openFailure));
+            };
+          }),
+        retrievePayment: () => Promise.resolve(err(openFailure)),
+      });
+      const destroy = new AbortController();
+      const timers = manualTimers();
+      const { deps } = confirmDeps({ gateway, secureInput: fakeSecureInput(ok(CARD)) });
+      const result = runConfirm({ ...deps, clock: timers.clock, signal: destroy.signal });
+      return {
+        result,
+        destroy,
+        timers,
+        retrieveCalls,
+        endConfirm: () => {
+          endConfirm();
+        },
+      };
+    }
+
+    it("returns unknown without reconciling when destroyed while the confirm is in flight", async () => {
+      const { result, destroy, retrieveCalls, endConfirm } = confirming();
+      await flush();
+
+      destroy.abort();
+      endConfirm();
+      await flush();
+
+      expect(await result).toMatchObject({
+        status: "unknown",
+        error: { code: "payment_outcome_unknown" },
+      });
+      expect(retrieveCalls).toHaveLength(0);
+    });
+
+    it("returns unknown without reconciling when the deadline passes while the confirm is in flight", async () => {
+      const { result, timers, retrieveCalls, endConfirm } = confirming();
+      await flush();
+
+      // CONFIRM_DEADLINE_MS
+      timers.fire(100_000);
+      endConfirm();
+      await flush();
+
+      expect(await result).toMatchObject({
+        status: "unknown",
+        error: { code: "payment_outcome_unknown" },
+      });
+      expect(retrieveCalls).toHaveLength(0);
     });
   });
 

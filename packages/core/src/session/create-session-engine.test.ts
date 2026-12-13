@@ -232,7 +232,7 @@ describe("createSessionEngine", () => {
       result.value.destroy();
     });
 
-    it("expires the session and logs the timer reason when the backend says IR_08", async () => {
+    it("expires the session and logs the backend reason when the backend says IR_08 during a refresh", async () => {
       const calls: unknown[][] = [];
       const logger: Logger = {
         ...noopLogger,
@@ -251,7 +251,7 @@ describe("createSessionEngine", () => {
       expect(outcome.error?.code).toBe("session_expired");
       expect(result.value.snapshot.getState().state).toBe("expired");
       expect(calls.slice(1)).toEqual([
-        ["session.expired", { reason: "timer" }, "WARN"],
+        ["session.expired", { reason: "backend" }, "WARN"],
         [
           "session.state.changed",
           { "openpurchase.session.from": "ready", "openpurchase.session.to": "expired" },

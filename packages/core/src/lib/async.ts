@@ -58,9 +58,9 @@ export function timeoutSignal(
 
 export interface PausableDeadline {
   readonly signal: AbortSignal;
-  // Stops the clock while the customer is busy (a 3DS challenge); `resume` restarts it with what was left.
-  pause(): void;
-  resume(): void;
+  // Stops the clock while the customer is busy (a 3DS challenge). Pauses count: the clock restarts with what was
+  // left once every pause is released. Releasing the same pause again does nothing.
+  pause(): () => void;
   clear(): void;
 }
 
@@ -73,6 +73,7 @@ export function pausableTimeoutSignal(ms: number, options: AsyncOptions): Pausab
   let handle: unknown;
   let isRunning = false;
   let isDone = false;
+  let pauses = 0;
 
   const onParentAbort = (): void => {
     stop();
@@ -101,14 +102,20 @@ export function pausableTimeoutSignal(ms: number, options: AsyncOptions): Pausab
   return {
     signal: controller.signal,
     pause() {
-      if (!isRunning) return;
-      clock.clearTimeout(handle);
-      isRunning = false;
-      remainingMs = Math.max(0, remainingMs - (clock.now() - startedAt));
-    },
-    resume() {
-      if (isRunning || isDone || controller.signal.aborted) return;
-      start();
+      pauses += 1;
+      if (isRunning) {
+        clock.clearTimeout(handle);
+        isRunning = false;
+        remainingMs = Math.max(0, remainingMs - (clock.now() - startedAt));
+      }
+      let isReleased = false;
+      return () => {
+        if (isReleased) return;
+        isReleased = true;
+        pauses -= 1;
+        if (pauses > 0 || isRunning || isDone || controller.signal.aborted) return;
+        start();
+      };
     },
     clear: stop,
   };

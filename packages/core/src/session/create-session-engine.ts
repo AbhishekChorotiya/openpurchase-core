@@ -138,7 +138,7 @@ export async function createSessionEngine(
     async refresh(options = {}) {
       const { state } = store.readable.getState();
       if (state === "destroyed") {
-        throw new IntegrationError("session_destroyed", "refresh(): the session was destroyed.");
+        throw destroyedError();
       }
       if (isFlowRunning()) {
         throw new IntegrationError(
@@ -149,8 +149,27 @@ export async function createSessionEngine(
       if (state === "expired") return { error: toOpError("session_expired", messages) };
       if (state === "completed") return { error: toOpError("session_completed", messages) };
       actor.send({ type: "refresh.start" });
+      // Ends with the caller's signal or with destroy(), and takes the request with it.
+      const request = new AbortController();
+      const onCallerAbort = (): void => {
+        request.abort(options.signal?.reason);
+      };
+      const onDestroy = (): void => {
+        request.abort(destroyedError());
+      };
+      if (options.signal?.aborted) onCallerAbort();
+      else options.signal?.addEventListener("abort", onCallerAbort, { once: true });
+      lifetime.signal.addEventListener("abort", onDestroy, { once: true });
       try {
-        const loadedAgain = await abortable(gateway.loadPaymentMethodList(), options.signal);
+        const loadedAgain = await abortable(
+          gateway.loadPaymentMethodList({ signal: request.signal }),
+          request.signal,
+        );
+        // The list can answer in the same tick as destroy(): it is never adopted.
+        if (lifetime.signal.aborted) {
+          if (loadedAgain.ok) loadedAgain.value.prefill.clear();
+          throw destroyedError();
+        }
         // The expiry timer can end the session while the list loads.
         if (actor.current().state === "expired")
           return { error: toOpError("session_expired", messages) };
@@ -166,6 +185,8 @@ export async function createSessionEngine(
         if (error.code === "session_expired") actor.send({ type: "flow.expired" });
         return { error };
       } finally {
+        options.signal?.removeEventListener("abort", onCallerAbort);
+        lifetime.signal.removeEventListener("abort", onDestroy);
         // A failed or aborted refresh leaves the session as it was.
         if (actor.current().state === "refreshing") actor.send({ type: "refresh.end" });
       }
@@ -209,6 +230,9 @@ export async function createSessionEngine(
   });
 }
 
+const destroyedError = (): IntegrationError =>
+  new IntegrationError("session_destroyed", "refresh(): the session was destroyed.");
+
 type SessionMachineView = ReturnType<SessionActor["current"]>;
 type SnapshotStore = ReturnType<typeof createSnapshotStore>;
 
@@ -248,7 +272,7 @@ function initialSnapshot(paymentId: string, loaded: SessionMachineView): Session
 
 function syncStoreFromMachine(
   store: SnapshotStore,
-  { state, list }: SessionMachineView,
+  { state, list, expiry }: SessionMachineView,
   logger: Logger,
 ): void {
   const previous = store.readable.getState();
@@ -267,9 +291,7 @@ function syncStoreFromMachine(
   }
   if (next !== previous.state) {
     if (next === "expired") {
-      // From `busy`, the backend said so during a flow; otherwise the timer fired.
-      const reason = previous.state === "busy" ? "backend" : "timer";
-      logger.log("session.expired", { reason }, "WARN");
+      logger.log("session.expired", { reason: expiry ?? "timer" }, "WARN");
     }
     logger.log("session.state.changed", {
       "openpurchase.session.from": safe(previous.state),

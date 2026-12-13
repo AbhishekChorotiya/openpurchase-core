@@ -1,4 +1,4 @@
-// Tests for pausableTimeoutSignal: pause stops the clock, resume restarts it with the time left, the parent aborts it.
+// Tests for pausableTimeoutSignal: pause stops the clock until every pause is released, then it restarts with the time left, the parent aborts it.
 import { describe, expect, it } from "vitest";
 
 import type { ClockPort } from "../ports/clock.js";
@@ -52,26 +52,53 @@ describe("pausableTimeoutSignal", () => {
     const { clock, advance } = fakeClock();
     const deadline = pausableTimeoutSignal(1000, { clock });
     advance(400);
-    deadline.pause();
+    const release = deadline.pause();
     advance(100_000);
     expect(deadline.signal.aborted).toBe(false);
 
-    deadline.resume();
+    release();
     advance(599);
     expect(deadline.signal.aborted).toBe(false);
     advance(1);
     expect(deadline.signal.aborted).toBe(true);
   });
 
-  it("ignores a second pause and a resume without a pause", () => {
+  it("keeps the clock stopped until every overlapping pause is released", () => {
     const { clock, advance } = fakeClock();
     const deadline = pausableTimeoutSignal(1000, { clock });
-    deadline.resume();
     advance(300);
-    deadline.pause();
+    const first = deadline.pause();
     advance(300);
+    const second = deadline.pause();
+    first();
+    advance(100_000);
+    expect(deadline.signal.aborted).toBe(false);
+    second();
+    advance(699);
+    expect(deadline.signal.aborted).toBe(false);
+    advance(1);
+    expect(deadline.signal.aborted).toBe(true);
+  });
+
+  it("counts a release once, so a double release does not end another pause", () => {
+    const { clock, advance } = fakeClock();
+    const deadline = pausableTimeoutSignal(1000, { clock });
+    const first = deadline.pause();
     deadline.pause();
-    deadline.resume();
+    first();
+    first();
+    advance(100_000);
+    expect(deadline.signal.aborted).toBe(false);
+  });
+
+  it("runs again after a released pause is released twice", () => {
+    const { clock, advance } = fakeClock();
+    const deadline = pausableTimeoutSignal(1000, { clock });
+    advance(300);
+    const release = deadline.pause();
+    advance(300);
+    release();
+    release();
     advance(699);
     expect(deadline.signal.aborted).toBe(false);
     advance(1);
@@ -94,16 +121,16 @@ describe("pausableTimeoutSignal", () => {
     parent.abort("early");
     const deadline = pausableTimeoutSignal(1000, { clock, signal: parent.signal });
     expect(deadline.signal.aborted).toBe(true);
-    deadline.resume();
+    deadline.pause()();
     expect(pending()).toBe(0);
   });
 
   it("leaves no timer behind after clear, even when resumed", () => {
     const { clock, pending } = fakeClock();
     const deadline = pausableTimeoutSignal(1000, { clock });
-    deadline.pause();
+    const release = deadline.pause();
     deadline.clear();
-    deadline.resume();
+    release();
     expect(pending()).toBe(0);
 
     const running = pausableTimeoutSignal(1000, { clock });

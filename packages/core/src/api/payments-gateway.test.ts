@@ -200,3 +200,97 @@ describe("loadSdkConfig (E2)", () => {
     ]);
   });
 });
+
+describe("abort signal", () => {
+  // An http port whose requests stay open until their signal aborts.
+  function hangingGateway(): { gateway: PaymentsGateway; signals: AbortSignal[] } {
+    const signals: AbortSignal[] = [];
+    const gateway = createV1Gateway({
+      baseUrl: "https://api.example.test",
+      publishableKey: "pk_snd_123",
+      credential: parseCredential(
+        { clientSecret: CLIENT_SECRET },
+        { publishableKey: "pk_snd_123" },
+      ),
+      client: { version: "0.0.0", source: "hyperswitch-web", platform: "web", locale: "en" },
+      ports: {
+        http: {
+          send: (request) =>
+            new Promise<HttpResponse>((resolve, reject) => {
+              const { signal } = request;
+              if (signal === undefined) return;
+              signals.push(signal);
+              signal.addEventListener("abort", () => {
+                reject(new Error("aborted"));
+              });
+            }),
+        },
+        clock: { now: () => 0, setTimeout: () => 0, clearTimeout: () => undefined },
+      },
+      nextId: () => "req-1",
+      messages: (code) => code,
+      reportContract: () => undefined,
+    });
+    return { gateway, signals };
+  }
+
+  const browserInfo = {
+    userAgent: "ua",
+    language: "en",
+    colorDepth: 24,
+    screenHeight: 1,
+    screenWidth: 1,
+    timeZone: 0,
+  };
+
+  const calls: readonly [
+    string,
+    (gateway: PaymentsGateway, signal: AbortSignal) => Promise<unknown>,
+  ][] = [
+    ["loadPaymentMethodList", (gateway, signal) => gateway.loadPaymentMethodList({ signal })],
+    [
+      "confirmCard",
+      (gateway, signal) =>
+        gateway.confirmCard(
+          {
+            method: {
+              kind: "savedCard",
+              paymentToken: "tok_1",
+              paymentMethodType: undefined,
+              cvc: undefined,
+            },
+            returnUrl: undefined,
+            browserInfo,
+            intent: { paymentType: undefined, hasMandatePayment: false, isGuest: false },
+            saveConsent: { isChecked: false, saveSupport: "no" },
+          },
+          { signal },
+        ),
+    ],
+    [
+      "retrievePayment",
+      (gateway, signal) => gateway.retrievePayment({ forceSync: true }, { signal }),
+    ],
+    [
+      "authenticate3ds",
+      (gateway, signal) => gateway.authenticate3ds({ methodIndicator: "Y" }, { signal }),
+    ],
+    [
+      "completeAuthorize",
+      (gateway, signal) => gateway.completeAuthorize({ methodIndicator: "Y" }, { signal }),
+    ],
+    ["pollStatus", (gateway, signal) => gateway.pollStatus({ pollId: "poll_1" }, { signal })],
+  ];
+
+  it.each(calls)("%s stops its request when the signal aborts", async (name, call) => {
+    const { gateway, signals } = hangingGateway();
+    const controller = new AbortController();
+    const pending = call(gateway, controller.signal);
+    expect(signals).toHaveLength(1);
+    controller.abort();
+    expect(signals[0]?.aborted).toBe(true);
+    await expect(pending).resolves.toMatchObject({ ok: false });
+    // An aborted idempotent call does not go on to a retry.
+    expect(signals).toHaveLength(1);
+  });
+});

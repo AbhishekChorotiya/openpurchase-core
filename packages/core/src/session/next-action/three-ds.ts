@@ -35,7 +35,7 @@ export async function runThreeDs(
 
   // SECURITY: E6 goes to the fixed gateway endpoint, never to `plan.authenticationUrl`, so no credential reaches a payload URL.
   const authenticated = await runtime.abortable(
-    context.gateway.authenticate3ds({ methodIndicator: indicator }),
+    context.gateway.authenticate3ds({ methodIndicator: indicator }, { signal: runtime.signal }),
   );
   if (authenticated === ABORTED) return runtime.abortFailure();
   if (!authenticated.ok) {
@@ -199,7 +199,10 @@ export async function runHiddenIframe(
   if (typeof indicator !== "string") return indicator;
 
   const completed = await runtime.abortable(
-    runtime.context.gateway.completeAuthorize({ methodIndicator: indicator }),
+    runtime.context.gateway.completeAuthorize(
+      { methodIndicator: indicator },
+      { signal: runtime.signal },
+    ),
   );
   if (completed === ABORTED) return runtime.abortFailure();
   if (!completed.ok) {

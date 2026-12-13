@@ -325,6 +325,111 @@ describe("refresh", () => {
     engine.destroy();
   });
 
+  it("logs the timer reason when the expiry timer ends the session during a refresh", async () => {
+    let now = NOW;
+    const timers: (() => void)[] = [];
+    const clock: ClockPort = {
+      now: () => now,
+      setTimeout: (callback) => timers.push(callback),
+      clearTimeout: () => undefined,
+    };
+    const { engine, logs } = await start(
+      (request, index) =>
+        index === 0
+          ? json(200, listBody([], { expires_on: "2023-11-14 23:13:20.0" }))
+          : new Promise<HttpResponse>(() => undefined),
+      {},
+      clock,
+    );
+
+    const refreshing = engine.refresh().catch(() => undefined);
+    now = NOW + HOUR;
+    for (const fire of timers.splice(0)) fire();
+
+    expect(logs.filter((log) => log.name === "session.expired")).toEqual([
+      { name: "session.expired", attributes: { reason: "timer" } },
+    ]);
+    engine.destroy();
+    await refreshing;
+  });
+
+  it("logs the backend reason when IR_08 ends the session during a refresh", async () => {
+    const { engine, logs } = await start(
+      sequence(listBody([]), json(400, { error: { code: "IR_08" } })),
+    );
+    await engine.refresh();
+    expect(logs.filter((log) => log.name === "session.expired")).toEqual([
+      { name: "session.expired", attributes: { reason: "backend" } },
+    ]);
+    engine.destroy();
+  });
+
+  describe("destroy", () => {
+    it("rejects a refresh that is in flight with session_destroyed", async () => {
+      const { engine, requests } = await start((request, index) =>
+        index === 0 ? json(200, listBody([])) : new Promise<HttpResponse>(() => undefined),
+      );
+      const refreshing = engine.refresh();
+      expect(requests).toHaveLength(2);
+      engine.destroy();
+      await expect(refreshing).rejects.toMatchObject({
+        name: "IntegrationError",
+        code: "session_destroyed",
+      });
+    });
+
+    it("aborts the request of the refresh that is in flight", async () => {
+      const signals: (AbortSignal | undefined)[] = [];
+      const { engine } = await start((request, index) => {
+        signals.push(request.signal);
+        return index === 0 ? json(200, listBody([])) : new Promise<HttpResponse>(() => undefined);
+      });
+      void engine.refresh().catch(() => undefined);
+      engine.destroy();
+      expect(signals[1]?.aborted).toBe(true);
+    });
+
+    it("never applies a list that answers after destroy", async () => {
+      let release: (response: HttpResponse) => void = () => undefined;
+      const pending = new Promise<HttpResponse>((resolve) => {
+        release = resolve;
+      });
+      const { engine } = await start((request, index) =>
+        index === 0 ? json(200, listBody([])) : pending,
+      );
+      const refreshing = engine.refresh();
+      const caught = refreshing.catch((error: unknown) => error);
+      engine.destroy();
+      release(json(200, listBody([], { amount: 2500 })));
+
+      expect(await caught).toMatchObject({ code: "session_destroyed" });
+      expect(engine.snapshot.getState().payment.amount).toBe(1000);
+    });
+
+    it("rejects a refresh whose list answered in the same tick as destroy", async () => {
+      let release: (response: HttpResponse) => void = () => undefined;
+      const pending = new Promise<HttpResponse>((resolve) => {
+        release = resolve;
+      });
+      const { engine } = await start((request, index) =>
+        index === 0 ? json(200, listBody([])) : pending,
+      );
+      const refreshing = engine.refresh();
+      const caught = refreshing.catch((error: unknown) => error);
+      release(json(200, listBody([], { amount: 2500 })));
+      await Promise.resolve();
+      engine.destroy();
+
+      expect(await caught).toMatchObject({ code: "session_destroyed" });
+    });
+
+    it("still rejects a refresh called after destroy", async () => {
+      const { engine } = await start(sequence(listBody([])));
+      engine.destroy();
+      await expect(engine.refresh()).rejects.toMatchObject({ code: "session_destroyed" });
+    });
+  });
+
   it("throws flow_in_progress while a confirm is busy, and refreshes once it ended", async () => {
     let release: (response: HttpResponse) => void = () => undefined;
     const pending = new Promise<HttpResponse>((resolve) => {

@@ -22,8 +22,12 @@ export type SessionFlowEvent =
   // A refresh failed or was aborted without changing the session.
   | { readonly type: "refresh.end" };
 
+// What ended the session: the backend said so during a flow or a refresh, or the expiry timer fired.
+type ExpiryReason = "backend" | "timer";
+
 interface SessionMachineSnapshot {
   readonly state: SessionMachineState;
+  readonly expiry: ExpiryReason | undefined;
   readonly list: PaymentMethodList | undefined;
   readonly failure: ApiFailure | undefined;
   readonly bug: unknown;
@@ -75,7 +79,13 @@ const machine = setup({
   },
 }).createMachine({
   id: "session",
-  context: ({ input }) => ({ now: input.now, list: undefined, failure: undefined, bug: undefined }),
+  context: ({ input }) => ({
+    now: input.now,
+    list: undefined,
+    failure: undefined,
+    bug: undefined,
+    expiry: undefined,
+  }),
   initial: "loading",
   on: { "session.destroy": ".destroyed" },
   states: {
@@ -114,7 +124,7 @@ const machine = setup({
       },
       after: {
         untilExpiry: [
-          { guard: "isPastExpiry", target: "expired" },
+          { guard: "isPastExpiry", target: "expired", actions: assign({ expiry: "timer" }) },
           { guard: "hasExpiry", target: "ready", reenter: true },
         ],
       },
@@ -129,11 +139,11 @@ const machine = setup({
         },
         "refresh.end": "ready",
         // The backend ended the session during the refresh.
-        "flow.expired": "expired",
+        "flow.expired": { target: "expired", actions: assign({ expiry: "backend" }) },
       },
       after: {
         untilExpiry: [
-          { guard: "isPastExpiry", target: "expired" },
+          { guard: "isPastExpiry", target: "expired", actions: assign({ expiry: "timer" }) },
           { guard: "hasExpiry", target: "refreshing", reenter: true },
         ],
       },
@@ -148,7 +158,7 @@ const machine = setup({
               context.list && { ...context.list, payment: event.payment },
           }),
         },
-        "flow.expired": "expired",
+        "flow.expired": { target: "expired", actions: assign({ expiry: "backend" }) },
       },
     },
     completed: {},
@@ -171,6 +181,7 @@ export function startSessionMachine(load: Load, clock: ClockPort): SessionActor 
       list: context.list,
       failure: context.failure,
       bug: context.bug,
+      expiry: context.expiry,
     };
   };
   actor.start();

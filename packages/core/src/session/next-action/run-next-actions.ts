@@ -31,7 +31,7 @@ export interface NextActionContext {
   // Aborts on destroy() only; tells the two causes of `signal` apart.
   readonly engineSignal: AbortSignal;
   // Pauses the deadline behind `signal` while a presented view waits for the customer.
-  readonly deadline: Pick<PausableDeadline, "pause" | "resume">;
+  readonly deadline: Pick<PausableDeadline, "pause">;
   readonly urlPolicy: UrlPolicyOptions;
   // The API base URL's origin: where backend pages that report a result are served from.
   readonly apiOrigin: string | undefined;

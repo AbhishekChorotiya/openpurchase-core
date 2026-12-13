@@ -12,7 +12,7 @@ type SyncedRetrieve =
 // One force-synced retrieve: the payment, or the outcome when it could not be had.
 export async function retrieveSynced(runtime: Runtime): Promise<SyncedRetrieve> {
   const response = await runtime.abortable(
-    runtime.context.gateway.retrievePayment({ forceSync: true }),
+    runtime.context.gateway.retrievePayment({ forceSync: true }, { signal: runtime.signal }),
   );
   if (response === ABORTED) return { isSynced: false, outcome: runtime.abortFailure() };
   if (!response.ok) {
