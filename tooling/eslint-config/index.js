@@ -40,6 +40,9 @@ const namingConvention = [
   { selector: ["objectLiteralProperty", "typeProperty"], format: null },
 ];
 
+// File categories that are not exceptions (ADR-043): tests are not shipped and negative type tests need `@ts-expect-error`.
+const testFiles = ["**/*.test.{ts,tsx}", "**/test-utils/**", "**/*.test-d.ts"];
+
 // React components are PascalCase functions: the base convention plus `function` and PascalCase consts.
 const reactNamingConvention = namingConvention.flatMap((entry) => {
   if (typeof entry === "string") return [entry];
@@ -76,11 +79,17 @@ export function createConfig({ tsconfigRootDir }) {
     tseslint.configs.stylisticTypeChecked,
     openpurchaseConfigs.recommended,
     {
+      // Directives never take effect, so a blanket `eslint-disable` cannot hide `openpurchase/no-eslint-directives` (ADR-043).
+      linterOptions: { noInlineConfig: true, reportUnusedDisableDirectives: "off" },
       languageOptions: {
         parserOptions: { projectService: true, tsconfigRootDir },
       },
       plugins: { unicorn },
       rules: {
+        "@typescript-eslint/ban-ts-comment": [
+          "error",
+          { "ts-expect-error": true, "ts-ignore": true, "ts-nocheck": true, "ts-check": true },
+        ],
         "@typescript-eslint/naming-convention": namingConvention,
         "@typescript-eslint/consistent-type-imports": [
           "error",
@@ -95,6 +104,21 @@ export function createConfig({ tsconfigRootDir }) {
         ],
         "unicorn/filename-case": ["error", { case: "kebabCase" }],
         "no-restricted-syntax": ["error", enumBan, defaultExportBan],
+      },
+    },
+    {
+      files: testFiles,
+      rules: {
+        "@typescript-eslint/ban-ts-comment": [
+          "error",
+          {
+            "ts-expect-error": "allow-with-description",
+            "ts-ignore": true,
+            "ts-nocheck": true,
+            "ts-check": true,
+          },
+        ],
+        "openpurchase/no-html-sinks": "off",
       },
     },
     {
@@ -155,7 +179,10 @@ export const platformNeutral = {
 const importResolver = fileURLToPath(import.meta.resolve("./import-resolver.js"));
 
 // Which element may import which; files import the defining module, never a barrel (the plugin's `no-relative-index-import` guards that).
-export function boundaries({ rootPath, elements, rules, policies = [] }) {
+export function boundaries({ rootPath, elements, rules, ...rest }) {
+  if ("policies" in rest) {
+    throw new Error("boundaries() takes no policies: change the areas instead (ADR-043).");
+  }
   return {
     files: ["**/*.{ts,tsx}"],
     plugins: { boundaries: boundariesPlugin },
@@ -175,13 +202,10 @@ export function boundaries({ rootPath, elements, rules, policies = [] }) {
         {
           default: "disallow",
           checkUnknownLocals: true,
-          policies: [
-            ...Object.entries(rules).map(([from, to]) => ({
-              from: { element: { type: from } },
-              allow: { to: { element: { type: [...to] } } },
-            })),
-            ...policies,
-          ],
+          policies: Object.entries(rules).map(([from, to]) => ({
+            from: { element: { type: from } },
+            allow: { to: { element: { type: [...to] } } },
+          })),
         },
       ],
     },

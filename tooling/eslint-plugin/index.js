@@ -1,6 +1,8 @@
 // Registers the custom OpenPurchase ESLint rules and the "recommended" config.
 import { messageListenerRequiresHelper } from "./rules/message-listener-requires-helper.js";
 import { navigationOnlyInLoader } from "./rules/navigation-only-in-loader.js";
+import { noDoubleAssertion } from "./rules/no-double-assertion.js";
+import { noEslintDirectives } from "./rules/no-eslint-directives.js";
 import { noHtmlSinks } from "./rules/no-html-sinks.js";
 import { noRelativeIndexImport } from "./rules/no-relative-index-import.js";
 import { noWildcardTargetOrigin } from "./rules/no-wildcard-target-origin.js";
@@ -13,6 +15,8 @@ export const rules = {
   "workaround-requires-docs": workaroundRequiresDocs,
   "navigation-only-in-loader": navigationOnlyInLoader,
   "no-relative-index-import": noRelativeIndexImport,
+  "no-eslint-directives": noEslintDirectives,
+  "no-double-assertion": noDoubleAssertion,
 };
 
 export const plugin = {
@@ -32,6 +36,8 @@ export const configs = {
       "openpurchase/message-listener-requires-helper": "error",
       "openpurchase/workaround-requires-docs": "error",
       "openpurchase/no-relative-index-import": "error",
+      "openpurchase/no-eslint-directives": "error",
+      "openpurchase/no-double-assertion": "error",
     },
   },
 };
