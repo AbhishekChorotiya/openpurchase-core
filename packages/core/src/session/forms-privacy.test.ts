@@ -58,7 +58,6 @@ describe("privacy sentinels", () => {
         shipping: { address: { line1: `${ECHO}_ship` } },
         customer: { name: `${ECHO}_customer`, email: `${ECHO}@example.com` },
       }),
-      enforceRequiredFields: true,
       logs,
     });
     expectNoSentinel("snapshot before", engine.snapshot.getState());
@@ -80,7 +79,6 @@ describe("privacy sentinels", () => {
     const refused = await startEngine({
       e1: () => json(200, e1Body(intent)),
       e2: json(200, e2Body("cybersource")),
-      enforceRequiredFields: true,
       logs,
     });
     const first = await refused.engine.confirm({
@@ -189,7 +187,6 @@ describe("privacy sentinels", () => {
     const logs: { name: string; attributes: unknown }[] = [];
     const { engine } = await startEngine({
       e2: json(200, e2Body("cybersource")),
-      enforceRequiredFields: true,
       logs,
     });
     const values = { ...revealSensitive(typedValues()), email: TYPED };

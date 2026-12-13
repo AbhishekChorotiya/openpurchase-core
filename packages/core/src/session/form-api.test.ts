@@ -75,7 +75,8 @@ describe("formSchema", () => {
   });
 
   it("gives an empty, complete schema once the payment is completed", async () => {
-    const { engine } = await startEngine({ e2: json(200, e2Body("cybersource")) });
+    // No connector, so no required field: the confirm completes.
+    const { engine } = await startEngine({ e2: json(200, e2Body()) });
     await engine.confirm();
     expect(engine.snapshot.getState().state).toBe("completed");
     expect(await engine.formSchema({ paymentMethodType: "card" })).toMatchObject({

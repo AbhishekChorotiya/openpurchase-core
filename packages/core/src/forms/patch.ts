@@ -4,7 +4,7 @@
 import { markSensitive, revealSensitive, type Sensitive } from "../lib/sensitive.js";
 import { SealedValue, type SealedValues } from "./sealed.js";
 import { isAllowedWritePath } from "./write-path.js";
-import type { CompiledForm, FieldId, FormField, FormWrite } from "./types.js";
+import type { CompiledForm, FieldId, FormWrite } from "./types.js";
 import { isBlank, normalizeValue } from "./validate.js";
 
 export interface FormWrites {
@@ -30,21 +30,20 @@ export function toFormWrites(
   values?: Sensitive<Readonly<Record<FieldId, string>>>,
   options: FormWritesOptions = {},
 ): FormWrites {
-  const kinds = new Map<FieldId, FormField["kind"]>();
-  for (const field of compiled.schema.fields) kinds.set(field.id, field.kind);
+  const visibleIds = new Set(compiled.schema.fields.map((field) => field.id));
   const typed = values === undefined ? {} : revealSensitive(values);
 
   let ignoredFields = 0;
   for (const id of Object.keys(typed)) {
-    if (!kinds.has(id)) ignoredFields += 1;
+    if (!visibleIds.has(id)) ignoredFields += 1;
   }
 
   const hasEmail = options.intentHasEmail === true;
   const writes: FormWrite[] = [];
   let droppedTargets = 0;
   for (const [id, targets] of compiled.targets) {
-    const kind = kinds.get(id) ?? (id.endsWith(".country") ? "country" : "text");
-    const typedValue = kinds.has(id) ? pick(typed, id) : undefined;
+    const kind = compiled.kinds.get(id) ?? "text";
+    const typedValue = visibleIds.has(id) ? pick(typed, id) : undefined;
     const chosen =
       typedValue ?? pickSealed(compiled.defaults, id) ?? pickSealed(compiled.implicit, id);
     if (chosen === undefined) continue;

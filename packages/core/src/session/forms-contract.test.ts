@@ -47,7 +47,8 @@ describe("field ids of the recorded config", () => {
           : [id.startsWith("billing.") ? `payment_method_data.${id}` : id];
       for (const path of named) {
         const { engine } = await startEngine({
-          e2: json(200, e2Body(...CONNECTORS)),
+          // No connector: no required field, so the confirm reaches E4.
+          e2: json(200, e2Body()),
           e4: json(400, {
             error: {
               type: "invalid_request",
@@ -99,7 +100,6 @@ describe("validateForm and confirm give one verdict (J6)", () => {
   it.each(cases)("%s, %s", async (country, name, values) => {
     const { engine, requests } = await startEngine({
       e2: json(200, e2Body("cybersource")),
-      enforceRequiredFields: true,
     });
     const errors = await engine.validateForm({ paymentMethodType: "card", values });
     const result = await engine.confirm({ forms: { values: markSensitive(values) } });

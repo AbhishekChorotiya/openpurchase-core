@@ -125,7 +125,6 @@ function setup(options: Options = {}) {
     },
     nextId: () => "req-1",
     // Not about enforcement: the recorded config would otherwise require billing fields.
-    enforceRequiredFields: false,
     logger,
   };
   const names = (): string[] => records.map((record) => record.name);

@@ -73,10 +73,8 @@ export interface ConfirmDeps {
   readonly sdkOrigin?: string | undefined;
   // Compiles the extra billing and contact fields a connector requires (doc 24).
   readonly forms: FormsEngine;
-  // On unless false: a new card with a missing or invalid required field ends with `requires_payment_method` and a
-  // `field_required` or `field_invalid` error before any request. A saved card is never refused (its vaulted billing
-  // may complete the payment): the unmet count is logged only. False logs and sends the request as it is.
-  readonly enforceRequiredFields?: boolean | undefined;
+  // Text of a form field's failure; the secure card name keeps the generic `messages` text of the same code.
+  readonly formMessages?: ((code: "field_required" | "field_invalid") => string) | undefined;
 }
 
 const RECONCILE_BACKOFF: Backoff = { initialMs: 1000, factor: 2, maxAttempts: 5 };
@@ -193,7 +191,10 @@ export async function runConfirm(
       },
       { cardType: saved === undefined ? undefined : list.savedWireTypes.get(saved.id) },
     );
-    const isEnforced = deps.enforceRequiredFields !== false && saved === undefined;
+    // A new card with a missing or invalid required field ends with `requires_payment_method` and a `field_required`
+    // or `field_invalid` error before any request. A saved card is never refused (its vaulted billing may complete
+    // the payment): the unmet count is logged only.
+    const isEnforced = saved === undefined;
     if (compiled.missing.length > 0) {
       logger.log("forms.required_unmet", {
         count: compiled.missing.length,
@@ -204,7 +205,15 @@ export async function runConfirm(
     if (isEnforced) {
       const [first] = validateForm(compiled.schema, values ?? markSensitive({}), compiled.defaults);
       if (first !== undefined) {
-        return { error: { ...toOpError(first.code, messages), field: first.field }, writes: [] };
+        const error = toOpError(first.code, messages);
+        return {
+          error: {
+            ...error,
+            message: deps.formMessages?.(first.code) ?? error.message,
+            field: first.field,
+          },
+          writes: [],
+        };
       }
     }
     return { writes: toFormWrites(compiled, values).writes };

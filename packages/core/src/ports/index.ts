@@ -16,4 +16,10 @@ export type {
   PresenterOutcome,
 } from "./next-action-presenter.js";
 export type { RandomPort } from "./random.js";
-export type { TelemetrySendOptions, TelemetryTransportPort } from "./telemetry-transport.js";
+export type {
+  TelemetrySendOptions,
+  TelemetryTransportBatch,
+  TelemetryTransportPort,
+  TelemetryTransportRecord,
+  TelemetryValue,
+} from "./telemetry-transport.js";

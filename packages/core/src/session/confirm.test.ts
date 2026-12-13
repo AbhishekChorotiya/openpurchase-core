@@ -229,7 +229,6 @@ function confirmDeps(options: {
     host: unusedHost,
     signal: new AbortController().signal,
     // Not about enforcement.
-    enforceRequiredFields: false,
   };
   return { deps, events, logNames };
 }
@@ -808,6 +807,19 @@ describe("runConfirm", () => {
         },
       });
       expect(events).toEqual([{ type: "flow.start" }, { type: "flow.end", payment: BASE_PAYMENT }]);
+    });
+
+    it("keeps the card-name text for the cardholder name even when form messages are set", async () => {
+      const { provider } = recordingInput(
+        err([{ field: "cardholderName", code: "field_required" }]),
+      );
+      const { deps } = confirmDeps({ gateway: uncalledGateway(), secureInput: provider });
+      const result = await runConfirm({ ...deps, formMessages: (code) => `form:${code}` });
+      expect(result.error).toMatchObject({
+        code: "field_required",
+        message: "msg:field_required",
+        field: "cardholderName",
+      });
     });
 
     it("returns an internal_error value when the provider omitted a required part", async () => {

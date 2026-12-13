@@ -1,9 +1,14 @@
 // Wire-to-domain reader for E4 confirm and E5 retrieve: the payment update.
 import * as z from "zod";
 
+import type { NextActionType } from "../../domain/next-action-type.js";
 import { PAYMENT_STATUSES, type PaymentStatus } from "../../domain/payment-status.js";
 import type { EndpointId } from "../http/endpoints.js";
-import type { NextActionPayloadWire, PaymentsResponseWire } from "../wire/payments.js";
+import type {
+  NextActionPayloadWire,
+  NextActionTypeWire,
+  PaymentsResponseWire,
+} from "../wire/payments.js";
 import { type ContractReporter, readEnum, reportSchemaMismatch } from "./tolerant.js";
 
 // Also exported into contract-manifest.json.
@@ -31,7 +36,12 @@ export interface PaymentUpdate {
   readonly isIframeRedirectionEnabled?: boolean;
 }
 
-type NextActionPayload = NextActionPayloadWire & { readonly type: string };
+// Compile-time check: the domain's next-action types equal the wire's, in both directions (a mismatch makes `type` below `never`).
+type Same<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false;
+
+type NextActionPayload = NextActionPayloadWire & {
+  readonly type: Same<NextActionType, NextActionTypeWire> extends true ? string : never;
+};
 
 // Returns undefined (and reports) when the response is unusable.
 export function readPayment(

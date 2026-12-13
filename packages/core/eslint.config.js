@@ -51,15 +51,5 @@ export default [
       telemetry: ["lib", "ports", "errors"],
       session: [...lowerLayers, "api", "forms", "field-config", "telemetry"],
     },
-    policies: [
-      {
-        // Type-only: TelemetryTransportPort's TelemetryBatch shape adds no runtime dependency on telemetry.
-        from: { element: { type: "ports" } },
-        allow: {
-          to: { element: { type: "telemetry" } },
-          dependency: { kind: "type" },
-        },
-      },
-    ],
   }),
 ];

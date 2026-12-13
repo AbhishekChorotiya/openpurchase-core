@@ -15,6 +15,7 @@ import {
 import type {
   CompiledForm,
   FieldId,
+  FieldKind,
   FieldSpec,
   FieldTarget,
   FormDiagnostics,
@@ -99,8 +100,10 @@ export function planForm(input: PlanInput): CompiledForm {
   const implicit: (readonly [FieldId, string])[] = [];
   const defaults: (readonly [FieldId, string])[] = [];
   const targets = new Map<FieldId, readonly FieldTarget[]>();
+  const kinds = new Map<FieldId, FieldKind>();
   for (const p of planned) {
     const group = groupOf(p.field.id);
+    kinds.set(p.field.id, p.input.kind);
     targets.set(
       p.field.id,
       p.input.members.map((m) => m.target),
@@ -147,6 +150,7 @@ export function planForm(input: PlanInput): CompiledForm {
     defaults: new SealedValues(defaults),
     missing,
     targets,
+    kinds,
     rejectedIds,
     diagnostics: {
       ...input.diagnostics,

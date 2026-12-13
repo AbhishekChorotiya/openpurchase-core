@@ -1,13 +1,8 @@
 // Shapes of a telemetry record and batch, plus the timestamp conversion they need.
+import type { TelemetryValue } from "../ports/telemetry-transport.js";
 import type { TelemetryEventName, TelemetrySeverity, TelemetrySeverityNumber } from "./catalog.js";
 
-export type TelemetryValue =
-  | string
-  | number
-  | boolean
-  | null
-  | readonly TelemetryValue[]
-  | { readonly [key: string]: TelemetryValue };
+export type { TelemetryValue };
 
 export interface TelemetryRecord {
   // String, not number: nanosecond precision exceeds Number.MAX_SAFE_INTEGER.

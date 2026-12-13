@@ -63,6 +63,13 @@ describe("toFormWrites", () => {
     ]);
   });
 
+  it("normalises a hidden value by the planner's kind, not by the id's shape", () => {
+    const c = compile([spec("billing.address.state", { kind: "country" })], {
+      "billing.address.state": "de",
+    });
+    expect(flat(c).writes).toEqual([["payment_method_data.billing.address.state", "DE"]]);
+  });
+
   it("fans an email value out to every target, root email included", () => {
     const c = compile([spec("billing.email", { kind: "email" }), spec("email", { kind: "email" })]);
     expect(flat(c, { email: " a@b.co " }).writes).toEqual([

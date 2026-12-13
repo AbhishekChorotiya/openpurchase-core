@@ -95,6 +95,8 @@ export interface CompiledForm {
   /** Required, visible fields without a typed value or default yet. */
   readonly missing: readonly FieldId[];
   readonly targets: ReadonlyMap<FieldId, readonly FieldTarget[]>;
+  /** Kind of every planned input (hidden ones included), keyed like `targets`; values are normalised by kind. */
+  readonly kinds: ReadonlyMap<FieldId, FieldKind>;
   readonly diagnostics: FormDiagnostics;
   /** Field ids (config keys, never values) whose every target the write-path policy refused; the engine logs them. */
   readonly rejectedIds: readonly FieldId[];

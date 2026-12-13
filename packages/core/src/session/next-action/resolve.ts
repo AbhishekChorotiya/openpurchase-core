@@ -1,7 +1,5 @@
 // Pure resolvers: turn a next_action payload into the one step the engine takes (doc 11 §3).
-// The registry below must cover every spec `type`, so the resolver needs the wire union itself; no domain type carries it.
-// eslint-disable-next-line no-restricted-imports
-import { type NextActionTypeWire } from "../../api/wire/payments.js";
+import { type NextActionType } from "../../domain/next-action-type.js";
 import { type PaymentUpdate } from "../../api/readers/payment.js";
 import {
   readHiddenIframeInvoke,
@@ -63,7 +61,7 @@ const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
   typeof value === "object" && value !== null;
 
 const unsupported =
-  (type: NextActionTypeWire): Resolver =>
+  (type: NextActionType): Resolver =>
   () => ({ kind: "unsupported", type });
 
 type Checked<T> =
@@ -177,7 +175,7 @@ const RESOLVERS = {
   invoke_sdk_client: unsupported("invoke_sdk_client"),
   collect_otp: unsupported("collect_otp"),
   invoke_hidden_iframe: invokeHiddenIframe,
-} satisfies Record<NextActionTypeWire, Resolver>;
+} satisfies Record<NextActionType, Resolver>;
 
 export function resolveNextAction(
   payload: NextActionPayload | undefined,
@@ -186,7 +184,7 @@ export function resolveNextAction(
 ): NextActionPlan {
   if (payload === undefined) return { kind: "unsupported", type: "unknown" };
   if (!Object.hasOwn(RESOLVERS, payload.type)) return { kind: "unsupported", type: payload.type };
-  return RESOLVERS[payload.type as NextActionTypeWire](payload, options, context);
+  return RESOLVERS[payload.type as NextActionType](payload, options, context);
 }
 
 // Two plans with the same identity are the same step. A frame navigation never equals a page navigation.

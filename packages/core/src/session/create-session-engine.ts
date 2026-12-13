@@ -50,8 +50,9 @@ export interface SessionEngineConfig {
   readonly nextId: () => string;
   readonly logger: Logger;
   readonly secureInput?: SecureInputProvider;
-  // Engine-internal, on unless false (doc 24 §6): refuse a new card's confirm while a required form field is missing.
-  readonly enforceRequiredFields?: boolean | undefined;
+  // Text of a form field's `field_required` / `field_invalid` confirm error (the form catalog's); read on every
+  // failure, so a locale change after init is picked up. Absent: the engine's own message for the code.
+  readonly formMessages?: ((code: "field_required" | "field_invalid") => string) | undefined;
 }
 
 export interface SessionEngine extends FormApi {
@@ -192,7 +193,7 @@ export async function createSessionEngine(
           allowLocalHttp: config.allowLocalHttp,
           sdkOrigin: config.sdkOrigin,
           forms,
-          enforceRequiredFields: config.enforceRequiredFields,
+          formMessages: config.formMessages,
         },
         options,
       ),

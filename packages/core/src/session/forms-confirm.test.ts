@@ -83,7 +83,6 @@ describe("confirm with required billing fields", () => {
     const { engine, requests } = await startEngine({
       e1: () => json(200, e1Body({ email: "intent@example.com" })),
       e2: json(200, e2Body("bankofamerica")),
-      enforceRequiredFields: true,
     });
     const result = await engine.confirm({ forms: { values: markSensitive(withoutEmail) } });
     expect(result.status).toBe("succeeded");
@@ -100,7 +99,6 @@ describe("confirm with required billing fields", () => {
     const { engine, requests } = await startEngine({
       e1: () => json(200, e1Body({ email: "intent@example.com" })),
       e2: json(200, e2Body("cybersource")),
-      enforceRequiredFields: true,
     });
     const result = await engine.confirm({ forms: { values: markSensitive(withoutEmail) } });
     expect(result.status).toBe("succeeded");
@@ -116,7 +114,6 @@ describe("confirm with required billing fields", () => {
     const { engine, requests } = await startEngine({
       e1: () => json(200, e1Body({ billing: { address: { country: "de" } } })),
       e2: json(200, e2Body("cybersource")),
-      enforceRequiredFields: true,
     });
     const typed = markSensitive({
       ...US_ADDRESS,
@@ -134,7 +131,6 @@ describe("confirm with required billing fields", () => {
   it("sends the same body as before when E2 is unavailable, even with enforcement on", async () => {
     const { engine, requests } = await startEngine({
       e2: json(500, { error: { code: "HE_00" } }),
-      enforceRequiredFields: true,
     });
     const result = await engine.confirm({ forms: { values: values() } });
     expect(result.status).toBe("succeeded");
@@ -145,10 +141,9 @@ describe("confirm with required billing fields", () => {
 });
 
 describe("enforcement", () => {
-  it("on by default for a new card", async () => {
+  it("a new card with a missing required field is refused", async () => {
     const { engine, requests } = await startEngine({
       e2: json(200, e2Body("cybersource")),
-      enforceRequiredFields: undefined,
     });
     const result = await engine.confirm();
     expect(result.error).toMatchObject({ code: "field_required" });
@@ -156,26 +151,10 @@ describe("enforcement", () => {
     engine.destroy();
   });
 
-  it("off: logs the count and sends what exists", async () => {
-    const logs: { name: string; attributes: unknown }[] = [];
-    const { engine, requests } = await startEngine({
-      e2: json(200, e2Body("cybersource")),
-      enforceRequiredFields: false,
-      logs,
-    });
-    const result = await engine.confirm();
-    expect(result.status).toBe("succeeded");
-    expect(confirmBodies(requests)).toHaveLength(1);
-    const unmet = logs.find((record) => record.name === "forms.required_unmet");
-    expect(unmet?.attributes).toEqual({ count: 8, enforced: false });
-    engine.destroy();
-  });
-
   it("on: requires_payment_method naming the first missing field, no card read, no E4", async () => {
     const collected = { count: 0 };
     const { engine, requests } = await startEngine({
       e2: json(200, e2Body("cybersource")),
-      enforceRequiredFields: true,
       collected,
     });
     const result = await engine.confirm({
@@ -196,10 +175,25 @@ describe("enforcement", () => {
     engine.destroy();
   });
 
+  it("a form field error carries the form messages' text", async () => {
+    const { engine } = await startEngine({
+      e2: json(200, e2Body("cybersource")),
+      formMessages: (code) => `form:${code}`,
+    });
+    const result = await engine.confirm({
+      forms: { values: markSensitive({ "billing.address.first_name": "Ada" }) },
+    });
+    expect(result.error).toMatchObject({
+      code: "field_required",
+      field: "billing.address.last_name",
+      message: "form:field_required",
+    });
+    engine.destroy();
+  });
+
   it("on: an invalid value is field_invalid with the field id", async () => {
     const { engine, requests } = await startEngine({
       e2: json(200, e2Body("cybersource")),
-      enforceRequiredFields: true,
     });
     const result = await engine.confirm({ forms: { values: values({ email: "not-an-email" }) } });
     expect(result.error).toMatchObject({ code: "field_invalid", field: "email" });
@@ -211,7 +205,6 @@ describe("enforcement", () => {
     const { engine, requests } = await startEngine({
       e1: () => json(200, e1Body({ billing: { address: { first_name: "Grace" } } })),
       e2: json(200, e2Body("cybersource")),
-      enforceRequiredFields: true,
     });
     const rest = Object.fromEntries(
       Object.entries(US_ADDRESS).filter(([id]) => id !== "billing.address.first_name"),
@@ -228,7 +221,6 @@ describe("enforcement", () => {
   it("on: complete values go through", async () => {
     const { engine } = await startEngine({
       e2: json(200, e2Body("cybersource")),
-      enforceRequiredFields: true,
     });
     await expect(engine.confirm({ forms: { values: values() } })).resolves.toMatchObject({
       status: "succeeded",
@@ -253,7 +245,6 @@ describe("saved card", () => {
     const { engine, requests } = await startEngine({
       e1: () => json(200, e1Body({}, [saved])),
       e2: json(200, e2Body("cybersource")),
-      enforceRequiredFields: true,
     });
     const result = await engine.confirm({
       paymentMethod: { savedPaymentMethodId: "token_1" },
@@ -273,7 +264,6 @@ describe("saved card", () => {
     const { engine, requests } = await startEngine({
       e1: () => json(200, e1Body({}, [saved])),
       e2: json(200, e2Body("cybersource")),
-      enforceRequiredFields: true,
       logs,
     });
     const result = await engine.confirm({ paymentMethod: { savedPaymentMethodId: "token_1" } });
@@ -290,7 +280,6 @@ describe("E2 and prefill lifecycle", () => {
   it("waits for a late E2 up to the cap, then confirms without extra fields", async () => {
     const { engine, requests } = await startEngine({
       e2: new Promise(() => undefined) as never,
-      enforceRequiredFields: true,
     });
     // The harness clock fires the 1.5 s wait at once, so a pending E2 means an empty form.
     const result = await engine.confirm({ forms: { values: values() } });
@@ -326,7 +315,6 @@ describe("E2 and prefill lifecycle", () => {
         return json(200, e1Body(call === 1 ? {} : { email: "second@example.com" }));
       },
       e2: json(200, e2Body("cybersource")),
-      enforceRequiredFields: true,
     });
     expect(e2Requests).toHaveLength(1);
     await engine.refresh();
