@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 
 import type { FormField } from "../public/form-schema.js";
 import type { InternalFormSchema } from "./form-api.js";
-import { type FormLabels, localizeFormSchema } from "./localize-form.js";
+import { type FormLabels, localizeFormSchema, localizeProjectionSchema } from "./localize-form.js";
 
 const schema: InternalFormSchema = {
   version: 1,
@@ -22,6 +22,8 @@ const schema: InternalFormSchema = {
       maxLength: 50,
       rules: [{ rule: "required" }],
       group: "name",
+      scope: "billing",
+      layout: { row: "name_row", weight: 2 },
     },
     {
       id: "billing.address.country",
@@ -30,6 +32,7 @@ const schema: InternalFormSchema = {
       label: { text: "Country" },
       options: [{ value: "AE" }, { value: "BAD" }, { value: "DE" }, { value: "US" }],
       rules: [{ rule: "required" }],
+      scope: "billing",
     },
   ],
 };
@@ -76,6 +79,24 @@ describe("localizeFormSchema", () => {
       "DE",
       "US",
     ]);
+  });
+
+  it("omits the engine's scope and layout from the public schema", () => {
+    expect(name).not.toHaveProperty("layout");
+    expect(name).not.toHaveProperty("scope");
+    expect(country).not.toHaveProperty("scope");
+    expect(JSON.stringify(result)).not.toContain("name_row");
+  });
+
+  it("keeps the layout, and still drops the scope, in the projection", () => {
+    const projected = localizeProjectionSchema(schema, labels);
+    const [first, second] = projected.fields;
+    expect(first?.layout).toEqual({ row: "name_row", weight: 2 });
+    expect(second).not.toHaveProperty("layout");
+    expect(JSON.stringify(projected)).not.toContain("scope");
+    // Everything but the layout matches the public schema.
+    expect(first).toMatchObject(name);
+    expect(second).toEqual(country);
   });
 
   it("is JSON-serializable and has no key or text properties", () => {

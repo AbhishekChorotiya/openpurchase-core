@@ -1,10 +1,19 @@
 // Field semantics table: groups, email fan-out, default rules per kind (doc 24 sections 5 and 6). Data, not UI code.
 
-import type { FieldGroup, FieldId, FieldSpec, FieldKind, FieldTarget, RuleRef } from "./types.js";
+import type {
+  FieldGroup,
+  FieldId,
+  FieldScope,
+  FieldSpec,
+  FieldKind,
+  FieldTarget,
+  RuleRef,
+} from "./types.js";
 
 /** Canonical input id of the billing-contact email fan-out. */
 export const EMAIL_INPUT_ID: FieldId = "email";
 const BILLING_EMAIL_ID: FieldId = "billing.email";
+const SHIPPING_EMAIL_ID: FieldId = "shipping.email";
 
 /** Atomic group of a field id: any visible member shows the whole group. Name stays two fields. */
 export function groupOf(id: FieldId): FieldGroup | undefined {
@@ -14,6 +23,16 @@ export function groupOf(id: FieldId): FieldGroup | undefined {
   if (id.startsWith("shipping.address.")) return "shipping_address";
   if (id.startsWith("shipping.phone.")) return "shipping_phone";
   return undefined;
+}
+
+/** Whose data an input collects, from the group table plus the two email inputs; everything else is `other` (customer fields, description). */
+export function scopeOf(id: FieldId): FieldScope {
+  const group = groupOf(id);
+  if (group === "shipping_address" || group === "shipping_phone" || id === SHIPPING_EMAIL_ID) {
+    return "shipping";
+  }
+  if (group !== undefined || id === EMAIL_INPUT_ID) return "billing";
+  return "other";
 }
 
 /** Rules every kind carries even when the config names none, so implicit values are checked too. */
@@ -73,6 +92,7 @@ export function toInputSpecs(specs: readonly FieldSpec[]): readonly InputSpec[] 
       ...(first.options !== undefined ? { options: first.options } : {}),
       ...(first.placeholder !== undefined ? { placeholder: first.placeholder } : {}),
       ...(first.autocomplete !== undefined ? { autocomplete: first.autocomplete } : {}),
+      ...(first.layout !== undefined ? { layout: first.layout } : {}),
       members,
     });
   }

@@ -7,7 +7,7 @@ import { classifyPaymentStatus, isTerminalPaymentStatus } from "../domain/paymen
 import { type PaymentSummary } from "../domain/payment.js";
 import { type OpErrorCode } from "../errors/codes.js";
 import { IntegrationError } from "../errors/integration-error.js";
-import { type FieldId } from "../forms/types.js";
+import { type FieldId, type FormError } from "../forms/types.js";
 import { toFormWrites } from "../forms/patch.js";
 import { validateForm } from "../forms/validate.js";
 import { type Backoff, retry, pausableTimeoutSignal } from "../lib/async.js";
@@ -43,6 +43,12 @@ export interface ConfirmOptions {
   readonly forms?: {
     // SECURITY: customer data; revealed only by the form engine's patch and validate steps.
     readonly values?: Sensitive<Readonly<Record<FieldId, string>>> | undefined;
+    // Visible ids the customer emptied on purpose (ids only): the engine does not refill them from a default.
+    readonly cleared?: readonly FieldId[] | undefined;
+    // Called once, before the refusal returns, with every field error in schema order (ids, codes and rule ids; never
+    // values) when a new card's form check refuses. Not called for a saved card, a success or a secure-field failure.
+    // Synchronous: the caller collects the errors and shows them after `confirm` resolves.
+    readonly onRefused?: ((errors: readonly FormError[]) => void) | undefined;
   };
 }
 export type { ConfirmResult };
@@ -181,6 +187,7 @@ export async function runConfirm(
     readonly writes: ReturnType<typeof toFormWrites>["writes"];
   }> {
     const values = options.forms?.values;
+    const cleared = new Set(options.forms?.cleared);
     // Nothing is known about the session's methods or intent without a list.
     if (list === undefined) return { writes: [] };
     const compiled = await deps.forms.compile(
@@ -203,8 +210,15 @@ export async function runConfirm(
       });
     }
     if (isEnforced) {
-      const [first] = validateForm(compiled.schema, values ?? markSensitive({}), compiled.defaults);
+      const errors = validateForm(
+        compiled.schema,
+        values ?? markSensitive({}),
+        compiled.defaults,
+        cleared,
+      );
+      const [first] = errors;
       if (first !== undefined) {
+        options.forms?.onRefused?.(errors);
         const error = toOpError(first.code, messages);
         return {
           error: {
@@ -216,7 +230,7 @@ export async function runConfirm(
         };
       }
     }
-    return { writes: toFormWrites(compiled, values).writes };
+    return { writes: toFormWrites(compiled, values, { cleared }).writes };
   }
 
   function nextActionContext(returnUrl: string | undefined): Parameters<typeof runNextActions>[0] {

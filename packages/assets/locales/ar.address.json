@@ -1,0 +1,7 @@
+{
+  "address.group.label": "العنوان",
+  "address.phone.group.label": "الهاتف",
+  "address.select.placeholder": "اختر",
+  "address.loading.label": "جارٍ تحميل حقول العنوان",
+  "address.errors.summary": "بعض تفاصيل العنوان تحتاج إلى مراجعة."
+}

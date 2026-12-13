@@ -2,6 +2,9 @@
 import { describe, expectTypeOf, it } from "vitest";
 
 import type {
+  AddressElement,
+  AddressElementChangeEvent,
+  AddressElementOptions,
   CardElement,
   CardFieldElement,
   CardNumberElement,
@@ -72,6 +75,35 @@ describe("public element types", () => {
     expectTypeOf<CardFieldElement["focus"]>().toEqualTypeOf<() => void>();
     expectTypeOf<CardFieldElement["blur"]>().toEqualTypeOf<() => void>();
     expectTypeOf<CardFieldElement["clear"]>().toEqualTypeOf<() => void>();
+  });
+});
+
+describe("public address element types", () => {
+  it("creates the address element and keeps its change payload free of values", () => {
+    const check = (elements: Elements, address: AddressElement): void => {
+      expectTypeOf(elements.create("address", { mode: "billing" })).toEqualTypeOf<AddressElement>();
+      elements.create("address", { mode: "billing", defaultValues: { email: "a@b.co" } });
+      // @ts-expect-error `mode` is required
+      elements.create("address", {});
+      // @ts-expect-error only billing exists
+      elements.create("address", { mode: "shipping" });
+      // @ts-expect-error card options do not apply
+      elements.create("address", { mode: "billing", placeholder: "x" });
+      address.update({ disabled: true, defaultValues: undefined });
+      // @ts-expect-error `mode` is fixed at creation
+      address.update({ mode: "billing" });
+      address.on("change", (event) => {
+        expectTypeOf(event).toEqualTypeOf<AddressElementChangeEvent>();
+      });
+    };
+    expectTypeOf(check).toBeFunction();
+    expectTypeOf<keyof AddressElementChangeEvent>().toEqualTypeOf<"complete" | "empty" | "error">();
+    expectTypeOf<NonNullable<AddressElementChangeEvent["error"]>>().toEqualTypeOf<{
+      readonly code: "field_required" | "field_invalid";
+      readonly field: string;
+      readonly message: string;
+    }>();
+    expectTypeOf<AddressElementOptions["mode"]>().toEqualTypeOf<"billing">();
   });
 });
 

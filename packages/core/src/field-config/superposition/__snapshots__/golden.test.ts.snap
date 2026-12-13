@@ -13,6 +13,10 @@ exports[`golden schemas (recorded config) > bankofamerica collects the root emai
         "key": "cardHolderName",
         "text": "Card Holder Name",
       },
+      "layout": {
+        "row": "billing_address_first_name_row",
+        "weight": 1,
+      },
       "maxLength": 255,
       "placeholder": {
         "key": "cardHolderName",
@@ -31,6 +35,7 @@ exports[`golden schemas (recorded config) > bankofamerica collects the root emai
           "rule": "name",
         },
       ],
+      "scope": "billing",
     },
     {
       "autocomplete": "billing family-name",
@@ -40,6 +45,10 @@ exports[`golden schemas (recorded config) > bankofamerica collects the root emai
       "label": {
         "key": "lastName",
         "text": "Last Name",
+      },
+      "layout": {
+        "row": "billing_address_last_name_row",
+        "weight": 1,
       },
       "maxLength": 255,
       "placeholder": {
@@ -59,6 +68,7 @@ exports[`golden schemas (recorded config) > bankofamerica collects the root emai
           "rule": "name",
         },
       ],
+      "scope": "billing",
     },
     {
       "autocomplete": "email",
@@ -67,6 +77,10 @@ exports[`golden schemas (recorded config) > bankofamerica collects the root emai
       "label": {
         "key": "emailLabel",
         "text": "Email",
+      },
+      "layout": {
+        "row": "email_row",
+        "weight": 1,
       },
       "maxLength": 254,
       "placeholder": {
@@ -90,6 +104,7 @@ exports[`golden schemas (recorded config) > bankofamerica collects the root emai
           "rule": "email",
         },
       ],
+      "scope": "billing",
     },
     {
       "autocomplete": "billing address-line1",
@@ -99,6 +114,10 @@ exports[`golden schemas (recorded config) > bankofamerica collects the root emai
       "label": {
         "key": "line1Label",
         "text": "Address Line 1",
+      },
+      "layout": {
+        "row": "billing_address_line1_row",
+        "weight": 1,
       },
       "maxLength": 255,
       "placeholder": {
@@ -115,6 +134,7 @@ exports[`golden schemas (recorded config) > bankofamerica collects the root emai
           "value": 255,
         },
       ],
+      "scope": "billing",
     },
     {
       "autocomplete": "billing address-level2",
@@ -124,6 +144,10 @@ exports[`golden schemas (recorded config) > bankofamerica collects the root emai
       "label": {
         "key": "cityLabel",
         "text": "City",
+      },
+      "layout": {
+        "row": "billing_city_state_row",
+        "weight": 1,
       },
       "maxLength": 255,
       "placeholder": {
@@ -140,6 +164,7 @@ exports[`golden schemas (recorded config) > bankofamerica collects the root emai
           "value": 255,
         },
       ],
+      "scope": "billing",
     },
     {
       "autocomplete": "billing address-level1",
@@ -149,6 +174,10 @@ exports[`golden schemas (recorded config) > bankofamerica collects the root emai
       "label": {
         "key": "stateLabel",
         "text": "State/Province",
+      },
+      "layout": {
+        "row": "billing_city_state_row",
+        "weight": 1,
       },
       "maxLength": 255,
       "placeholder": {
@@ -165,6 +194,7 @@ exports[`golden schemas (recorded config) > bankofamerica collects the root emai
           "value": 255,
         },
       ],
+      "scope": "billing",
     },
     {
       "autocomplete": "billing country",
@@ -174,6 +204,10 @@ exports[`golden schemas (recorded config) > bankofamerica collects the root emai
       "label": {
         "key": "countryLabel",
         "text": "Country",
+      },
+      "layout": {
+        "row": "billing_country_postal_row",
+        "weight": 1,
       },
       "maxLength": 255,
       "options": [
@@ -939,6 +973,7 @@ exports[`golden schemas (recorded config) > bankofamerica collects the root emai
           "value": 255,
         },
       ],
+      "scope": "billing",
     },
     {
       "autocomplete": "billing postal-code",
@@ -948,6 +983,10 @@ exports[`golden schemas (recorded config) > bankofamerica collects the root emai
       "label": {
         "key": "postalCodeLabel",
         "text": "ZIP/Postal Code",
+      },
+      "layout": {
+        "row": "billing_country_postal_row",
+        "weight": 1,
       },
       "maxLength": 255,
       "placeholder": {
@@ -964,6 +1003,7 @@ exports[`golden schemas (recorded config) > bankofamerica collects the root emai
           "value": 255,
         },
       ],
+      "scope": "billing",
     },
   ],
   "paymentMethodType": "card",
@@ -985,6 +1025,10 @@ exports[`golden schemas (recorded config) > cybersource in the US 1`] = `
         "key": "cardHolderName",
         "text": "Card Holder Name",
       },
+      "layout": {
+        "row": "billing_address_first_name_row",
+        "weight": 1,
+      },
       "maxLength": 255,
       "placeholder": {
         "key": "cardHolderName",
@@ -1003,6 +1047,7 @@ exports[`golden schemas (recorded config) > cybersource in the US 1`] = `
           "rule": "name",
         },
       ],
+      "scope": "billing",
     },
     {
       "autocomplete": "billing family-name",
@@ -1012,6 +1057,10 @@ exports[`golden schemas (recorded config) > cybersource in the US 1`] = `
       "label": {
         "key": "lastName",
         "text": "Last Name",
+      },
+      "layout": {
+        "row": "billing_address_last_name_row",
+        "weight": 1,
       },
       "maxLength": 255,
       "placeholder": {
@@ -1031,6 +1080,7 @@ exports[`golden schemas (recorded config) > cybersource in the US 1`] = `
           "rule": "name",
         },
       ],
+      "scope": "billing",
     },
     {
       "autocomplete": "billing email",
@@ -1042,6 +1092,10 @@ exports[`golden schemas (recorded config) > cybersource in the US 1`] = `
       "label": {
         "key": "emailLabel",
         "text": "Email Address",
+      },
+      "layout": {
+        "row": "billing_email_row",
+        "weight": 1,
       },
       "maxLength": 254,
       "placeholder": {
@@ -1065,6 +1119,7 @@ exports[`golden schemas (recorded config) > cybersource in the US 1`] = `
           "rule": "email",
         },
       ],
+      "scope": "billing",
     },
     {
       "autocomplete": "billing address-line1",
@@ -1074,6 +1129,10 @@ exports[`golden schemas (recorded config) > cybersource in the US 1`] = `
       "label": {
         "key": "line1Label",
         "text": "Address Line 1",
+      },
+      "layout": {
+        "row": "billing_address_line1_row",
+        "weight": 1,
       },
       "maxLength": 255,
       "placeholder": {
@@ -1090,6 +1149,7 @@ exports[`golden schemas (recorded config) > cybersource in the US 1`] = `
           "value": 255,
         },
       ],
+      "scope": "billing",
     },
     {
       "autocomplete": "billing address-level2",
@@ -1099,6 +1159,10 @@ exports[`golden schemas (recorded config) > cybersource in the US 1`] = `
       "label": {
         "key": "cityLabel",
         "text": "City",
+      },
+      "layout": {
+        "row": "billing_city_state_row",
+        "weight": 1,
       },
       "maxLength": 255,
       "placeholder": {
@@ -1115,6 +1179,7 @@ exports[`golden schemas (recorded config) > cybersource in the US 1`] = `
           "value": 255,
         },
       ],
+      "scope": "billing",
     },
     {
       "autocomplete": "billing address-level1",
@@ -1124,6 +1189,10 @@ exports[`golden schemas (recorded config) > cybersource in the US 1`] = `
       "label": {
         "key": "stateLabel",
         "text": "State/Province",
+      },
+      "layout": {
+        "row": "billing_city_state_row",
+        "weight": 1,
       },
       "maxLength": 255,
       "placeholder": {
@@ -1140,6 +1209,7 @@ exports[`golden schemas (recorded config) > cybersource in the US 1`] = `
           "value": 255,
         },
       ],
+      "scope": "billing",
     },
     {
       "autocomplete": "billing country",
@@ -1149,6 +1219,10 @@ exports[`golden schemas (recorded config) > cybersource in the US 1`] = `
       "label": {
         "key": "countryLabel",
         "text": "Country",
+      },
+      "layout": {
+        "row": "billing_country_postal_row",
+        "weight": 1,
       },
       "maxLength": 255,
       "options": [
@@ -1914,6 +1988,7 @@ exports[`golden schemas (recorded config) > cybersource in the US 1`] = `
           "value": 255,
         },
       ],
+      "scope": "billing",
     },
     {
       "autocomplete": "billing postal-code",
@@ -1923,6 +1998,10 @@ exports[`golden schemas (recorded config) > cybersource in the US 1`] = `
       "label": {
         "key": "postalCodeLabel",
         "text": "ZIP/Postal Code",
+      },
+      "layout": {
+        "row": "billing_country_postal_row",
+        "weight": 1,
       },
       "maxLength": 255,
       "placeholder": {
@@ -1939,6 +2018,7 @@ exports[`golden schemas (recorded config) > cybersource in the US 1`] = `
           "value": 255,
         },
       ],
+      "scope": "billing",
     },
   ],
   "paymentMethodType": "card",
@@ -1959,6 +2039,10 @@ exports[`golden schemas (recorded config) > stripe only asks for the two name fi
         "key": "cardHolderName",
         "text": "Card Holder Name",
       },
+      "layout": {
+        "row": "billing_address_first_name_row",
+        "weight": 1,
+      },
       "maxLength": 255,
       "placeholder": {
         "key": "cardHolderName",
@@ -1977,6 +2061,7 @@ exports[`golden schemas (recorded config) > stripe only asks for the two name fi
           "rule": "name",
         },
       ],
+      "scope": "billing",
     },
     {
       "autocomplete": "billing family-name",
@@ -1986,6 +2071,10 @@ exports[`golden schemas (recorded config) > stripe only asks for the two name fi
       "label": {
         "key": "lastName",
         "text": "Last Name",
+      },
+      "layout": {
+        "row": "billing_address_last_name_row",
+        "weight": 1,
       },
       "maxLength": 255,
       "placeholder": {
@@ -2005,6 +2094,7 @@ exports[`golden schemas (recorded config) > stripe only asks for the two name fi
           "rule": "name",
         },
       ],
+      "scope": "billing",
     },
   ],
   "paymentMethodType": "card",
@@ -2026,6 +2116,10 @@ exports[`golden schemas (recorded config) > the full union in the US has the ema
         "key": "cardHolderName",
         "text": "Card Holder Name",
       },
+      "layout": {
+        "row": "billing_address_first_name_row",
+        "weight": 1,
+      },
       "maxLength": 255,
       "placeholder": {
         "key": "cardHolderName",
@@ -2044,6 +2138,7 @@ exports[`golden schemas (recorded config) > the full union in the US has the ema
           "rule": "name",
         },
       ],
+      "scope": "billing",
     },
     {
       "autocomplete": "billing family-name",
@@ -2053,6 +2148,10 @@ exports[`golden schemas (recorded config) > the full union in the US has the ema
       "label": {
         "key": "lastName",
         "text": "Last Name",
+      },
+      "layout": {
+        "row": "billing_address_last_name_row",
+        "weight": 1,
       },
       "maxLength": 255,
       "placeholder": {
@@ -2072,6 +2171,7 @@ exports[`golden schemas (recorded config) > the full union in the US has the ema
           "rule": "name",
         },
       ],
+      "scope": "billing",
     },
     {
       "autocomplete": "billing email",
@@ -2083,6 +2183,10 @@ exports[`golden schemas (recorded config) > the full union in the US has the ema
       "label": {
         "key": "emailLabel",
         "text": "Email Address",
+      },
+      "layout": {
+        "row": "billing_email_row",
+        "weight": 1,
       },
       "maxLength": 254,
       "placeholder": {
@@ -2106,6 +2210,7 @@ exports[`golden schemas (recorded config) > the full union in the US has the ema
           "rule": "email",
         },
       ],
+      "scope": "billing",
     },
     {
       "autocomplete": "billing address-line1",
@@ -2115,6 +2220,10 @@ exports[`golden schemas (recorded config) > the full union in the US has the ema
       "label": {
         "key": "line1Label",
         "text": "Address Line 1",
+      },
+      "layout": {
+        "row": "billing_address_line1_row",
+        "weight": 1,
       },
       "maxLength": 255,
       "placeholder": {
@@ -2131,6 +2240,7 @@ exports[`golden schemas (recorded config) > the full union in the US has the ema
           "value": 255,
         },
       ],
+      "scope": "billing",
     },
     {
       "autocomplete": "billing address-line2",
@@ -2140,6 +2250,10 @@ exports[`golden schemas (recorded config) > the full union in the US has the ema
       "label": {
         "key": "line2Label",
         "text": "Address Line 2",
+      },
+      "layout": {
+        "row": "billing_address_line2_row",
+        "weight": 1,
       },
       "maxLength": 255,
       "placeholder": {
@@ -2156,6 +2270,7 @@ exports[`golden schemas (recorded config) > the full union in the US has the ema
           "value": 255,
         },
       ],
+      "scope": "billing",
     },
     {
       "autocomplete": "billing address-level2",
@@ -2165,6 +2280,10 @@ exports[`golden schemas (recorded config) > the full union in the US has the ema
       "label": {
         "key": "cityLabel",
         "text": "City",
+      },
+      "layout": {
+        "row": "billing_city_state_row",
+        "weight": 1,
       },
       "maxLength": 255,
       "placeholder": {
@@ -2181,6 +2300,7 @@ exports[`golden schemas (recorded config) > the full union in the US has the ema
           "value": 255,
         },
       ],
+      "scope": "billing",
     },
     {
       "autocomplete": "billing address-level1",
@@ -2190,6 +2310,10 @@ exports[`golden schemas (recorded config) > the full union in the US has the ema
       "label": {
         "key": "stateLabel",
         "text": "State/Province",
+      },
+      "layout": {
+        "row": "billing_city_state_row",
+        "weight": 1,
       },
       "maxLength": 255,
       "placeholder": {
@@ -2206,6 +2330,7 @@ exports[`golden schemas (recorded config) > the full union in the US has the ema
           "value": 255,
         },
       ],
+      "scope": "billing",
     },
     {
       "autocomplete": "billing country",
@@ -2215,6 +2340,10 @@ exports[`golden schemas (recorded config) > the full union in the US has the ema
       "label": {
         "key": "countryLabel",
         "text": "Country",
+      },
+      "layout": {
+        "row": "billing_country_postal_row",
+        "weight": 1,
       },
       "maxLength": 255,
       "options": [
@@ -2980,6 +3109,7 @@ exports[`golden schemas (recorded config) > the full union in the US has the ema
           "value": 255,
         },
       ],
+      "scope": "billing",
     },
     {
       "autocomplete": "billing postal-code",
@@ -2989,6 +3119,10 @@ exports[`golden schemas (recorded config) > the full union in the US has the ema
       "label": {
         "key": "postalCodeLabel",
         "text": "ZIP/Postal Code",
+      },
+      "layout": {
+        "row": "billing_country_postal_row",
+        "weight": 1,
       },
       "maxLength": 255,
       "placeholder": {
@@ -3005,6 +3139,7 @@ exports[`golden schemas (recorded config) > the full union in the US has the ema
           "value": 255,
         },
       ],
+      "scope": "billing",
     },
   ],
   "paymentMethodType": "card",

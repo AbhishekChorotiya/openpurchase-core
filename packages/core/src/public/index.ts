@@ -24,6 +24,10 @@ export type {
 } from "./appearance.js";
 export type { CardBrand } from "./card-brand.js";
 export type {
+  AddressElement,
+  AddressElementChangeEvent,
+  AddressElementOptions,
+  AddressElementUpdateOptions,
   CardCvcOptions,
   CardElement,
   CardElementChangeEvent,
@@ -37,6 +41,7 @@ export type {
   CardNumberOptions,
   CardNumberUpdateOptions,
   Elements,
+  ElementType,
   ElementUpdateOptions,
   MountTarget,
   SecureFieldElement,

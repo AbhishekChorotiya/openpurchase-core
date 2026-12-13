@@ -1,5 +1,5 @@
-// Attribute table: one row per `dynamic_fields.<base>._<attribute>` the decoder reads. Everything else (layout,
-// keyboard type, input format) is renderer business and ignored in step 1.
+// Attribute table: one row per `dynamic_fields.<base>._<attribute>` the decoder reads. Everything else (keyboard type, input
+// format) is renderer business and ignored; the layout row and width ratio travel as `FieldLayout`.
 
 export interface RawAttributes {
   readonly isRequired: boolean;
@@ -18,6 +18,8 @@ export interface RawAttributes {
   readonly labelText?: string;
   readonly placeholderKey?: string;
   readonly placeholderText?: string;
+  readonly layoutRowId?: string;
+  readonly layoutWidthRatio?: number;
 }
 
 const DEFAULT_ORDER = 1000;
@@ -62,10 +64,13 @@ export function readAttributes(get: (attribute: string) => unknown): RawAttribut
     ["labelText", "default_label_text"],
     ["placeholderKey", "placeholder_localization_key"],
     ["placeholderText", "default_placeholder_text"],
+    ["layoutRowId", "layout_row_id"],
   ];
   for (const [key, attribute] of optional) {
     const value = asString(get(attribute));
     if (value !== undefined) Object.assign(out, { [key]: value });
   }
+  const ratio = get("layout_width_ratio");
+  if (typeof ratio === "number") out.layoutWidthRatio = ratio;
   return out;
 }

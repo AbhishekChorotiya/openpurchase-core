@@ -1,6 +1,7 @@
 // Turns the engine's schema into the public one: resolved label strings, country names, options in the reader's order.
 // Pure and shared with the other platforms: the caller supplies the catalog and the locale rules in `FormLabels`.
 // SECURITY: reads the schema only, which holds no value of the customer or the payment.
+import type { FieldLayout } from "../forms/types.js";
 import type { FormField, FormSchema } from "../public/form-schema.js";
 import type { InternalFormField, InternalFormSchema } from "./form-api.js";
 
@@ -14,19 +15,49 @@ export interface FormLabels {
   compare(a: string, b: string): number;
 }
 
+/** A public field plus the layout hint; only the SDK's own frames get it, never `getFormSchema`. */
+export type ProjectedField = FormField & { readonly layout?: FieldLayout };
+
+/** The public schema shape with projected fields: what an SDK frame renders. */
+export type ProjectedSchema = Omit<FormSchema, "fields"> & {
+  readonly fields: readonly ProjectedField[];
+};
+
 export function localizeFormSchema(schema: InternalFormSchema, labels: FormLabels): FormSchema {
   return { ...schema, fields: schema.fields.map((field) => localizeField(field, labels)) };
 }
 
-function localizeField(field: InternalFormField, labels: FormLabels): FormField {
-  const { label, placeholder, options, ...rest } = field;
+/** Like `localizeFormSchema`, but keeps each field's layout hint for the form frame. */
+export function localizeProjectionSchema(
+  schema: InternalFormSchema,
+  labels: FormLabels,
+): ProjectedSchema {
   return {
-    ...rest,
+    ...schema,
+    fields: schema.fields.map((field) => ({
+      ...localizeField(field, labels),
+      ...(field.layout !== undefined && { layout: field.layout }),
+    })),
+  };
+}
+
+// Public keys are listed one by one: `scope`, `layout` and any later engine detail never reach `getFormSchema`.
+function localizeField(field: InternalFormField, labels: FormLabels): FormField {
+  const { label, placeholder, options } = field;
+  return {
+    id: field.id,
+    kind: field.kind,
+    required: field.required,
     label: labels.label(field.id, label.text),
     ...(placeholder !== undefined && {
       placeholder: labels.placeholder(field.id, placeholder.text),
     }),
     ...(options !== undefined && { options: localizeOptions(field, options, labels) }),
+    ...(field.autocomplete !== undefined && { autocomplete: field.autocomplete }),
+    ...(field.maxLength !== undefined && { maxLength: field.maxLength }),
+    rules: field.rules,
+    ...(field.composes !== undefined && { composes: field.composes }),
+    ...(field.group !== undefined && { group: field.group }),
   };
 }
 

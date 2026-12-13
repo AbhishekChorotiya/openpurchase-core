@@ -1,4 +1,4 @@
-// Values to confirm-body writes (doc 24 section 7). One of the two places that reveal sealed values.
+// Values to confirm-body writes (doc 24 section 7). One of the places that reveal sealed values (with `validate.ts` and `projectDefaults` below).
 // SECURITY: typed values (highest), visible-field defaults and hidden implicit values are trimmed and normalised;
 // empty values are omitted. Every write is re-checked against the write-path policy.
 import { markSensitive, revealSensitive, type Sensitive } from "../lib/sensitive.js";
@@ -18,10 +18,12 @@ export interface FormWrites {
 export interface FormWritesOptions {
   /** True when the intent already carries a root `email`: it is never overwritten. Default false. */
   readonly intentHasEmail?: boolean;
+  /** Visible ids the customer emptied on purpose: a blank value for one of them is not refilled from a default. */
+  readonly cleared?: ReadonlySet<FieldId>;
 }
 
 /**
- * Chooses typed > defaults > implicit per field, trims, uppercases countries, fans out to every target of a field and
+ * Chooses typed > defaults > implicit per field (a visible id in `cleared` has no default or implicit value), trims, uppercases countries, fans out to every target of a field and
  * omits blanks. Typed values count only for ids of the visible schema; the rest is counted in `ignoredFields`.
  * A target that fails the write-path policy is dropped and counted.
  */
@@ -44,6 +46,8 @@ export function toFormWrites(
   for (const [id, targets] of compiled.targets) {
     const kind = compiled.kinds.get(id) ?? "text";
     const typedValue = visibleIds.has(id) ? pick(typed, id) : undefined;
+    if (typedValue === undefined && visibleIds.has(id) && options.cleared?.has(id) === true)
+      continue;
     const chosen =
       typedValue ?? pickSealed(compiled.defaults, id) ?? pickSealed(compiled.implicit, id);
     if (chosen === undefined) continue;
@@ -70,4 +74,23 @@ function pick(record: Readonly<Record<FieldId, string>>, id: FieldId): string | 
 function pickSealed(sealed: SealedValues, id: FieldId): string | undefined {
   const value = sealed.reveal(id);
   return value === undefined || value.trim().length === 0 ? undefined : value;
+}
+
+/**
+ * The prefilled values of the given visible fields, for the SDK's own form frame (the element shows them and the
+ * customer may edit them). Hidden implicit values are never included. SECURITY: the result is `Sensitive`, so only a
+ * link that allows it can carry it, and the merchant page never gets it.
+ */
+export function projectDefaults(
+  defaults: SealedValues,
+  ids: readonly FieldId[],
+): Sensitive<Readonly<Record<FieldId, string>>> {
+  return markSensitive(
+    Object.fromEntries(
+      ids.flatMap((id) => {
+        const value = defaults.reveal(id);
+        return value === undefined ? [] : [[id, value] as const];
+      }),
+    ),
+  );
 }

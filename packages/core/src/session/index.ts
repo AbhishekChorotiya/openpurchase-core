@@ -22,10 +22,19 @@ export {
 export type {
   FormApiErrors,
   FormApiRequest,
+  FormProjection,
+  FormProjectionRequest,
   InternalFormField,
   InternalFormSchema,
 } from "./form-api.js";
-export { type FormLabels, localizeFormSchema } from "./localize-form.js";
+export type { FormError } from "../forms/types.js";
+export {
+  type FormLabels,
+  localizeFormSchema,
+  localizeProjectionSchema,
+  type ProjectedField,
+  type ProjectedSchema,
+} from "./localize-form.js";
 export type { SdkConfigState } from "./sdk-config-slot.js";
 export type { ReadableStore } from "./snapshot-store.js";
 export type { SessionSnapshot } from "./snapshot.js";

@@ -1,6 +1,11 @@
 import { fieldIdOfTarget, parseTarget } from "../../../forms/write-path.js";
-import { type FieldConfigEvent, type FieldKind, type FieldSpec } from "../../../forms/types.js";
-import { readAttributes } from "./attributes.js";
+import {
+  type FieldConfigEvent,
+  type FieldKind,
+  type FieldLayout,
+  type FieldSpec,
+} from "../../../forms/types.js";
+import { type RawAttributes, readAttributes } from "./attributes.js";
 import { COUNTRY_ALPHA2 } from "./country-alpha2.js";
 import { lookupKind } from "./kinds.js";
 import { decodeRules } from "./rules.js";
@@ -45,6 +50,18 @@ function normalizeOptions(raw: readonly string[], kind: FieldKind): OptionsResul
     seen.add(value);
   }
   return { options: [...seen], dropped };
+}
+
+const MAX_LAYOUT_ROW_LENGTH = 64;
+const MAX_LAYOUT_WEIGHT = 4;
+
+// A row id past the cap is a malformed hint: no layout. A missing or out-of-range ratio is one share of the row.
+function layoutOf(attrs: RawAttributes): FieldLayout | undefined {
+  const { layoutRowId: row, layoutWidthRatio: ratio } = attrs;
+  if (row === undefined || row.length > MAX_LAYOUT_ROW_LENGTH) return undefined;
+  const isWeight =
+    ratio !== undefined && Number.isInteger(ratio) && ratio >= 1 && ratio <= MAX_LAYOUT_WEIGHT;
+  return { row, weight: isWeight ? ratio : 1 };
 }
 
 /** Decodes every REQUIRED base (every required field is kept; the builder's denylist decides where it may write) of an evaluated config. Optional fields are not offered (doc 24). */
@@ -100,6 +117,7 @@ export function decodeFields(flat: FlatFieldsView): DecodeResult {
     const normalized = normalizeOptions(rawOptions, kind);
     counts.droppedCountries += normalized.dropped;
 
+    const layout = layoutOf(attrs);
     fields.push({
       id,
       target,
@@ -111,6 +129,7 @@ export function decodeFields(flat: FlatFieldsView): DecodeResult {
       rules,
       maxLength: attrs.maxLength,
       ...(attrs.autocomplete === undefined ? {} : { autocomplete: attrs.autocomplete }),
+      ...(layout === undefined ? {} : { layout }),
       label: {
         ...(attrs.labelKey === undefined ? {} : { key: attrs.labelKey }),
         text: attrs.labelText ?? id,

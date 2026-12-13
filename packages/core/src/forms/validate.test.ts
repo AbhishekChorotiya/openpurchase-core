@@ -15,6 +15,7 @@ function field(patch: Partial<FormField> = {}): FormField {
     label: { text: "F" },
     rules: [{ rule: "required" }, { rule: "max_length", value: 10 }],
     maxLength: 10,
+    scope: "billing",
     ...patch,
   };
 }
@@ -134,11 +135,53 @@ describe("validateForm", () => {
     expect(validateForm(only, sensitiveRecord({}), defaults)).toEqual([]);
   });
 
+  it("does not let a default stand in for a field the customer cleared", () => {
+    const defaults = new SealedValues([["a", SENTINEL]]);
+    expect(
+      validateForm(schema, sensitiveRecord({ b: "a@b.co" }), defaults, new Set(["a"])),
+    ).toEqual([{ field: "a", code: "field_required", rule: "required" }]);
+  });
+
   it("ignores inherited keys and passes valid values", () => {
     expect(validateForm(schema, sensitiveRecord({ a: "x", b: "a@b.co" }))).toEqual([]);
     expect(
       validateForm({ ...schema, fields: [field({ id: "toString" })] }, sensitiveRecord({})),
     ).toHaveLength(1);
+  });
+});
+
+describe("a public-shaped field", () => {
+  // The form frame validates the schema it was sent: labels are plain strings and there is no scope.
+  const publicField = {
+    id: "p",
+    kind: "email",
+    required: true,
+    label: "Email",
+    maxLength: 20,
+    rules: [{ rule: "required" }, { rule: "email" }],
+    options: [{ value: "a@b.co", label: "A" }],
+  } as const;
+  const internal = field({
+    id: "p",
+    kind: "email",
+    maxLength: 20,
+    rules: [{ rule: "required" }, { rule: "email" }],
+    options: [{ value: "a@b.co" }],
+  });
+
+  it.each(["", "nope", "a@b.co", "c@d.co"])("gives the same result as the engine's for %j", (v) => {
+    expect(validateValue(publicField, markSensitive(v))).toEqual(
+      validateValue(internal, markSensitive(v)),
+    );
+    expect(validateForm({ fields: [publicField] }, sensitiveRecord({ p: v }))).toEqual(
+      validateForm({ fields: [internal] }, sensitiveRecord({ p: v })),
+    );
+  });
+
+  it("never puts the value in an error", () => {
+    const errors = validateForm({ fields: [publicField] }, sensitiveRecord({ p: SENTINEL }));
+    expect(errors).toHaveLength(1);
+    expect(JSON.stringify(errors)).not.toContain(SENTINEL);
   });
 });
 

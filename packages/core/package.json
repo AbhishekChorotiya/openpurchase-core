@@ -18,6 +18,7 @@
     "./lib": "./src/lib/index.ts",
     "./api": "./src/api/index.ts",
     "./session": "./src/session/index.ts",
+    "./forms": "./src/forms/validate.ts",
     "./telemetry": "./src/telemetry/index.ts",
     "./package.json": "./package.json"
   },

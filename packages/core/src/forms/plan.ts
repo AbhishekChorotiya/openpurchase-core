@@ -9,6 +9,7 @@ import {
   defaultRules,
   EMAIL_INPUT_ID,
   groupOf,
+  scopeOf,
   toInputSpecs,
   type InputSpec,
 } from "./semantics.js";
@@ -211,5 +212,7 @@ function toField(spec: InputSpec): FormField {
     rules,
     ...(composes.length > 0 ? { composes } : {}),
     ...(group !== undefined ? { group } : {}),
+    scope: scopeOf(spec.id),
+    ...(spec.layout !== undefined ? { layout: spec.layout } : {}),
   };
 }

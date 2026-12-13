@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { defaultRules, groupOf, inputIdOf, toInputSpecs } from "./semantics.js";
+import { defaultRules, groupOf, inputIdOf, scopeOf, toInputSpecs } from "./semantics.js";
 import { spec } from "./test-helpers.js";
 
 describe("groupOf", () => {
@@ -16,6 +16,22 @@ describe("groupOf", () => {
     ["shipping.email", undefined],
   ])("%s -> %s", (id, group) => {
     expect(groupOf(id)).toBe(group);
+  });
+});
+
+describe("scopeOf", () => {
+  it.each([
+    ["billing.address.first_name", "billing"],
+    ["billing.address.line1", "billing"],
+    ["billing.phone.number", "billing"],
+    ["email", "billing"],
+    ["shipping.address.line1", "shipping"],
+    ["shipping.phone.number", "shipping"],
+    ["shipping.email", "shipping"],
+    ["customer.date_of_birth", "other"],
+    ["description", "other"],
+  ])("%s -> %s", (id, scope) => {
+    expect(scopeOf(id)).toBe(scope);
   });
 });
 
@@ -41,6 +57,14 @@ describe("email fan-out", () => {
     const inputs = toInputSpecs([spec("billing.email", { kind: "email" })]);
     expect(inputs.map((i) => i.id)).toEqual(["email"]);
     expect(inputs[0]?.members.map((m) => m.id)).toEqual(["billing.email"]);
+  });
+
+  it("takes the layout of the first spec of a fan-out input", () => {
+    const inputs = toInputSpecs([
+      spec("billing.email", { layout: { row: "email_row", weight: 2 } }),
+      spec("email", { layout: { row: "other_row", weight: 1 } }),
+    ]);
+    expect(inputs[0]?.layout).toEqual({ row: "email_row", weight: 2 });
   });
 
   it("does not duplicate a member listed twice", () => {

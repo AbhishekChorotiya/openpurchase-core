@@ -1,6 +1,7 @@
 // The headless form calls inside a real session engine over a fake HttpPort: schema, validation, state checks.
 import { describe, expect, it } from "vitest";
 
+import { revealSensitive } from "../lib/sensitive.js";
 import { e1Body, e2Body, json, startEngine } from "./forms-harness.js";
 
 const SENTINEL = "SENTINEL_PREFILL_7f3a";
@@ -211,5 +212,101 @@ describe("validateForm", () => {
     expect(logs.at(-1)).toMatchObject({ name: "forms.api_called" });
     expect(JSON.stringify(logs)).not.toContain("Lovelace");
     engine.destroy();
+  });
+});
+
+describe("formProjection", () => {
+  const billing = { mode: "billing" } as const;
+  const intent = { billing: { address: { country: "US" } } };
+
+  it("lists the visible fields with their layout and scope, without a new request", async () => {
+    const { engine, requests, e2Requests } = await startEngine();
+    const before = requests.length;
+    const { schema, defaults } = await engine.formProjection(billing);
+    expect(schema).toMatchObject({ complete: true, dependsOnCountry: "billing.address.country" });
+    expect(ids(schema)).toEqual(ids(await engine.formSchema({ paymentMethodType: "card" })));
+    expect(schema.fields.every((field) => field.scope === "billing")).toBe(true);
+    expect(schema.fields.find((field) => field.id === "billing.address.city")?.layout).toEqual({
+      row: "billing_city_state_row",
+      weight: 1,
+    });
+    expect(revealSensitive(defaults)).toEqual({});
+    expect(requests).toHaveLength(before);
+    expect(e2Requests).toHaveLength(1);
+    engine.destroy();
+  });
+
+  it("gives the defaults of shown fields only, never the hidden prefilled values", async () => {
+    const logs: { name: string; attributes: unknown }[] = [];
+    const { engine } = await startEngine({
+      e1: () =>
+        json(
+          200,
+          e1Body({
+            email: `${SENTINEL}@example.com`,
+            billing: { address: { first_name: SENTINEL, country: "US" } },
+          }),
+        ),
+      logs,
+    });
+    const { schema, defaults } = await engine.formProjection(billing);
+    // The first name is prefilled and its group is shown, so it is a default; the hidden email is not.
+    expect(ids(schema)).toContain("billing.address.first_name");
+    expect(ids(schema)).not.toContain("email");
+    expect(revealSensitive(defaults)).toEqual({
+      "billing.address.first_name": SENTINEL,
+      "billing.address.country": "US",
+    });
+    expect(JSON.stringify(schema)).not.toContain(SENTINEL);
+    expect(JSON.stringify(logs)).not.toContain(SENTINEL);
+    expect(logs.filter((log) => log.name === "forms.api_called").at(-1)?.attributes).toEqual({
+      method: "projection",
+      field_count: schema.fields.length,
+      error_count: 0,
+      is_complete: true,
+      is_country_override_ignored: false,
+    });
+    engine.destroy();
+  });
+
+  it("applies the country override like getFormSchema, and ignores it without a country field", async () => {
+    const { engine } = await startEngine({ e1: () => json(200, e1Body(intent)) });
+    const us = await engine.formProjection(billing);
+    const de = await engine.formProjection({ ...billing, country: "de" });
+    expect(ids(us.schema)).toContain("billing.address.state");
+    expect(ids(de.schema)).not.toContain("billing.address.state");
+    expect(ids(de.schema)).toEqual(
+      ids(await engine.formSchema({ paymentMethodType: "card", billingCountry: "de" })),
+    );
+    // Not two letters: no override.
+    expect(ids((await engine.formProjection({ ...billing, country: "USA" })).schema)).toEqual(
+      ids(us.schema),
+    );
+    engine.destroy();
+
+    const stripe = await startEngine({ e2: json(200, e2Body("stripe")) });
+    const plain = await stripe.engine.formProjection(billing);
+    expect(await stripe.engine.formProjection({ ...billing, country: "DE" })).toEqual(plain);
+    stripe.engine.destroy();
+  });
+
+  it("is empty without a usable E2 and for an ended session, and throws once destroyed", async () => {
+    const down = await startEngine({ e2: json(500, {}) });
+    expect((await down.engine.formProjection(billing)).schema).toMatchObject({
+      complete: false,
+      fields: [],
+    });
+    down.engine.destroy();
+
+    const { engine } = await startEngine({ e2: json(200, e2Body()) });
+    await engine.confirm();
+    expect(engine.snapshot.getState().state).toBe("completed");
+    const ended = await engine.formProjection(billing);
+    expect(ended.schema).toMatchObject({ complete: true, fields: [] });
+    expect(revealSensitive(ended.defaults)).toEqual({});
+    engine.destroy();
+    await expect(engine.formProjection(billing)).rejects.toMatchObject({
+      code: "session_destroyed",
+    });
   });
 });

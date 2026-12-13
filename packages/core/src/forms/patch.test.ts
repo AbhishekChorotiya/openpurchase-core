@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { toFormWrites } from "./patch.js";
+import { projectDefaults, toFormWrites } from "./patch.js";
 import { planForm } from "./plan.js";
+import { revealSensitive } from "../lib/sensitive.js";
 import { prefillOf, sensitiveRecord, spec, ZERO_DIAGNOSTICS } from "./test-helpers.js";
 
 import type { CompiledForm, FieldSpec } from "./types.js";
@@ -100,6 +101,27 @@ describe("toFormWrites", () => {
     ]);
   });
 
+  it("does not refill a visible field the customer cleared, and still fills the others", () => {
+    const c = compile(
+      [
+        spec("billing.address.line2", {
+          renderWhenPrefilled: true,
+          rules: [{ rule: "max_length", value: 255 }],
+        }),
+        spec("billing.address.line1", { renderWhenPrefilled: true }),
+      ],
+      { "billing.address.line2": "Flat 4", "billing.address.line1": "Default St" },
+    );
+    const out = toFormWrites(c, sensitiveRecord({ "billing.address.line2": "" }), {
+      cleared: new Set(["billing.address.line2"]),
+    });
+    expect(out.writes.map((w) => [w.path.join("."), w.value.reveal()])).toEqual([
+      ["payment_method_data.billing.address.line1", "Default St"],
+    ]);
+    // Without the marker a blank value still falls back to the default.
+    expect(flat(c, { "billing.address.line2": "" }).writes).toHaveLength(2);
+  });
+
   it("ignores and counts typed values for hidden (implicit) fields", () => {
     const c = compile([spec("billing.address.line1")], { "billing.address.line1": "Implicit St" });
     const out = flat(c, { "billing.address.line1": "Typed Rd" });
@@ -154,5 +176,24 @@ describe("toFormWrites", () => {
     );
     expect(out.writes[0]?.value.reveal()).toBe("SENTINEL-VALUE-123");
     expect(JSON.stringify(out.writes)).not.toContain("SENTINEL");
+  });
+});
+
+describe("projectDefaults", () => {
+  it("gives the defaults of the listed ids only, never hidden implicit values", () => {
+    const c = compile(
+      [
+        spec("billing.address.line1", { renderWhenPrefilled: true }),
+        spec("billing.address.city", { renderWhenPrefilled: true }),
+        spec("billing.phone.number"),
+      ],
+      {
+        "billing.address.line1": "1 Main",
+        "billing.address.city": "Berlin",
+        "billing.phone.number": "+4915112345678",
+      },
+    );
+    const shown = projectDefaults(c.defaults, ["billing.address.line1", "billing.phone.number"]);
+    expect(revealSensitive(shown)).toEqual({ "billing.address.line1": "1 Main" });
   });
 });

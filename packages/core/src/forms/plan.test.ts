@@ -328,6 +328,23 @@ describe("missing, schema and diagnostics", () => {
     expect(c.schema.fields[0]?.options).toEqual([{ value: "DE" }, { value: "US" }]);
   });
 
+  it("sets a typed scope on every field and carries the config layout", () => {
+    const c = plan([
+      spec("billing.address.line1", { order: 1, layout: { row: "r1", weight: 2 } }),
+      spec("shipping.email", { order: 2 }),
+      spec("customer.date_of_birth", { order: 3 }),
+      spec("billing.email", { order: 4, kind: "email" }),
+    ]);
+    expect(c.schema.fields.map((f) => [f.id, f.scope])).toEqual([
+      ["billing.address.line1", "billing"],
+      ["shipping.email", "shipping"],
+      ["customer.date_of_birth", "other"],
+      ["email", "billing"],
+    ]);
+    expect(c.schema.fields[0]?.layout).toEqual({ row: "r1", weight: 2 });
+    expect(c.schema.fields[1]).not.toHaveProperty("layout");
+  });
+
   it("never puts a prefilled value in the schema or diagnostics", () => {
     const c = plan([...NAME, spec("billing.address.line1", { renderWhenPrefilled: true })], {
       "billing.address.first_name": SENTINEL,

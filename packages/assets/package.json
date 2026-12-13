@@ -20,6 +20,12 @@
     "./locales/ar.json": "./locales/ar.json",
     "./locales/en.forms.json": "./locales/en.forms.json",
     "./locales/ar.forms.json": "./locales/ar.forms.json",
+    "./locales/en.address.json": "./locales/en.address.json",
+    "./locales/ar.address.json": "./locales/ar.address.json",
+    "./dial-codes.json": "./dial-codes.json",
+    "./subdivisions/us.json": "./subdivisions/us.json",
+    "./subdivisions/ca.json": "./subdivisions/ca.json",
+    "./subdivisions/au.json": "./subdivisions/au.json",
     "./locales/en.errors.json": "./dist/locales/en.errors.json",
     "./locales/ar.errors.json": "./dist/locales/ar.errors.json",
     "./package.json": "./package.json"

@@ -3,7 +3,15 @@
 import { markSensitive, revealSensitive, type Sensitive } from "../lib/sensitive.js";
 import { compileSafeRegex } from "./regex-guard.js";
 import type { SealedValues } from "./sealed.js";
-import type { FieldId, FieldKind, FormError, FormField, FormSchema, RuleRef } from "./types.js";
+import type { FieldId, FieldKind, FormError, FormField, RuleRef } from "./types.js";
+
+export type { FormError };
+
+/** The part of a field that validation reads: the engine's field and the public one both fit. */
+export type ValidatableField = Pick<
+  FormField,
+  "id" | "kind" | "required" | "maxLength" | "rules" | "options"
+>;
 
 const EMAIL_MAX_LENGTH = 254;
 const EMAIL_SHAPE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/u;
@@ -61,7 +69,7 @@ function invalid(field: FieldId, rule: string): FormError {
  * list. Returns the first failure. A blank optional value passes.
  */
 export function validateValue(
-  field: FormField,
+  field: ValidatableField,
   raw: Sensitive<string> | undefined,
 ): FormError | undefined {
   if (raw === undefined || isBlank(raw)) {
@@ -110,17 +118,23 @@ function matchesPattern(pattern: string, value: string): boolean {
 /**
  * Validates typed values against the visible fields, in schema order. A blank typed value with a default (a prefilled
  * value that is shown) counts as filled: the default satisfies `required` only and no other rule is applied to it, so
- * an error never reveals that a default exists and is invalid. Never includes values in the result.
+ * an error never reveals that a default exists and is invalid. A field in `cleared` (the customer emptied it) has no default to fall back on. Never includes values in the result.
  */
 export function validateForm(
-  schema: FormSchema,
+  schema: { readonly fields: readonly ValidatableField[] },
   values: Sensitive<Readonly<Record<FieldId, string>>>,
   defaults?: SealedValues,
+  cleared?: ReadonlySet<FieldId>,
 ): readonly FormError[] {
   const errors: FormError[] = [];
   for (const field of schema.fields) {
     const typed = lookupValue(values, field.id);
-    if (isBlank(typed) && defaults?.reveal(field.id) !== undefined) continue;
+    if (
+      isBlank(typed) &&
+      defaults?.reveal(field.id) !== undefined &&
+      cleared?.has(field.id) !== true
+    )
+      continue;
     const error = validateValue(field, typed);
     if (error) errors.push(error);
   }

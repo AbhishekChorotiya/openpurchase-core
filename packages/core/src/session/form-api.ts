@@ -3,9 +3,10 @@
 // SECURITY: values and the country are sealed as soon as they enter; schema and errors hold ids, codes and labels only.
 import type { PaymentMethodList } from "../api/readers/payment-method-list.js";
 import { IntegrationError } from "../errors/integration-error.js";
-import { type CompiledForm, type FieldId } from "../forms/types.js";
+import { projectDefaults } from "../forms/patch.js";
+import { type CompiledForm, type FieldId, type FieldScope } from "../forms/types.js";
 import { validateForm } from "../forms/validate.js";
-import { markSensitive } from "../lib/sensitive.js";
+import { markSensitive, type Sensitive } from "../lib/sensitive.js";
 import type { SessionState } from "../public/payment-session.js";
 import { type Logger } from "../telemetry/logger.js";
 import { safe } from "../telemetry/safe-string.js";
@@ -27,12 +28,31 @@ export interface FormApiRequest {
   readonly savedPaymentMethodId?: string;
 }
 
+export interface FormProjectionRequest {
+  /** Which address the SDK's form frame collects. Only `billing` exists; `shipping` would widen this. */
+  readonly mode: "billing";
+  /** ISO 3166-1 alpha-2 typed in the frame's country field; the same override rules as `billingCountry`. */
+  readonly country?: string;
+}
+
+/**
+ * What the SDK's own form frame renders: engine labels (`localizeProjectionSchema` localizes them) and the prefilled
+ * values of the shown fields. Internal to the SDK: it is not on `PaymentSession`, because the defaults are prefill.
+ */
+export interface FormProjection {
+  readonly schema: InternalFormSchema;
+  /** Prefilled values of the fields in `schema`, by id. SECURITY: `Sensitive`, for a sibling link only. */
+  readonly defaults: Sensitive<Readonly<Record<FieldId, string>>>;
+}
+
 /** By field id; ids, codes and rule ids only. */
 export type FormApiErrors = Readonly<
   Record<FieldId, { readonly code: "field_required" | "field_invalid"; readonly rule?: string }>
 >;
 
 export interface FormApi {
+  /** Never throws for an unavailable method or an ended session: the answer is an empty form. */
+  formProjection(request: FormProjectionRequest): Promise<FormProjection>;
   formSchema(request: FormApiRequest): Promise<InternalFormSchema>;
   validateForm(
     request: Omit<FormApiRequest, "billingCountry"> & {
@@ -49,7 +69,13 @@ export interface FormApiDeps {
   readonly logger: Logger;
 }
 
-type Method = "getFormSchema" | "validateForm";
+type Method = "getFormSchema" | "validateForm" | "formProjection";
+
+// Fields a mode shows: its own address and contact fields plus the ones that belong to neither address (the customer's
+// email-less details such as date of birth), because the frame is their only SDK UI. Shipping fields are never shown.
+const MODE_SCOPES: Record<FormProjectionRequest["mode"], ReadonlySet<FieldScope>> = {
+  billing: new Set<FieldScope>(["billing", "other"]),
+};
 
 const COUNTRY_CODE = /^[A-Za-z]{2}$/u;
 
@@ -95,7 +121,7 @@ export function createFormApi(deps: FormApiDeps): FormApi {
   };
 
   const log = (attributes: {
-    method: "schema" | "validate";
+    method: "schema" | "validate" | "projection";
     fieldCount: number;
     errorCount: number;
     isComplete: boolean;
@@ -110,7 +136,75 @@ export function createFormApi(deps: FormApiDeps): FormApi {
     });
   };
 
+  // The override is a stand-in for a typed country: without a country input there is none to stand in for.
+  const compileWithCountry = async (
+    found: { list: PaymentMethodList; cardType: string | undefined },
+    billingCountry: string | undefined,
+  ): Promise<{ compiled: CompiledForm; isOverrideIgnored: boolean }> => {
+    const compile = (country: string | undefined): Promise<CompiledForm> =>
+      forms.compile(
+        {
+          paymentMethod: "card",
+          mandateType: mandateOf(found.list),
+          billingCountry: country === undefined ? undefined : markSensitive(country),
+        },
+        { cardType: found.cardType, forSchema: true },
+      );
+    const compiled = await compile(billingCountry);
+    if (
+      billingCountry !== undefined &&
+      slot.state().status === "ready" &&
+      !compiled.schema.fields.some((field) => field.id === COUNTRY_FIELD)
+    ) {
+      return { compiled: await compile(undefined), isOverrideIgnored: true };
+    }
+    return { compiled, isOverrideIgnored: false };
+  };
+
   return {
+    async formProjection(request) {
+      assertAlive("formProjection");
+      const { country } = request;
+      const list = hasEnded() ? undefined : getList();
+      let projection: FormProjection = {
+        schema: emptySchema("card"),
+        defaults: markSensitive({}),
+      };
+      let isIgnored = false;
+      if (list?.paymentMethods.some((listed) => listed.type === "card") === true) {
+        const override = country !== undefined && COUNTRY_CODE.test(country) ? country : undefined;
+        const { compiled, isOverrideIgnored } = await compileWithCountry(
+          { list, cardType: undefined },
+          override,
+        );
+        isIgnored = isOverrideIgnored;
+        assertAlive("formProjection");
+        if (!hasEnded()) {
+          const scopes = MODE_SCOPES[request.mode];
+          const fields = compiled.schema.fields.filter((field) => scopes.has(field.scope));
+          projection = {
+            schema: {
+              ...compiled.schema,
+              complete: slot.state().status === "ready",
+              fields,
+            },
+            defaults: projectDefaults(
+              compiled.defaults,
+              fields.map((field) => field.id),
+            ),
+          };
+        }
+      }
+      log({
+        method: "projection",
+        fieldCount: projection.schema.fields.length,
+        errorCount: 0,
+        isComplete: projection.schema.complete,
+        isCountryOverrideIgnored: isIgnored,
+      });
+      return projection;
+    },
+
     async formSchema(request) {
       const { billingCountry } = request;
       if (billingCountry !== undefined && !COUNTRY_CODE.test(billingCountry)) {
@@ -123,25 +217,8 @@ export function createFormApi(deps: FormApiDeps): FormApi {
       let schema = emptySchema(request.paymentMethodType);
       let isIgnored = false;
       if (found !== undefined) {
-        const compile = (country: string | undefined): Promise<CompiledForm> =>
-          forms.compile(
-            {
-              paymentMethod: "card",
-              mandateType: mandateOf(found.list),
-              billingCountry: country === undefined ? undefined : markSensitive(country),
-            },
-            { cardType: found.cardType, forSchema: true },
-          );
-        let compiled = await compile(billingCountry);
-        // The override is a stand-in for a typed country: without a country input there is none to stand in for.
-        if (
-          billingCountry !== undefined &&
-          slot.state().status === "ready" &&
-          !compiled.schema.fields.some((field) => field.id === COUNTRY_FIELD)
-        ) {
-          isIgnored = true;
-          compiled = await compile(undefined);
-        }
+        const { compiled, isOverrideIgnored } = await compileWithCountry(found, billingCountry);
+        isIgnored = isOverrideIgnored;
         assertAlive("getFormSchema");
         if (!hasEnded()) {
           schema = { ...compiled.schema, complete: slot.state().status === "ready" };

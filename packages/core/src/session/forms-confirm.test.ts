@@ -2,6 +2,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { SensitiveIntentPrefill } from "../api/readers/intent-prefill.js";
+import type { FormError } from "../forms/types.js";
 import { markSensitive } from "../lib/sensitive.js";
 import { confirmBodies, e1Body, e2Body, json, startEngine } from "./forms-harness.js";
 
@@ -218,6 +219,29 @@ describe("enforcement", () => {
     engine.destroy();
   });
 
+  it("on: a prefilled shown field the customer cleared is neither refilled nor accepted as filled", async () => {
+    const { engine, requests } = await startEngine({
+      e1: () => json(200, e1Body({ billing: { address: { first_name: "Grace" } } })),
+      e2: json(200, e2Body("cybersource")),
+    });
+    const blank = values({ "billing.address.first_name": "" });
+    const refused = await engine.confirm({
+      forms: { values: blank, cleared: ["billing.address.first_name"] },
+    });
+    expect(refused.error).toMatchObject({
+      code: "field_required",
+      field: "billing.address.first_name",
+    });
+    expect(confirmBodies(requests)).toHaveLength(0);
+    // Without the marker the blank value falls back to the prefill, as headless callers rely on.
+    const refilled = await engine.confirm({ forms: { values: blank } });
+    expect(refilled.status).toBe("succeeded");
+    expect(confirmBodies(requests)[0]?.["payment_method_data"]).toMatchObject({
+      billing: { address: { first_name: "Grace" } },
+    });
+    engine.destroy();
+  });
+
   it("on: complete values go through", async () => {
     const { engine } = await startEngine({
       e2: json(200, e2Body("cybersource")),
@@ -225,6 +249,85 @@ describe("enforcement", () => {
     await expect(engine.confirm({ forms: { values: values() } })).resolves.toMatchObject({
       status: "succeeded",
     });
+    engine.destroy();
+  });
+});
+
+describe("onRefused", () => {
+  const saved = {
+    payment_token: "token_1",
+    payment_method: "card",
+    payment_method_type: "credit",
+    default_payment_method_set: false,
+    requires_cvv: false,
+    payment_method_data: {
+      card: { last4_digits: "4242", expiry_month: "12", expiry_year: "2030", card_network: "Visa" },
+    },
+  };
+  const typedSentinel = "typedSentinel_TYPED_91c2";
+
+  it("is called once with every error in schema order, before the result, with no value", async () => {
+    const calls: (readonly FormError[])[] = [];
+    const collected = { count: 0 };
+    const { engine, requests } = await startEngine({
+      e2: json(200, e2Body("cybersource")),
+      collected,
+    });
+    const result = await engine.confirm({
+      forms: {
+        values: markSensitive({
+          "billing.address.first_name": typedSentinel,
+          email: typedSentinel,
+        }),
+        onRefused: (errors) => {
+          calls.push(errors);
+        },
+      },
+    });
+    expect(calls).toHaveLength(1);
+    const [errors] = calls;
+    expect(errors?.[0]).toEqual({
+      field: "billing.address.last_name",
+      code: "field_required",
+      rule: "required",
+    });
+    expect(errors?.map((error) => error.field)).toEqual([
+      "billing.address.last_name",
+      "email",
+      "billing.address.line1",
+      "billing.address.city",
+      "billing.address.state",
+      "billing.address.country",
+      "billing.address.zip",
+    ]);
+    expect(result.error).toMatchObject({ field: errors?.[0]?.field });
+    expect(JSON.stringify(calls)).not.toContain(typedSentinel);
+    // The refusal costs no card read and no request.
+    expect(collected.count).toBe(0);
+    expect(confirmBodies(requests)).toHaveLength(0);
+    engine.destroy();
+  });
+
+  it("is not called for a success", async () => {
+    const onRefused = vi.fn();
+    const { engine } = await startEngine({ e2: json(200, e2Body("cybersource")) });
+    await engine.confirm({ forms: { values: values(), onRefused } });
+    expect(onRefused).not.toHaveBeenCalled();
+    engine.destroy();
+  });
+
+  it("is not called for a saved card, which is never refused", async () => {
+    const onRefused = vi.fn();
+    const { engine } = await startEngine({
+      e1: () => json(200, e1Body({}, [saved])),
+      e2: json(200, e2Body("cybersource")),
+    });
+    const result = await engine.confirm({
+      paymentMethod: { savedPaymentMethodId: "token_1" },
+      forms: { onRefused },
+    });
+    expect(result.status).toBe("succeeded");
+    expect(onRefused).not.toHaveBeenCalled();
     engine.destroy();
   });
 });

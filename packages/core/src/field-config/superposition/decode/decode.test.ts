@@ -66,6 +66,30 @@ describe("decodeFields", () => {
     expect(fields[0]?.label.text).toBe("billing.address.line1");
   });
 
+  it("reads the layout row and width ratio, and omits the layout without a usable row", () => {
+    const { fields } = decodeFields(
+      flatOf({
+        a: field({ layout_row_id: "row_1", layout_width_ratio: 2 }),
+        b: field({ layout_row_id: "row_1" }),
+        c: field({ layout_row_id: "row_1", layout_width_ratio: 9 }),
+        d: field({ layout_row_id: "row_1", layout_width_ratio: 1.5 }),
+        e: field({ layout_width_ratio: 2 }),
+        f: field({ layout_row_id: "r".repeat(65), layout_width_ratio: 2 }),
+        g: field({ layout_row_id: "  " }),
+      }),
+    );
+    expect(fields.map((f) => f.layout)).toEqual([
+      { row: "row_1", weight: 2 },
+      { row: "row_1", weight: 1 },
+      { row: "row_1", weight: 1 },
+      { row: "row_1", weight: 1 },
+      undefined,
+      undefined,
+      undefined,
+    ]);
+    expect(fields[4]).not.toHaveProperty("layout");
+  });
+
   it("maps kinds, treats name variants alike, skips card kinds, falls back to text", () => {
     const kinds: [string, string | undefined][] = [
       ["FirstName", "name"],

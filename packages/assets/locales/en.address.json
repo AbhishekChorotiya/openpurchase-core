@@ -1,0 +1,7 @@
+{
+  "address.group.label": "Address",
+  "address.phone.group.label": "Phone",
+  "address.select.placeholder": "Select",
+  "address.loading.label": "Loading address fields",
+  "address.errors.summary": "Some address details need attention."
+}

@@ -31,6 +31,15 @@ export type RuleRef =
 /** Atomic groups: any visible member shows the whole group (doc 24 §6). */
 export type FieldGroup = "name" | "address" | "phone" | "shipping_address" | "shipping_phone";
 
+/** Whose data a field collects. Decided once by the planner (`semantics.ts`); consumers filter on it and never test ids. */
+export type FieldScope = "billing" | "shipping" | "other";
+
+/** Config layout hint: fields with the same `row` share a line; `weight` (1 to 4) is the share of the line. */
+export interface FieldLayout {
+  readonly row: string;
+  readonly weight: number;
+}
+
 interface FieldOption {
   readonly value: string;
   readonly label?: string;
@@ -50,6 +59,8 @@ export interface FormField {
   /** Ids that receive this field's value too (email fan-out). */
   readonly composes?: readonly FieldId[];
   readonly group?: FieldGroup;
+  readonly scope: FieldScope;
+  readonly layout?: FieldLayout;
 }
 
 export interface FormSchema {
@@ -157,6 +168,7 @@ export interface FieldSpec {
   readonly autocomplete?: string;
   readonly label: { readonly key?: string; readonly text: string };
   readonly placeholder?: { readonly key?: string; readonly text: string };
+  readonly layout?: FieldLayout;
 }
 
 /** What a provider needs to answer; provider-neutral data derived from E1 and the engine's inputs. */

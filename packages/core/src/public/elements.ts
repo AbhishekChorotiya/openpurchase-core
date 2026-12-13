@@ -2,6 +2,7 @@
 import type { OpErrorCode } from "../errors/codes.js";
 import type { ElementsOptions } from "./appearance.js";
 import type { CardBrand } from "./card-brand.js";
+import type { FieldId, FormValues } from "./form-schema.js";
 
 /** Anything that can be mounted into: an `HTMLElement` is assignable. Keeps core free of the DOM lib. */
 export interface MountTarget {
@@ -141,6 +142,46 @@ export interface SecureFieldElement<TChange, TUpdate = CardFieldUpdateOptions> {
   on(type: "change", listener: (event: TChange) => void): () => void;
 }
 
+/**
+ * Options of `elements.create('address')`.
+ * @since 0.1.0
+ */
+export interface AddressElementOptions {
+  /** Which address the element collects. Only `'billing'` exists yet; shipping arrives later. */
+  readonly mode: "billing";
+  /**
+   * Initial values by field id (the ids of `getFormSchema`), for the fields the element shows. They go to the
+   * element only; ids of fields it does not show are ignored.
+   */
+  readonly defaultValues?: FormValues;
+  /** Shows the fields but ignores input. */
+  readonly disabled?: boolean;
+}
+
+/**
+ * Payload of the address element's `change` event. It never contains the address: values leave the element only
+ * through `confirm()`, so a script on the merchant page cannot read them.
+ * @since 0.1.0
+ */
+export interface AddressElementChangeEvent {
+  /** True when every shown required field is valid. */
+  readonly complete: boolean;
+  /** True when every shown field is blank. */
+  readonly empty: boolean;
+  /** First visible validation problem, if any: the field id and a generic localized text, never a value. */
+  readonly error?: {
+    readonly code: "field_required" | "field_invalid";
+    readonly field: FieldId;
+    readonly message: string;
+  };
+}
+
+/**
+ * Options of `update()` on the address element: every creation option except `mode`, each optional.
+ * @since 0.1.0
+ */
+export type AddressElementUpdateOptions = ElementUpdateOptions<Omit<AddressElementOptions, "mode">>;
+
 /** One of the split card fields: `cardNumber`, `cardExpiry`, `cardCvc` or `cardholderName`. */
 export type CardFieldElement = SecureFieldElement<CardFieldChangeEvent>;
 
@@ -150,8 +191,17 @@ export type CardNumberElement = SecureFieldElement<CardFieldChangeEvent, CardNum
 /** The combined card number, expiry and security code field. */
 export type CardElement = SecureFieldElement<CardElementChangeEvent, CardElementUpdateOptions>;
 
-/** Element types a session can create. */
+/** The billing address element, rendered by the SDK in its own iframe. */
+export type AddressElement = SecureFieldElement<
+  AddressElementChangeEvent,
+  AddressElementUpdateOptions
+>;
+
+/** Card element types a session can create. */
 export type SecureFieldType = "card" | "cardNumber" | "cardExpiry" | "cardCvc" | "cardholderName";
+
+/** Every element type a session can create. */
+export type ElementType = SecureFieldType | "address";
 
 /** Creates the secure input elements of one session. */
 export interface Elements {
@@ -191,4 +241,12 @@ export interface Elements {
    * @since 0.1.0
    */
   create(type: "cardCvc", options?: CardCvcOptions): CardFieldElement;
+  /**
+   * Creates the billing address element: the fields the payment needs, shown by the SDK. A session has at most
+   * one. The address never reaches your page; `confirm()` sends it.
+   * @throws IntegrationError `element_conflict` when the session already has an address element, `invalid_option`
+   * for a missing `mode`, an unknown key or an oversized `defaultValues`
+   * @since 0.1.0
+   */
+  create(type: "address", options: AddressElementOptions): AddressElement;
 }

@@ -117,6 +117,12 @@ describe("golden schemas (recorded config)", () => {
     expect(c.diagnostics.optionsConflicts).toBeGreaterThanOrEqual(0);
   });
 
+  it("scopes every field of the recorded config as billing and gives each a layout row", () => {
+    const c = compile(all, "US");
+    expect(c.schema.fields.map((f) => f.scope)).toEqual(c.schema.fields.map(() => "billing"));
+    expect(c.schema.fields.every((f) => f.layout !== undefined)).toBe(true);
+  });
+
   it("the union in DE has no state field", () => {
     const c = compile(all, "DE");
     expect(ids(c)).not.toContain("billing.address.state");
