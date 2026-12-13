@@ -10,5 +10,7 @@
     "moduleResolution": "nodenext",
     "noEmit": true
   },
+  // Minimal AbortSignal/AbortController typings, since the lib has no DOM.
+  "files": ["./platform-globals.d.ts"],
   "include": ["${configDir}/src"]
 }

@@ -2,6 +2,7 @@
 import { messageListenerRequiresHelper } from "./rules/message-listener-requires-helper.js";
 import { navigationOnlyInLoader } from "./rules/navigation-only-in-loader.js";
 import { noHtmlSinks } from "./rules/no-html-sinks.js";
+import { noRelativeIndexImport } from "./rules/no-relative-index-import.js";
 import { noWildcardTargetOrigin } from "./rules/no-wildcard-target-origin.js";
 import { workaroundRequiresDocs } from "./rules/workaround-requires-docs.js";
 
@@ -11,6 +12,7 @@ export const rules = {
   "message-listener-requires-helper": messageListenerRequiresHelper,
   "workaround-requires-docs": workaroundRequiresDocs,
   "navigation-only-in-loader": navigationOnlyInLoader,
+  "no-relative-index-import": noRelativeIndexImport,
 };
 
 export const plugin = {
@@ -29,6 +31,7 @@ export const configs = {
       "openpurchase/no-html-sinks": "error",
       "openpurchase/message-listener-requires-helper": "error",
       "openpurchase/workaround-requires-docs": "error",
+      "openpurchase/no-relative-index-import": "error",
     },
   },
 };

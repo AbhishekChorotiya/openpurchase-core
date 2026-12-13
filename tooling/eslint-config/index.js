@@ -40,6 +40,34 @@ const namingConvention = [
   { selector: ["objectLiteralProperty", "typeProperty"], format: null },
 ];
 
+// React components are PascalCase functions: the base convention plus `function` and PascalCase consts.
+const reactNamingConvention = namingConvention.flatMap((entry) => {
+  if (typeof entry === "string") return [entry];
+  if (entry.selector === "typeLike") {
+    return [entry, { selector: "function", format: ["camelCase", "PascalCase"] }];
+  }
+  if (Array.isArray(entry.modifiers) && entry.modifiers.includes("global")) {
+    return [{ ...entry, modifiers: ["const"], format: ["camelCase", "PascalCase", "UPPER_CASE"] }];
+  }
+  return [entry];
+});
+
+// React rules: hooks rules on `files`, the PascalCase naming override on `namingFiles` (default: `files`).
+// `reactHooks` is the `eslint-plugin-react-hooks` module: core does not depend on it.
+export function reactConfig({ files, namingFiles = files, reactHooks }) {
+  return [
+    {
+      files,
+      plugins: { "react-hooks": reactHooks },
+      rules: reactHooks.configs.recommended.rules,
+    },
+    {
+      files: namingFiles,
+      rules: { "@typescript-eslint/naming-convention": reactNamingConvention },
+    },
+  ];
+}
+
 export function createConfig({ tsconfigRootDir }) {
   return defineConfig(
     globalIgnores(["**/dist/", "**/coverage/", "**/.turbo/"]),
@@ -72,6 +100,7 @@ export function createConfig({ tsconfigRootDir }) {
     {
       // Ambient declarations describe platform names we do not choose.
       files: ["**/*.d.ts"],
+      extends: [tseslint.configs.disableTypeChecked],
       rules: { "@typescript-eslint/naming-convention": "off" },
     },
     {
@@ -125,7 +154,7 @@ export const platformNeutral = {
 // eslint-module-utils loads a resolver by package name or path.
 const importResolver = fileURLToPath(import.meta.resolve("./import-resolver.js"));
 
-// An element is imported through its barrel (`index.ts`) only; same-element files import directly.
+// Which element may import which; files import the defining module, never a barrel (the plugin's `no-relative-index-import` guards that).
 export function boundaries({ rootPath, elements, rules, policies = [] }) {
   return {
     files: ["**/*.{ts,tsx}"],
@@ -149,7 +178,7 @@ export function boundaries({ rootPath, elements, rules, policies = [] }) {
           policies: [
             ...Object.entries(rules).map(([from, to]) => ({
               from: { element: { type: from } },
-              allow: { to: { element: { type: [...to], fileInternalPath: "index.ts" } } },
+              allow: { to: { element: { type: [...to] } } },
             })),
             ...policies,
           ],
