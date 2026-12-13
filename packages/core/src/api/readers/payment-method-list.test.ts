@@ -5,7 +5,7 @@ import type {
   ClientPaymentMethodsListWire,
   PaymentMethodListIntentDataWire,
   ResponsePaymentMethodsEnabledForClientWire,
-} from "../wire/index.js";
+} from "../wire/client-payment-methods-list.js";
 import { readPaymentMethodList } from "./payment-method-list.js";
 import type { ContractIssue } from "./tolerant.js";
 

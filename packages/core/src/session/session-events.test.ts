@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import type { AvailablePaymentMethod } from "../domain/index.js";
-import type { SavedPaymentMethod } from "../public/index.js";
+import type { AvailablePaymentMethod } from "../domain/payment.js";
+import type { SavedPaymentMethod } from "../public/saved-payment-method.js";
 import { deriveSessionEvents } from "./session-events.js";
 import type { SessionSnapshot } from "./snapshot.js";
 

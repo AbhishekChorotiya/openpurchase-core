@@ -1,14 +1,16 @@
 // Tests for the engine's saved methods snapshot and refresh(): list updates, failures, expiry and overlap rules.
 import { describe, expect, it } from "vitest";
 
-import type { ClockPort, HttpRequest, HttpResponse } from "../ports/index.js";
-import type { Logger } from "../telemetry/index.js";
+import type { ClockPort } from "../ports/clock.js";
+import type { HttpRequest, HttpResponse } from "../ports/http.js";
+import type { Logger } from "../telemetry/logger.js";
 import {
   createSessionEngine,
   type SessionEngine,
   type SessionEngineConfig,
 } from "./create-session-engine.js";
-import { markSensitive, ok } from "../lib/index.js";
+import { markSensitive } from "../lib/sensitive.js";
+import { ok } from "../lib/result.js";
 import type { SecureParts } from "./providers/secure-input.js";
 
 const NOW = 1_700_000_000_000;

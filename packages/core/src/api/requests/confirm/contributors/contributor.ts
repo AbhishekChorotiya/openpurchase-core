@@ -1,5 +1,5 @@
 // The contributor contract of the confirm request builder (doc 28 §4).
-import type { PaymentsConfirmRequestWire } from "../../../wire/index.js";
+import type { PaymentsConfirmRequestWire } from "../../../wire/payments.js";
 import type { ConfirmRequestInput } from "../confirm-request-input.js";
 
 export interface ConfirmContext {

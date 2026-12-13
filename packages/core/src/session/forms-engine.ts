@@ -3,7 +3,8 @@
 // unreadable gives an empty form.
 // SECURITY: the raw config (merchant and profile ids) and the prefill (customer PII) are read here and nowhere else in
 // the session; only counts, field ids, rule ids and kinds are logged (doc 09).
-import type { PaymentMethodList, SdkConfig } from "../api/index.js";
+import type { PaymentMethodList } from "../api/readers/payment-method-list.js";
+import type { SdkConfig } from "../api/readers/sdk-config.js";
 import {
   type CardNetworksByType,
   type CompiledForm,
@@ -13,14 +14,15 @@ import {
   type FieldId,
   type FormDiagnostics,
   type FormRequest,
-  isBlank,
-  lookupValue,
-  planForm,
-} from "../forms/index.js";
-import { createSuperpositionFieldConfig, mandateType } from "../field-config/index.js";
-import type { Sensitive } from "../lib/index.js";
-import type { ClockPort } from "../ports/index.js";
-import { type Logger, safe } from "../telemetry/index.js";
+} from "../forms/types.js";
+import { isBlank, lookupValue } from "../forms/validate.js";
+import { planForm } from "../forms/plan.js";
+import { createSuperpositionFieldConfig } from "../field-config/superposition/provider.js";
+import { mandateType } from "../field-config/superposition/dimensions.js";
+import type { Sensitive } from "../lib/sensitive.js";
+import type { ClockPort } from "../ports/clock.js";
+import { type Logger } from "../telemetry/logger.js";
+import { safe } from "../telemetry/safe-string.js";
 import type { SdkConfigSlot } from "./sdk-config-slot.js";
 
 /** How long a confirm waits for a late E2 before it goes on without extra fields (doc 24 §5). */

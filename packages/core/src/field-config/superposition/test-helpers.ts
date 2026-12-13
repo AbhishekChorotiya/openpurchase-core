@@ -1,6 +1,6 @@
 // Shared builders for the provider's merge and golden tests.
-import { markSensitive, type Sensitive } from "../../lib/index.js";
-import type { FieldSpec, FormDiagnostics, PrefillSource } from "../../forms/index.js";
+import { markSensitive, type Sensitive } from "../../lib/sensitive.js";
+import type { FieldSpec, FormDiagnostics, PrefillSource } from "../../forms/types.js";
 
 export function spec(id: string, patch: Partial<FieldSpec> = {}): FieldSpec {
   const path =

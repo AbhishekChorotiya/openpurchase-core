@@ -1,6 +1,6 @@
 // Abort handling shared by the next-action steps: the signal races, the wait, and what an abort means.
-import type { ClockPort } from "../../ports/index.js";
-import type { Logger } from "../../telemetry/index.js";
+import type { ClockPort } from "../../ports/clock.js";
+import type { Logger } from "../../telemetry/logger.js";
 import { failure } from "./outcome.js";
 import type { NextActionContext, NextActionOutcome } from "./run-next-actions.js";
 

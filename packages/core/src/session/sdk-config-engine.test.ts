@@ -1,9 +1,11 @@
 // Tests for E2 in the session engine: started with E1, never awaited, never an error for the merchant.
 import { describe, expect, it, vi } from "vitest";
 
-import { markSensitive, ok } from "../lib/index.js";
-import type { ClockPort, HttpRequest, HttpResponse } from "../ports/index.js";
-import type { Logger } from "../telemetry/index.js";
+import { markSensitive } from "../lib/sensitive.js";
+import { ok } from "../lib/result.js";
+import type { ClockPort } from "../ports/clock.js";
+import type { HttpRequest, HttpResponse } from "../ports/http.js";
+import type { Logger } from "../telemetry/logger.js";
 import { createSessionEngine, type SessionEngineConfig } from "./create-session-engine.js";
 import type { SecureParts } from "./providers/secure-input.js";
 import { FAKE_CONNECTORS, FAKE_IDS, SDK_CONFIG_BODY } from "./sdk-config-fixture.js";

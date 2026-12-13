@@ -1,7 +1,7 @@
 // The localizer: catalog text over config text, country names in the reader's order, one bad code costs one label.
 import { describe, expect, it } from "vitest";
 
-import type { FormField } from "../public/index.js";
+import type { FormField } from "../public/form-schema.js";
 import type { InternalFormSchema } from "./form-api.js";
 import { type FormLabels, localizeFormSchema } from "./localize-form.js";
 

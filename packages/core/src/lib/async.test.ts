@@ -1,7 +1,7 @@
 // Tests for pausableTimeoutSignal: pause stops the clock, resume restarts it with the time left, the parent aborts it.
 import { describe, expect, it } from "vitest";
 
-import type { ClockPort } from "../ports/index.js";
+import type { ClockPort } from "../ports/clock.js";
 import { pausableTimeoutSignal, TimeoutError } from "./async.js";
 
 function fakeClock() {

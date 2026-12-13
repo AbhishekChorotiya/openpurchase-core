@@ -1,6 +1,6 @@
 // Visibility, prefill and implicit validation (doc 24 section 6). Produces the engine-internal CompiledForm.
 // SECURITY: prefill values stay Sensitive here; they are revealed only by validate.ts helpers.
-import { revealSensitive, type Sensitive } from "../lib/index.js";
+import { revealSensitive, type Sensitive } from "../lib/sensitive.js";
 
 import { SealedValues } from "./sealed.js";
 import { isAllowedWritePath } from "./write-path.js";

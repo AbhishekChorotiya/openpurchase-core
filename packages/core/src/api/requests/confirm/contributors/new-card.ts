@@ -1,5 +1,5 @@
 // Confirm request contributor: the card the customer typed.
-import { revealSensitive } from "../../../../lib/index.js";
+import { revealSensitive } from "../../../../lib/sensitive.js";
 import type { ConfirmContributor } from "./contributor.js";
 
 export const newCardContributor: ConfirmContributor = {

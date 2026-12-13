@@ -1,6 +1,6 @@
 // Connector selection (doc 24 §4): one (payment method type, connector) pair per eligible connector, from the E2
 // `payment_methods` eligibility rules filtered by the E1 card networks of the SAME wire type.
-import type { CardNetworksByType } from "../../forms/index.js";
+import type { CardNetworksByType } from "../../forms/types.js";
 import { cardWireType } from "./dimensions.js";
 import type { ConnectorPair } from "./types.js";
 

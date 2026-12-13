@@ -1,8 +1,9 @@
 // Tests for the confirm request builder: body variants, the key allowlist and the customer_acceptance rules.
 import { describe, expect, it } from "vitest";
 
-import { type FormWrite, SealedValue } from "../../../forms/index.js";
-import { markSensitive } from "../../../lib/index.js";
+import { type FormWrite } from "../../../forms/types.js";
+import { SealedValue } from "../../../forms/sealed.js";
+import { markSensitive } from "../../../lib/sensitive.js";
 import { buildConfirmRequest, CONFIRM_CONTRIBUTORS } from "./build-confirm-request.js";
 import type { ConfirmContributor } from "./contributors/contributor.js";
 import type {

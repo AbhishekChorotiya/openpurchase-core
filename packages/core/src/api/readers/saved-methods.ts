@@ -1,9 +1,11 @@
 // Wire-to-domain reader for E1 `customer_payment_methods`: masked saved cards, read item by item.
 import * as z from "zod";
 
-import { brandFromNetworkName, isExpiryPast } from "../../domain/index.js";
-import type { CardBrand, SavedPaymentMethod } from "../../public/index.js";
-import type { CustomerPaymentMethodForClientWire } from "../wire/index.js";
+import { brandFromNetworkName } from "../../domain/card/brands.js";
+import { isExpiryPast } from "../../domain/card/card-expiry.js";
+import type { CardBrand } from "../../public/card-brand.js";
+import type { SavedPaymentMethod } from "../../public/saved-payment-method.js";
+import type { CustomerPaymentMethodForClientWire } from "../wire/client-payment-methods-list.js";
 import { readTimestamp } from "./timestamp.js";
 import { type ContractReporter, reportSchemaMismatch } from "./tolerant.js";
 

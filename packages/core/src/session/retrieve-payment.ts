@@ -1,8 +1,11 @@
 // Reads a payment's outcome with E5 alone, with no session: for the page the customer returns to.
-import { type ClientInfo, type CredentialInput, parseCredential } from "../api/index.js";
-import type { ClockPort, DevicePort, HttpPort } from "../ports/index.js";
-import type { RetrievePaymentResult } from "../public/index.js";
-import type { Logger } from "../telemetry/index.js";
+import { type ClientInfo } from "../api/http/api-client.js";
+import { type CredentialInput, parseCredential } from "../api/credential.js";
+import type { ClockPort } from "../ports/clock.js";
+import type { DevicePort } from "../ports/device.js";
+import type { HttpPort } from "../ports/http.js";
+import type { RetrievePaymentResult } from "../public/open-purchase.js";
+import type { Logger } from "../telemetry/logger.js";
 import { failureToOpError } from "./api-failure.js";
 import { createGateway, messagesEn } from "./create-gateway.js";
 import { toResult } from "./to-confirm-result.js";

@@ -1,7 +1,7 @@
 // Tests for mapApiFailure and toOpError.
 import { describe, expect, it } from "vitest";
 
-import { IntegrationError } from "../errors/index.js";
+import { IntegrationError } from "../errors/integration-error.js";
 import { type ApiResponse, ApiTransportError } from "./http/api-client.js";
 import { mapApiFailure, toOpError } from "./map-api-failure.js";
 

@@ -1,8 +1,8 @@
 // Tests for the next-action flows through runConfirm: navigation, DDC, polling, caps, deadline and abort.
 import { describe, expect, it } from "vitest";
 
-import { err, ok } from "../../lib/index.js";
-import { toOpError } from "../../api/index.js";
+import { err, ok } from "../../lib/result.js";
+import { toOpError } from "../../api/map-api-failure.js";
 import {
   BANK_URL,
   ddc,

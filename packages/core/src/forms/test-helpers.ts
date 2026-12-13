@@ -1,5 +1,5 @@
 // Shared builders for the merge, semantics, plan, patch and validate tests.
-import { markSensitive, type Sensitive } from "../lib/index.js";
+import { markSensitive, type Sensitive } from "../lib/sensitive.js";
 import type { SealedValues } from "./sealed.js";
 import type { FieldSpec, FormDiagnostics, PrefillSource } from "./types.js";
 

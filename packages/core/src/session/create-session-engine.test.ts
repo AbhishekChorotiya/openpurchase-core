@@ -2,10 +2,12 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { SDK_CONFIG_BODY } from "./sdk-config-fixture.js";
-import { IntegrationError } from "../errors/index.js";
-import { markSensitive, ok } from "../lib/index.js";
-import type { HttpRequest, HttpResponse, NextActionHost } from "../ports/index.js";
-import type { Logger } from "../telemetry/index.js";
+import { IntegrationError } from "../errors/integration-error.js";
+import { markSensitive } from "../lib/sensitive.js";
+import { ok } from "../lib/result.js";
+import type { HttpRequest, HttpResponse } from "../ports/http.js";
+import type { NextActionHost } from "../ports/next-action-host.js";
+import type { Logger } from "../telemetry/logger.js";
 import type { SecureParts } from "./providers/secure-input.js";
 import { createSessionEngine, type SessionEngineConfig } from "./create-session-engine.js";
 

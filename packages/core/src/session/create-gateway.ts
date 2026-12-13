@@ -1,14 +1,15 @@
 // Builds the v1 gateway the session engine and `retrievePayment` share.
-import {
-  type ClientInfo,
-  type ContractIssue,
-  createV1Gateway,
-  type Credential,
-  type PaymentsGateway,
-} from "../api/index.js";
-import { ERROR_MESSAGES_EN, type OpErrorCode } from "../errors/index.js";
-import type { ClockPort, DevicePort, HttpPort } from "../ports/index.js";
-import { type Logger, safe } from "../telemetry/index.js";
+import { type ClientInfo } from "../api/http/api-client.js";
+import { type ContractIssue } from "../api/readers/tolerant.js";
+import { createV1Gateway, type PaymentsGateway } from "../api/payments-gateway.js";
+import { type Credential } from "../api/credential.js";
+import { ERROR_MESSAGES_EN } from "../errors/messages-en.js";
+import { type OpErrorCode } from "../errors/codes.js";
+import type { ClockPort } from "../ports/clock.js";
+import type { DevicePort } from "../ports/device.js";
+import type { HttpPort } from "../ports/http.js";
+import { type Logger } from "../telemetry/logger.js";
+import { safe } from "../telemetry/safe-string.js";
 
 export const messagesEn = (code: OpErrorCode): string => ERROR_MESSAGES_EN[code];
 

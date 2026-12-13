@@ -1,6 +1,6 @@
 // Cardholder name validation.
-import type { OpErrorCode } from "../../errors/index.js";
-import { err, ok, type Result } from "../../lib/index.js";
+import type { OpErrorCode } from "../../errors/codes.js";
+import { err, ok, type Result } from "../../lib/result.js";
 
 const MAX_LENGTH = 100;
 

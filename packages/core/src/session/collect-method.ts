@@ -1,16 +1,13 @@
 // Collects the payment method a confirm pays with: a new card, or a saved card's security code.
-import { type PaymentMethodList, type ConfirmMethodInput, toOpError } from "../api/index.js";
-import type { CardDetails } from "../domain/index.js";
-import type { OpError, OpErrorCode } from "../errors/index.js";
-import {
-  err,
-  markSensitive,
-  ok,
-  type Result,
-  revealSensitive,
-  type Sensitive,
-} from "../lib/index.js";
-import type { SavedPaymentMethod } from "../public/index.js";
+import { type PaymentMethodList } from "../api/readers/payment-method-list.js";
+import { type ConfirmMethodInput } from "../api/requests/confirm/confirm-request-input.js";
+import { toOpError } from "../api/map-api-failure.js";
+import type { CardDetails } from "../domain/card/card-details.js";
+import type { OpError } from "../errors/op-error.js";
+import type { OpErrorCode } from "../errors/codes.js";
+import { err, ok, type Result } from "../lib/result.js";
+import { markSensitive, revealSensitive, type Sensitive } from "../lib/sensitive.js";
+import type { SavedPaymentMethod } from "../public/saved-payment-method.js";
 import type {
   FieldErrors,
   SecureFieldRef,

@@ -1,7 +1,7 @@
 // Tests for the 3DS gateway calls: E6, E7 and E8 endpoints, bodies, secrets and retry rules.
 import { describe, expect, it } from "vitest";
 
-import type { HttpRequest, HttpResponse } from "../ports/index.js";
+import type { HttpRequest, HttpResponse } from "../ports/http.js";
 import { parseCredential } from "./credential.js";
 import { createV1Gateway, type PaymentsGateway } from "./payments-gateway.js";
 import type { ContractIssue } from "./readers/tolerant.js";

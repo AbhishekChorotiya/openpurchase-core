@@ -1,5 +1,6 @@
 // Confirm request contributor: the billing, shipping, email and document values collected by the form engine.
-import { type FormWrite, isAllowedWritePath } from "../../../../forms/index.js";
+import { type FormWrite } from "../../../../forms/types.js";
+import { isAllowedWritePath } from "../../../../forms/write-path.js";
 import type { ConfirmContributor } from "./contributor.js";
 
 type Path = FormWrite["path"];

@@ -1,7 +1,8 @@
 // Navigating away, collecting device data (DDC), showing a redirect page in a frame, and following what a backend page reports.
-import { redirectModeHref } from "../../lib/index.js";
-import type { BackendMessage, NavigationReason, NextActionPresenter } from "../../ports/index.js";
-import { safe } from "../../telemetry/index.js";
+import { redirectModeHref } from "../../lib/url-policy.js";
+import type { BackendMessage, NextActionPresenter } from "../../ports/next-action-presenter.js";
+import type { NavigationReason } from "../../ports/next-action-host.js";
+import { safe } from "../../telemetry/safe-string.js";
 import { ABORTED, CAPPED, cancelledOrAborted, type Runtime, runFrameStep } from "./abort.js";
 import { failure, logCompleted, unknownOutcome } from "./outcome.js";
 import { pollById, pollByRetrieve, type PollTarget } from "./poll.js";

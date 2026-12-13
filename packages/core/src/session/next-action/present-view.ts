@@ -1,5 +1,9 @@
 // Presenting a view and waiting for the customer.
-import type { NextActionPresenter, NextActionView, PresenterOutcome } from "../../ports/index.js";
+import type {
+  NextActionPresenter,
+  NextActionView,
+  PresenterOutcome,
+} from "../../ports/next-action-presenter.js";
 import { ABORTED, CAPPED, type Runtime } from "./abort.js";
 
 // Shows a view and waits for the customer. The confirm deadline is paused meanwhile; `capMs` bounds the wait.

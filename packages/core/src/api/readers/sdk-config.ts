@@ -1,7 +1,11 @@
 // Wire-to-domain reader for E2, the SDK config: connector rules per payment method plus the raw config M2's form builder decodes.
 import * as z from "zod";
 
-import type { SdkConfigWire, SdkContextUsedWire, SdkPaymentMethodWire } from "../wire/index.js";
+import type {
+  SdkConfigWire,
+  SdkContextUsedWire,
+  SdkPaymentMethodWire,
+} from "../wire/sdk-config.js";
 import { type ContractReporter, readEnum, reportSchemaMismatch } from "./tolerant.js";
 
 // Shallow on purpose: the body is about 640 KB, and the form builder validates the keys it uses (M2).

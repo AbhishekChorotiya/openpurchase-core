@@ -1,25 +1,24 @@
 // Public barrel for the domain folder.
+export { type BrandMatch, detectBrand } from "./card/detect-brand.js";
 export {
-  type BrandMatch,
   brandFromNetworkName,
   CARD_BRAND_SPECS,
   type CardBrandSpec,
-  type CardDetails,
-  type CardNumberOptions,
-  detectBrand,
-  isExpiryPast,
   getCardBrandSpec,
-  maskCardNumber,
-  maskExpiry,
-  type MaskResult,
+} from "./card/brands.js";
+export { type CardDetails } from "./card/card-details.js";
+export {
+  type CardNumberOptions,
   passesLuhn,
-  validateCardholderName,
   validateCardNumber,
-  validateCvc,
-  validateExpiry,
   type ValidCardNumber,
-  type ValidExpiry,
-} from "./card/index.js";
+} from "./card/card-number.js";
+export { isExpiryPast, validateExpiry, type ValidExpiry } from "./card/card-expiry.js";
+export { maskCardNumber } from "./card/mask-card-number.js";
+export { maskExpiry } from "./card/mask-expiry.js";
+export { type MaskResult } from "./card/mask.js";
+export { validateCardholderName } from "./card/card-holder-name.js";
+export { validateCvc } from "./card/card-cvc.js";
 export {
   classifyPaymentStatus,
   isTerminalPaymentStatus,

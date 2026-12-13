@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import fixture from "../fixtures/sdk-config.card.json" with { type: "json" };
 import { selectCardPairs } from "../connectors.js";
 import { buildEvaluationContext, mandateType, normalizeCountry } from "../dimensions.js";
-import { markSensitive } from "../../../lib/index.js";
+import { markSensitive } from "../../../lib/sensitive.js";
 import type { ConnectorPair, ConnectorRules, RawCacConfig } from "../types.js";
 import { type CompiledCac, compileCac } from "./compile.js";
 import { evaluateCac } from "./evaluate.js";

@@ -1,5 +1,5 @@
 // deriveSessionEvents: which typed events one snapshot change produces. Pure: no DOM, no clock, no state.
-import type { PaymentStatus } from "../domain/index.js";
+import type { PaymentStatus } from "../domain/payment-status.js";
 import type { SessionSnapshot } from "./snapshot.js";
 
 /**

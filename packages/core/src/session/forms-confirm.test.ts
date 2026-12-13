@@ -1,8 +1,8 @@
 // The form engine inside a real session engine over a fake HttpPort: exact E4 bodies, enforcement, saved card, lifecycle.
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { SensitiveIntentPrefill } from "../api/index.js";
-import { markSensitive } from "../lib/index.js";
+import { SensitiveIntentPrefill } from "../api/readers/intent-prefill.js";
+import { markSensitive } from "../lib/sensitive.js";
 import { confirmBodies, e1Body, e2Body, json, startEngine } from "./forms-harness.js";
 
 const US_ADDRESS = {

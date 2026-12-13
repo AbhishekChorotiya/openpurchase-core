@@ -1,7 +1,7 @@
 // Tests for parseCredential.
 import { describe, expect, it } from "vitest";
 
-import { IntegrationError } from "../errors/index.js";
+import { IntegrationError } from "../errors/integration-error.js";
 import { parseCredential } from "./credential.js";
 
 const KEY = { publishableKey: "pk_snd_123" };

@@ -1,5 +1,5 @@
 // Public types for secure input elements (the card element and the split card fields) and their factory.
-import type { OpErrorCode } from "../errors/index.js";
+import type { OpErrorCode } from "../errors/codes.js";
 import type { ElementsOptions } from "./appearance.js";
 import type { CardBrand } from "./card-brand.js";
 

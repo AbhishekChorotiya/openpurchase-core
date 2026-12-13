@@ -1,5 +1,5 @@
 // The Result type for operations that can fail in an expected way.
-import type { OpError } from "../errors/index.js";
+import type { OpError } from "../errors/op-error.js";
 
 export type Result<T, E = OpError> = Ok<T> | Err<E>;
 

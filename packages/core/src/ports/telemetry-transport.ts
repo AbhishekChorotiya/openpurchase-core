@@ -1,5 +1,5 @@
 // TelemetryTransportPort: how telemetry batches leave the SDK.
-import type { TelemetryBatch } from "../telemetry/index.js";
+import type { TelemetryBatch } from "../telemetry/record.js";
 
 export interface TelemetrySendOptions {
   // True on page hide/unload (or app background on RN); the send must survive it (`keepalive`).

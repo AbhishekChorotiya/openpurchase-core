@@ -1,10 +1,7 @@
 // Session-scoped logger: applies level and sampling, scrubs attributes, then hands off to the batcher.
-import type {
-  ClockPort,
-  RandomPort,
-  TelemetrySendOptions,
-  TelemetryTransportPort,
-} from "../ports/index.js";
+import type { ClockPort } from "../ports/clock.js";
+import type { RandomPort } from "../ports/random.js";
+import type { TelemetrySendOptions, TelemetryTransportPort } from "../ports/telemetry-transport.js";
 import { createBatcher } from "./batcher.js";
 import { SEVERITY_NUMBERS, type TelemetryEventName, type TelemetrySeverity } from "./catalog.js";
 import { type TelemetryResource, toUnixNano } from "./record.js";

@@ -1,5 +1,5 @@
 // SECURITY: compile-time guard rejecting `Sensitive` values from telemetry attributes.
-import type { Sensitive } from "../lib/index.js";
+import type { Sensitive } from "../lib/sensitive.js";
 import type { TelemetryCatalog, TelemetryEventName } from "./catalog.js";
 import { redactString } from "./redact.js";
 

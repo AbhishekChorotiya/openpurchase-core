@@ -1,7 +1,7 @@
 // Card brand table: wraps credit-card-type with the backend network name and per-brand rules.
 import creditCardType from "credit-card-type";
 
-import type { CardBrand } from "../../public/index.js";
+import type { CardBrand } from "../../public/card-brand.js";
 
 export interface CardBrandSpec {
   readonly brand: CardBrand;

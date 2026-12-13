@@ -1,7 +1,7 @@
 // Tests for createApiClient: headers, secret placement, retry rules and transport errors.
 import { describe, expect, it } from "vitest";
 
-import type { HttpRequest, HttpResponse } from "../../ports/index.js";
+import type { HttpRequest, HttpResponse } from "../../ports/http.js";
 import { parseCredential } from "../credential.js";
 import { ApiTransportError, createApiClient } from "./api-client.js";
 

@@ -1,6 +1,6 @@
 // E1 intent prefill: customer details the merchant put on the payment, flattened to dotted paths for the form engine.
-import { markSensitive, type Sensitive } from "../../lib/index.js";
-import type { PaymentMethodListIntentDataWire } from "../wire/index.js";
+import { markSensitive, type Sensitive } from "../../lib/sensitive.js";
+import type { PaymentMethodListIntentDataWire } from "../wire/client-payment-methods-list.js";
 
 const ROOTS = ["billing", "shipping", "email", "phone", "name"] as const;
 const MAX_ENTRIES = 64;

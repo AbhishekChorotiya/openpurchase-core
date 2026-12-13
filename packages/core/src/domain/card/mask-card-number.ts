@@ -1,5 +1,5 @@
 // Card number display masking that keeps the caret next to the digit the customer was editing.
-import type { CardBrand } from "../../public/index.js";
+import type { CardBrand } from "../../public/card-brand.js";
 import { getCardBrandSpec } from "./brands.js";
 import { extractDigits, type MaskResult } from "./mask.js";
 

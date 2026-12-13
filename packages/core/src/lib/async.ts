@@ -1,5 +1,5 @@
 // Timing helpers (sleep, timeout, retry), all driven by ClockPort.
-import type { ClockPort } from "../ports/index.js";
+import type { ClockPort } from "../ports/clock.js";
 
 // Attempt n (from 0) waits initialMs * factor**n before the next one.
 export interface Backoff {

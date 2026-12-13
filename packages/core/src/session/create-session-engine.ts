@@ -1,17 +1,19 @@
 // Builds the session engine: gateway, session machine and confirm wiring.
-import { type ClientInfo, type CredentialInput, parseCredential, toOpError } from "../api/index.js";
-import type { OpError } from "../errors/index.js";
-import { IntegrationError } from "../errors/index.js";
-import { err, ok, originOf, type Result } from "../lib/index.js";
-import type {
-  ClockPort,
-  DevicePort,
-  HttpPort,
-  NextActionHost,
-  NextActionPresenter,
-} from "../ports/index.js";
-import type { SessionState } from "../public/index.js";
-import { type Logger, safe } from "../telemetry/index.js";
+import { type ClientInfo } from "../api/http/api-client.js";
+import { type CredentialInput, parseCredential } from "../api/credential.js";
+import { toOpError } from "../api/map-api-failure.js";
+import type { OpError } from "../errors/op-error.js";
+import { IntegrationError } from "../errors/integration-error.js";
+import { err, ok, type Result } from "../lib/result.js";
+import { originOf } from "../lib/url-policy.js";
+import type { ClockPort } from "../ports/clock.js";
+import type { DevicePort } from "../ports/device.js";
+import type { HttpPort } from "../ports/http.js";
+import type { NextActionHost } from "../ports/next-action-host.js";
+import type { NextActionPresenter } from "../ports/next-action-presenter.js";
+import type { SessionState } from "../public/payment-session.js";
+import { type Logger } from "../telemetry/logger.js";
+import { safe } from "../telemetry/safe-string.js";
 import { type ConfirmOptions, type ConfirmResult, runConfirm } from "./confirm.js";
 import { createFormApi, type FormApi } from "./form-api.js";
 import { createFormsEngine } from "./forms-engine.js";

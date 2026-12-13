@@ -1,5 +1,5 @@
 // Public types for the OpenPurchase() entry point.
-import type { OpError } from "../errors/index.js";
+import type { OpError } from "../errors/op-error.js";
 import type { ConfirmResult, PaymentSession, PaymentSessionOptions } from "./payment-session.js";
 
 /** Page-level options: the same for every payment on the page. */

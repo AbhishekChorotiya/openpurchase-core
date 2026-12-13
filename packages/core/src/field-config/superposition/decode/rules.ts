@@ -1,4 +1,5 @@
-import { isSafeRegex, type RuleRef } from "../../../forms/index.js";
+import { isSafeRegex } from "../../../forms/regex-guard.js";
+import { type RuleRef } from "../../../forms/types.js";
 
 export interface DecodedRules {
   readonly rules: readonly RuleRef[];

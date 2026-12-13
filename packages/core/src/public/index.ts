@@ -3,17 +3,13 @@ export type {
   AvailablePaymentMethod,
   PaymentExperience,
   PaymentKind,
-  PaymentStatus,
   PaymentSummary,
-} from "../domain/index.js";
-export {
-  type OpError,
-  type OpErrorCode,
-  type OpErrorType,
-  IntegrationError,
-  type IntegrationErrorCode,
-  isOpError,
-} from "../errors/index.js";
+} from "../domain/payment.js";
+export type { PaymentStatus } from "../domain/payment-status.js";
+export { type OpError } from "../errors/op-error.js";
+export { type OpErrorCode, type OpErrorType, type IntegrationErrorCode } from "../errors/codes.js";
+export { IntegrationError } from "../errors/integration-error.js";
+export { isOpError } from "../errors/is-op-error.js";
 export type {
   AllowedCssProperty,
   Appearance,

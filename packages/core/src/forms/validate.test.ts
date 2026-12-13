@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { markSensitive } from "../lib/index.js";
+import { markSensitive } from "../lib/sensitive.js";
 import type { FormField, FormSchema } from "./types.js";
 import { SealedValues } from "./sealed.js";
 import { sensitiveRecord } from "./test-helpers.js";

@@ -1,12 +1,14 @@
 // The headless form calls of the session engine: the schema a merchant renders and the check of its values (doc 24 §9).
 // They reuse the forms engine's compile, so a call makes no E1 or E2 request of its own.
 // SECURITY: values and the country are sealed as soon as they enter; schema and errors hold ids, codes and labels only.
-import type { PaymentMethodList } from "../api/index.js";
-import { IntegrationError } from "../errors/index.js";
-import { type CompiledForm, type FieldId, validateForm } from "../forms/index.js";
-import { markSensitive } from "../lib/index.js";
-import type { SessionState } from "../public/index.js";
-import { type Logger, safe } from "../telemetry/index.js";
+import type { PaymentMethodList } from "../api/readers/payment-method-list.js";
+import { IntegrationError } from "../errors/integration-error.js";
+import { type CompiledForm, type FieldId } from "../forms/types.js";
+import { validateForm } from "../forms/validate.js";
+import { markSensitive } from "../lib/sensitive.js";
+import type { SessionState } from "../public/payment-session.js";
+import { type Logger } from "../telemetry/logger.js";
+import { safe } from "../telemetry/safe-string.js";
 import { COUNTRY_FIELD, type FormsEngine, mandateOf } from "./forms-engine.js";
 import type { SdkConfigSlot } from "./sdk-config-slot.js";
 

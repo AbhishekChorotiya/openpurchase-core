@@ -1,10 +1,6 @@
 // Buffers scrubbed records in memory and sends them in batches, enforcing the per-session limits.
-import type {
-  ClockPort,
-  TelemetrySendOptions,
-  TelemetryTransportPort,
-  TimerHandle,
-} from "../ports/index.js";
+import type { ClockPort, TimerHandle } from "../ports/clock.js";
+import type { TelemetrySendOptions, TelemetryTransportPort } from "../ports/telemetry-transport.js";
 import { SEVERITY_NUMBERS, type TelemetryEventName } from "./catalog.js";
 import {
   type TelemetryBatch,

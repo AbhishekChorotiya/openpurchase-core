@@ -1,4 +1,4 @@
-import type { FieldKind } from "../../../forms/index.js";
+import type { FieldKind } from "../../../forms/types.js";
 
 // Render types of the card fields the secure fields own. They never appear in a schema.
 const EXCLUDED = new Set([

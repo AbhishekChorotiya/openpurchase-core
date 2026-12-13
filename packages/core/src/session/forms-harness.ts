@@ -1,11 +1,12 @@
 // Test harness: a real session engine over a fake HttpPort with the recorded (trimmed) E2 config. Not shipped; only
 // `*.test.ts` files import it.
-// The recorded fixture is test data of the forms layer, not part of its index.
-// eslint-disable-next-line boundaries/dependencies
+// The recorded fixture is test data of the forms layer, not part of its public surface.
 import fixture from "../field-config/superposition/fixtures/sdk-config.card.json" with { type: "json" };
-import { markSensitive, ok } from "../lib/index.js";
-import type { ClockPort, HttpRequest, HttpResponse } from "../ports/index.js";
-import type { Logger } from "../telemetry/index.js";
+import { markSensitive } from "../lib/sensitive.js";
+import { ok } from "../lib/result.js";
+import type { ClockPort } from "../ports/clock.js";
+import type { HttpRequest, HttpResponse } from "../ports/http.js";
+import type { Logger } from "../telemetry/logger.js";
 import { createSessionEngine, type SessionEngineConfig } from "./create-session-engine.js";
 import type { SecureParts } from "./providers/secure-input.js";
 

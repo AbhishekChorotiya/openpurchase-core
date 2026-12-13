@@ -24,6 +24,11 @@ export default [
       ],
     },
   },
+  {
+    // The entry's own surface test imports the entry on purpose.
+    files: ["src/public/public-types.test.ts"],
+    rules: { "openpurchase/no-relative-index-import": "off" },
+  },
   boundaries({
     rootPath: import.meta.dirname,
     elements: {
@@ -51,7 +56,7 @@ export default [
         // Type-only: TelemetryTransportPort's TelemetryBatch shape adds no runtime dependency on telemetry.
         from: { element: { type: "ports" } },
         allow: {
-          to: { element: { type: "telemetry", fileInternalPath: "index.ts" } },
+          to: { element: { type: "telemetry" } },
           dependency: { kind: "type" },
         },
       },

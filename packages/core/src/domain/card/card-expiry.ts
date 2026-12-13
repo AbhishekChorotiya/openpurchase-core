@@ -1,6 +1,6 @@
 // Card expiry validation with an injected clock.
-import type { OpErrorCode } from "../../errors/index.js";
-import { err, ok, type Result } from "../../lib/index.js";
+import type { OpErrorCode } from "../../errors/codes.js";
+import { err, ok, type Result } from "../../lib/result.js";
 
 export interface ValidExpiry {
   /** Two digits, `01`-`12`. */

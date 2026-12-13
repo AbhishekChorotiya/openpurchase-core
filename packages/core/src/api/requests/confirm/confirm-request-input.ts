@@ -1,8 +1,8 @@
 // The input of the E4 confirm request builder.
-import type { CardDetails } from "../../../domain/index.js";
-import type { FormWrite } from "../../../forms/index.js";
-import type { Sensitive } from "../../../lib/index.js";
-import type { BrowserInfo } from "../../../ports/index.js";
+import type { CardDetails } from "../../../domain/card/card-details.js";
+import type { FormWrite } from "../../../forms/types.js";
+import type { Sensitive } from "../../../lib/sensitive.js";
+import type { BrowserInfo } from "../../../ports/device.js";
 
 export type ConfirmMethodInput =
   | { readonly kind: "newCard"; readonly card: Sensitive<CardDetails> }

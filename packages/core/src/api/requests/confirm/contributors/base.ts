@@ -1,5 +1,5 @@
 // Confirm request contributor: the fields every confirm sends.
-import type { PaymentsConfirmRequestWire } from "../../../wire/index.js";
+import type { PaymentsConfirmRequestWire } from "../../../wire/payments.js";
 import type { ConfirmRequestInput } from "../confirm-request-input.js";
 import type { ConfirmContributor } from "./contributor.js";
 

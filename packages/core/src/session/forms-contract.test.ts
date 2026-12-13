@@ -2,10 +2,9 @@
 // `validateForm` and `confirm` (doc 24, decisions E1, E2, J6).
 import { describe, expect, it } from "vitest";
 
-// The recorded fixture is test data of the forms layer, not part of its index.
-// eslint-disable-next-line boundaries/dependencies
+// The recorded fixture is test data of the forms layer, not part of its public surface.
 import fixture from "../field-config/superposition/fixtures/sdk-config.card.json" with { type: "json" };
-import { markSensitive } from "../lib/index.js";
+import { markSensitive } from "../lib/sensitive.js";
 import { confirmBodies, e2Body, json, startEngine } from "./forms-harness.js";
 
 const CONNECTORS = [

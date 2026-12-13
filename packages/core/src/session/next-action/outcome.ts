@@ -1,8 +1,9 @@
 // Outcome builders shared by the next-action steps.
-import type { ApiFailure, PaymentUpdate } from "../../api/index.js";
-import { classifyPaymentStatus } from "../../domain/index.js";
-import type { OpErrorCode } from "../../errors/index.js";
-import { safe } from "../../telemetry/index.js";
+import type { ApiFailure } from "../../api/map-api-failure.js";
+import type { PaymentUpdate } from "../../api/readers/payment.js";
+import { classifyPaymentStatus } from "../../domain/payment-status.js";
+import type { OpErrorCode } from "../../errors/codes.js";
+import { safe } from "../../telemetry/safe-string.js";
 import type { Runtime } from "./abort.js";
 import type { NextActionOutcome } from "./run-next-actions.js";
 

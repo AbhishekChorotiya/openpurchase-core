@@ -2,11 +2,11 @@
 // the backend must appear in the confirm request body and nowhere else the SDK controls.
 import { describe, expect, it } from "vitest";
 
-// The recorded fixture is test data of the forms layer, not part of its index.
-// eslint-disable-next-line boundaries/dependencies
+// The recorded fixture is test data of the forms layer, not part of its public surface.
 import fixture from "../field-config/superposition/fixtures/sdk-config.card.json" with { type: "json" };
-import { readSdkConfig, SensitiveIntentPrefill } from "../api/index.js";
-import { markSensitive, revealSensitive } from "../lib/index.js";
+import { readSdkConfig } from "../api/readers/sdk-config.js";
+import { SensitiveIntentPrefill } from "../api/readers/intent-prefill.js";
+import { markSensitive, revealSensitive } from "../lib/sensitive.js";
 import { createFormsEngine } from "./forms-engine.js";
 import { confirmBodies, e1Body, e2Body, json, startEngine } from "./forms-harness.js";
 

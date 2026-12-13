@@ -1,19 +1,21 @@
 // Tests for runConfirm: guards, the happy path, declines and the reconcile retry.
 import { describe, expect, it } from "vitest";
 
-import {
-  type ApiFailure,
-  type PaymentMethodList,
-  type PaymentsGateway,
-  type PaymentUpdate,
-  SensitiveIntentPrefill,
-} from "../api/index.js";
-import type { PaymentSummary } from "../domain/index.js";
-import { IntegrationError, type OpError } from "../errors/index.js";
-import { err, markSensitive, ok, type Result, type Sensitive } from "../lib/index.js";
-import type { ClockPort, DevicePort, NextActionHost } from "../ports/index.js";
-import type { SavedPaymentMethod } from "../public/index.js";
-import type { Logger } from "../telemetry/index.js";
+import { type ApiFailure } from "../api/map-api-failure.js";
+import { type PaymentMethodList } from "../api/readers/payment-method-list.js";
+import { type PaymentsGateway } from "../api/payments-gateway.js";
+import { type PaymentUpdate } from "../api/readers/payment.js";
+import { SensitiveIntentPrefill } from "../api/readers/intent-prefill.js";
+import type { PaymentSummary } from "../domain/payment.js";
+import { IntegrationError } from "../errors/integration-error.js";
+import { type OpError } from "../errors/op-error.js";
+import { err, ok, type Result } from "../lib/result.js";
+import { markSensitive, type Sensitive } from "../lib/sensitive.js";
+import type { ClockPort } from "../ports/clock.js";
+import type { DevicePort } from "../ports/device.js";
+import type { NextActionHost } from "../ports/next-action-host.js";
+import type { SavedPaymentMethod } from "../public/saved-payment-method.js";
+import type { Logger } from "../telemetry/logger.js";
 import { type ConfirmDeps, runConfirm } from "./confirm.js";
 import { createFormsEngine } from "./forms-engine.js";
 import {

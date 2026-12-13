@@ -1,9 +1,15 @@
 // Hop loop for payments that need the customer: resolve, navigate, collect device data or authenticate (3DS), poll, repeat (doc 11 §2, §5).
-import type { ApiFailure, PaymentsGateway, PaymentUpdate } from "../../api/index.js";
-import type { OpErrorCode } from "../../errors/index.js";
-import type { PausableDeadline, UrlPolicyOptions } from "../../lib/index.js";
-import type { ClockPort, NextActionHost, NextActionPresenter } from "../../ports/index.js";
-import { type Logger, safe } from "../../telemetry/index.js";
+import type { ApiFailure } from "../../api/map-api-failure.js";
+import type { PaymentsGateway } from "../../api/payments-gateway.js";
+import type { PaymentUpdate } from "../../api/readers/payment.js";
+import type { OpErrorCode } from "../../errors/codes.js";
+import type { PausableDeadline } from "../../lib/async.js";
+import type { UrlPolicyOptions } from "../../lib/url-policy.js";
+import type { ClockPort } from "../../ports/clock.js";
+import type { NextActionHost } from "../../ports/next-action-host.js";
+import type { NextActionPresenter } from "../../ports/next-action-presenter.js";
+import { type Logger } from "../../telemetry/logger.js";
+import { safe } from "../../telemetry/safe-string.js";
 import { createAbortHelpers, type Runtime } from "./abort.js";
 import { failure, stillRequiresAction } from "./outcome.js";
 import { resolvePlan } from "./poll.js";

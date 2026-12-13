@@ -1,7 +1,7 @@
 // Card number validation: length, Luhn and allowed brands.
-import { err, ok, type Result } from "../../lib/index.js";
-import type { OpErrorCode } from "../../errors/index.js";
-import type { CardBrand } from "../../public/index.js";
+import { err, ok, type Result } from "../../lib/result.js";
+import type { OpErrorCode } from "../../errors/codes.js";
+import type { CardBrand } from "../../public/card-brand.js";
 import { getCardBrandSpec } from "./brands.js";
 import { detectBrand } from "./detect-brand.js";
 

@@ -1,13 +1,9 @@
 // Maps a failed API call to what the flow should do next.
-import {
-  OP_ERROR_TYPES,
-  type OpError,
-  type OpErrorCode,
-  IntegrationError,
-  type IntegrationErrorCode,
-} from "../errors/index.js";
+import { OP_ERROR_TYPES, type OpErrorCode, type IntegrationErrorCode } from "../errors/codes.js";
+import { type OpError } from "../errors/op-error.js";
+import { IntegrationError } from "../errors/integration-error.js";
 import { type ApiResponse, ApiTransportError } from "./http/api-client.js";
-import { fieldIdOfTarget, isAllowedWritePath, parseTarget } from "../forms/index.js";
+import { fieldIdOfTarget, isAllowedWritePath, parseTarget } from "../forms/write-path.js";
 import { readBackendErrorCode } from "./readers/api-error.js";
 
 export type ApiFailure =

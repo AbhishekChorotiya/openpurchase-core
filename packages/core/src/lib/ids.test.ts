@@ -1,7 +1,8 @@
 // Tests for createIdGenerator.
 import { describe, expect, it } from "vitest";
 
-import type { ClockPort, RandomPort } from "../ports/index.js";
+import type { ClockPort } from "../ports/clock.js";
+import type { RandomPort } from "../ports/random.js";
 import { createIdGenerator } from "./ids.js";
 
 function fakePorts(nowMs: number): { clock: ClockPort; random: RandomPort } {

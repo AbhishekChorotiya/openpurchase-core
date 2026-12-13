@@ -1,12 +1,14 @@
 // Pure resolvers: turn a next_action payload into the one step the engine takes (doc 11 §3).
+// The registry below must cover every spec `type`, so the resolver needs the wire union itself; no domain type carries it.
+// eslint-disable-next-line no-restricted-imports
+import { type NextActionTypeWire } from "../../api/wire/payments.js";
+import { type PaymentUpdate } from "../../api/readers/payment.js";
 import {
-  type NextActionTypeWire,
-  type PaymentUpdate,
   readHiddenIframeInvoke,
   readThreeDsInvoke,
   type ThreeDsMethod,
-} from "../../api/index.js";
-import { checkBackendUrl, type UrlPolicyOptions, type UrlRejection } from "../../lib/index.js";
+} from "../../api/readers/three-ds.js";
+import { checkBackendUrl, type UrlPolicyOptions, type UrlRejection } from "../../lib/url-policy.js";
 
 export type NextActionPayload = NonNullable<PaymentUpdate["nextAction"]>;
 

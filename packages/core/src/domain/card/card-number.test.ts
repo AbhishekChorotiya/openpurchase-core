@@ -1,7 +1,7 @@
 // Tests for brand detection and card number validation.
 import { describe, expect, it } from "vitest";
 
-import type { CardBrand } from "../../public/index.js";
+import type { CardBrand } from "../../public/card-brand.js";
 import { CARD_BRAND_SPECS } from "./brands.js";
 import { validateCardNumber } from "./card-number.js";
 import { detectBrand } from "./detect-brand.js";

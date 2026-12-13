@@ -1,5 +1,5 @@
 // The v1 PaymentsGateway: calls the client endpoints and returns domain types.
-import { err, ok, type Result } from "../lib/index.js";
+import { err, ok, type Result } from "../lib/result.js";
 import {
   type ApiClientConfig,
   type ApiResponse,

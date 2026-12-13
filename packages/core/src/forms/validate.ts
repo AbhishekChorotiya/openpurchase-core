@@ -1,6 +1,6 @@
 // Field value rules (doc 24 section 8). One of the two places that reveal Sensitive values (the other is patch.ts).
 // SECURITY: errors carry the field id, a code and a rule id only; never the value or a pattern.
-import { markSensitive, revealSensitive, type Sensitive } from "../lib/index.js";
+import { markSensitive, revealSensitive, type Sensitive } from "../lib/sensitive.js";
 import { compileSafeRegex } from "./regex-guard.js";
 import type { SealedValues } from "./sealed.js";
 import type { FieldId, FieldKind, FormError, FormField, FormSchema, RuleRef } from "./types.js";

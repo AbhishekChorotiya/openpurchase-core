@@ -1,9 +1,9 @@
 // Card security code validation.
 import cardValidator from "card-validator";
 
-import type { OpErrorCode } from "../../errors/index.js";
-import { err, ok, type Result } from "../../lib/index.js";
-import type { CardBrand } from "../../public/index.js";
+import type { OpErrorCode } from "../../errors/codes.js";
+import { err, ok, type Result } from "../../lib/result.js";
+import type { CardBrand } from "../../public/card-brand.js";
 import { getCardBrandSpec } from "./brands.js";
 
 const UNKNOWN_BRAND_LENGTHS = [3, 4];

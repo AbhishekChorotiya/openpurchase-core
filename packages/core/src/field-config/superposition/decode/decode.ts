@@ -1,10 +1,5 @@
-import {
-  fieldIdOfTarget,
-  type FieldConfigEvent,
-  type FieldKind,
-  type FieldSpec,
-  parseTarget,
-} from "../../../forms/index.js";
+import { fieldIdOfTarget, parseTarget } from "../../../forms/write-path.js";
+import { type FieldConfigEvent, type FieldKind, type FieldSpec } from "../../../forms/types.js";
 import { readAttributes } from "./attributes.js";
 import { COUNTRY_ALPHA2 } from "./country-alpha2.js";
 import { lookupKind } from "./kinds.js";

@@ -1,9 +1,10 @@
 // Tests for the E2 slot: latest wins, disposal, and that nothing escapes as a throw or a rejection.
 import { describe, expect, it } from "vitest";
 
-import { type ApiFailure, readSdkConfig, type SdkConfig, toOpError } from "../api/index.js";
-import { err, ok, type Result } from "../lib/index.js";
-import type { Logger } from "../telemetry/index.js";
+import { type ApiFailure, toOpError } from "../api/map-api-failure.js";
+import { readSdkConfig, type SdkConfig } from "../api/readers/sdk-config.js";
+import { err, ok, type Result } from "../lib/result.js";
+import type { Logger } from "../telemetry/logger.js";
 import { SDK_CONFIG_BODY } from "./sdk-config-fixture.js";
 import { createSdkConfigSlot } from "./sdk-config-slot.js";
 

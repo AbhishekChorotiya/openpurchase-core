@@ -1,8 +1,8 @@
 // Tests for retrievePayment: E5 only, force_sync, status mapping and error values.
 import { describe, expect, it } from "vitest";
 
-import type { HttpRequest, HttpResponse } from "../ports/index.js";
-import type { Logger } from "../telemetry/index.js";
+import type { HttpRequest, HttpResponse } from "../ports/http.js";
+import type { Logger } from "../telemetry/logger.js";
 import { retrievePayment, type RetrievePaymentConfig } from "./retrieve-payment.js";
 
 const logger: Logger = { log: () => undefined, flush: () => undefined, destroy: () => undefined };

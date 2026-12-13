@@ -20,7 +20,7 @@ There is no build: core is TypeScript source that each SDK compiles (doc 29 §3.
 
 - **Core is platform-neutral** (doc 17 §3). No DOM, no Node built-ins, no `fetch`, timers, `Date.now()` or `Math.random()`. Use the ports in `src/ports`. Lint and `lib: ["es2022"]` enforce this.
 - **Expected failures are values** (`Result`, `OpError`); integration mistakes throw `IntegrationError` (doc 14).
-- **Imports:** another top-level folder of `src` only through its `index.ts` (`../lib/index.js`); files in the same folder import each other directly. Lint enforces it (doc 03 §5).
+- **Imports:** another top-level folder of `src` through the module that defines the symbol (`../lib/result.js`), never through an `index.ts`; `index.ts` exists only as a package entry (`package.json` `exports`) and code never imports its own package's entry (ADR-042). Lint enforces it (doc 03 §5).
 - **Names** follow doc 04: kebab-case files, named exports only, no enums (string-literal unions), `is/has/can…` booleans, `camelCase` in the SDK and `snake_case` only in wire types.
 - **Normal flow first.** Browser, connector or backend quirks go in a `with<Workaround>` wrapper in a `workarounds/` folder, with a JSDoc that says when to remove it (doc 04 §10).
 - **Backend fields** are hand-written in `api/wire` (only what the SDK uses). A field the pinned spec does not have yet is optional and listed in the type's `…NotInSpec` list; `pnpm check` tells you when to add or remove entries (doc 28 §3.1).

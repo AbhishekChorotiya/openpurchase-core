@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 
 import { type NextActionPayload, planIdentity, resolveNextAction } from "./resolve.js";
-import type { UrlPolicyOptions } from "../../lib/index.js";
+import type { UrlPolicyOptions } from "../../lib/url-policy.js";
 
 const resolve = (
   payload: NextActionPayload | undefined,

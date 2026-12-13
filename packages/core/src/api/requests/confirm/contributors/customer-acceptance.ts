@@ -1,5 +1,5 @@
 // Confirm request contributor: the customer's consent to save the method (doc 10 §4.3).
-import type { CustomerAcceptanceWire } from "../../../wire/index.js";
+import type { CustomerAcceptanceWire } from "../../../wire/payments.js";
 import type { ConfirmContributor, ConfirmContext } from "./contributor.js";
 
 function shouldSendCustomerAcceptance({ input }: ConfirmContext): boolean {

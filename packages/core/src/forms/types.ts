@@ -1,6 +1,6 @@
 // Shared contracts of the form engine (docs 24 and 28). Types only: no runtime code, no DOM, no wire imports.
 // The builder must not import `api` or a provider; `session/forms-engine.ts` adapts E1 and the provider to it.
-import type { Sensitive } from "../lib/index.js";
+import type { Sensitive } from "../lib/sensitive.js";
 import type { SealedValue, SealedValues } from "./sealed.js";
 
 /** Stable field id: the write path without `dynamic_fields.` and without a `payment_method_data.` card prefix, e.g. `billing.address.line1`. `email` is the canonical fan-out input. */

@@ -1,9 +1,9 @@
 // Tests for three_ds_invoke and invoke_hidden_iframe through runConfirm: method step, E6/E7, challenge, authorize, polls, cancel, deadline.
 import { describe, expect, it } from "vitest";
 
-import { IntegrationError } from "../../errors/index.js";
-import { ok } from "../../lib/index.js";
-import type { BackendMessage } from "../../ports/index.js";
+import { IntegrationError } from "../../errors/integration-error.js";
+import { ok } from "../../lib/result.js";
+import type { BackendMessage } from "../../ports/next-action-presenter.js";
 import {
   API_ORIGIN,
   AUTHORIZE_URL,

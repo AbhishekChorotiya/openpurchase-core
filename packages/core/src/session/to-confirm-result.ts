@@ -1,8 +1,11 @@
 // Maps a payment's status to the public confirm result.
-import { type PaymentUpdate, toOpError } from "../api/index.js";
-import { classifyPaymentStatus, type PaymentSummary } from "../domain/index.js";
-import type { OpError, OpErrorCode } from "../errors/index.js";
-import type { ConfirmResult } from "../public/index.js";
+import { type PaymentUpdate } from "../api/readers/payment.js";
+import { toOpError } from "../api/map-api-failure.js";
+import { classifyPaymentStatus } from "../domain/payment-status.js";
+import { type PaymentSummary } from "../domain/payment.js";
+import type { OpError } from "../errors/op-error.js";
+import type { OpErrorCode } from "../errors/codes.js";
+import type { ConfirmResult } from "../public/payment-session.js";
 
 export function toResult(
   payment: PaymentSummary,

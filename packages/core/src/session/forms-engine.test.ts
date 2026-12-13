@@ -1,12 +1,13 @@
 // Tests for the forms engine adapter: E2 waiting, memoisation, country handling and per-type pairs.
 import { describe, expect, it } from "vitest";
 
-// The recorded fixture is test data of the forms layer, not part of its index.
-// eslint-disable-next-line boundaries/dependencies
+// The recorded fixture is test data of the forms layer, not part of its public surface.
 import fixture from "../field-config/superposition/fixtures/sdk-config.card.json" with { type: "json" };
-import { type PaymentMethodList, readSdkConfig, SensitiveIntentPrefill } from "../api/index.js";
-import { markSensitive } from "../lib/index.js";
-import type { Logger } from "../telemetry/index.js";
+import { type PaymentMethodList } from "../api/readers/payment-method-list.js";
+import { readSdkConfig } from "../api/readers/sdk-config.js";
+import { SensitiveIntentPrefill } from "../api/readers/intent-prefill.js";
+import { markSensitive } from "../lib/sensitive.js";
+import type { Logger } from "../telemetry/logger.js";
 import { createFormsEngine, E2_WAIT_MS, mandateOf, SCHEMA_WAIT_MS } from "./forms-engine.js";
 import type { SdkConfigState } from "./sdk-config-slot.js";
 

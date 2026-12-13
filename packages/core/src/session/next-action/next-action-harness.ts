@@ -1,28 +1,30 @@
 // Test harness for the next-action flows: runConfirm with a manual clock, scripted fake host, gateway and presenter.
+import { type ApiFailure, toOpError } from "../../api/map-api-failure.js";
 import {
-  type ApiFailure,
   type MethodIndicator,
-  type PaymentsGateway,
-  type PaymentUpdate,
   type PollStatus,
   type ThreeDsAuthentication,
-  toOpError,
-} from "../../api/index.js";
-import type { PaymentSummary } from "../../domain/index.js";
-import { err, markSensitive, ok, type Result } from "../../lib/index.js";
+} from "../../api/readers/three-ds.js";
+import { type PaymentsGateway } from "../../api/payments-gateway.js";
+import { type PaymentUpdate } from "../../api/readers/payment.js";
+import type { PaymentSummary } from "../../domain/payment.js";
+import { err, ok, type Result } from "../../lib/result.js";
+import { markSensitive } from "../../lib/sensitive.js";
 import type {
   AuthorizeOutcome,
-  ClockPort,
   DdcOutcome,
-  DevicePort,
   NavigationReason,
   NextActionHost,
+  ThreeDsMethodOutcome,
+} from "../../ports/next-action-host.js";
+import type { ClockPort } from "../../ports/clock.js";
+import type { DevicePort } from "../../ports/device.js";
+import type {
   NextActionPresenter,
   NextActionView,
   PresenterOutcome,
-  ThreeDsMethodOutcome,
-} from "../../ports/index.js";
-import type { Logger } from "../../telemetry/index.js";
+} from "../../ports/next-action-presenter.js";
+import type { Logger } from "../../telemetry/logger.js";
 import { type ConfirmDeps, type ConfirmOptions, runConfirm } from "../confirm.js";
 import type { SecureParts } from "../providers/secure-input.js";
 import type { SessionFlowEvent } from "../session-machine.js";

@@ -1,19 +1,19 @@
 // Wire-to-domain reader for E1: the payment summary and its available payment methods.
 import * as z from "zod";
 
-import type { SavedPaymentMethod } from "../../public/index.js";
+import type { SavedPaymentMethod } from "../../public/saved-payment-method.js";
 import {
   type AvailablePaymentMethod,
-  PAYMENT_STATUSES,
   type PaymentExperience,
   type PaymentKind,
   type PaymentSummary,
-} from "../../domain/index.js";
+} from "../../domain/payment.js";
+import { PAYMENT_STATUSES } from "../../domain/payment-status.js";
 import type {
   ClientPaymentMethodsListWire,
   PaymentMethodListIntentDataWire,
   ResponsePaymentMethodsEnabledForClientWire,
-} from "../wire/index.js";
+} from "../wire/client-payment-methods-list.js";
 import { readIntentPrefill, type SensitiveIntentPrefill } from "./intent-prefill.js";
 import { readSavedMethods, type SavedMethods, savedMethodsSchema } from "./saved-methods.js";
 import { readTimestamp } from "./timestamp.js";

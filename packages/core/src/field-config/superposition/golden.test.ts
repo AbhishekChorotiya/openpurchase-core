@@ -4,10 +4,11 @@ import fixture from "./fixtures/sdk-config.card.json" with { type: "json" };
 import { compileCac } from "./cac/compile.js";
 import { evaluateCac } from "./cac/evaluate.js";
 import { selectCardPairs } from "./connectors.js";
-import { decodeFields } from "./decode/index.js";
+import { decodeFields } from "./decode/decode.js";
 import { buildEvaluationContext } from "./dimensions.js";
 import { mergeFieldSpecs } from "./merge.js";
-import { planForm, toFormWrites } from "../../forms/index.js";
+import { planForm } from "../../forms/plan.js";
+import { toFormWrites } from "../../forms/patch.js";
 import { prefillOf, sensitiveRecord, ZERO_DIAGNOSTICS } from "./test-helpers.js";
 import type { ConnectorPair, ConnectorRules, RawCacConfig } from "./types.js";
 

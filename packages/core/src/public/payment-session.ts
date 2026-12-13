@@ -1,6 +1,7 @@
 // Public types for a payment session.
-import type { AvailablePaymentMethod, PaymentStatus, PaymentSummary } from "../domain/index.js";
-import type { OpError } from "../errors/index.js";
+import type { AvailablePaymentMethod, PaymentSummary } from "../domain/payment.js";
+import type { PaymentStatus } from "../domain/payment-status.js";
+import type { OpError } from "../errors/op-error.js";
 import type { ElementsOptions } from "./appearance.js";
 import type { CardFieldElement, Elements } from "./elements.js";
 import type { FormErrors, FormSchema, FormValues, GetFormSchemaOptions } from "./form-schema.js";

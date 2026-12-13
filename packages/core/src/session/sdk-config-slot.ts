@@ -1,8 +1,11 @@
 // Holds E2, the SDK config, for the engine. It never blocks or fails the session: every outcome that is not a
 // usable config becomes `unavailable` (doc 06 §4.1, doc 14).
-import type { ApiFailure, PaymentsGateway, SdkConfig } from "../api/index.js";
-import type { ClockPort } from "../ports/index.js";
-import { type Logger, safe } from "../telemetry/index.js";
+import type { ApiFailure } from "../api/map-api-failure.js";
+import type { PaymentsGateway } from "../api/payments-gateway.js";
+import type { SdkConfig } from "../api/readers/sdk-config.js";
+import type { ClockPort } from "../ports/clock.js";
+import { type Logger } from "../telemetry/logger.js";
+import { safe } from "../telemetry/safe-string.js";
 
 export type SdkConfigState =
   | { readonly status: "pending" }

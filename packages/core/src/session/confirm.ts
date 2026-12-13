@@ -1,31 +1,27 @@
 // Confirm flow: collect the card, confirm, classify the outcome.
-import {
-  type ApiFailure,
-  type PaymentMethodList,
-  type PaymentsGateway,
-  type PaymentUpdate,
-  toOpError,
-} from "../api/index.js";
-import {
-  classifyPaymentStatus,
-  isTerminalPaymentStatus,
-  type PaymentSummary,
-} from "../domain/index.js";
-import { type OpErrorCode, IntegrationError } from "../errors/index.js";
-import { type FieldId, toFormWrites, validateForm } from "../forms/index.js";
-import {
-  type Backoff,
-  checkReturnUrl,
-  err,
-  markSensitive,
-  type Result,
-  retry,
-  pausableTimeoutSignal,
-  type Sensitive,
-} from "../lib/index.js";
-import type { ClockPort, DevicePort, NextActionHost, NextActionPresenter } from "../ports/index.js";
-import { type Logger, safe } from "../telemetry/index.js";
-import type { ConfirmResult, SavedPaymentMethod } from "../public/index.js";
+import { type ApiFailure, toOpError } from "../api/map-api-failure.js";
+import { type PaymentMethodList } from "../api/readers/payment-method-list.js";
+import { type PaymentsGateway } from "../api/payments-gateway.js";
+import { type PaymentUpdate } from "../api/readers/payment.js";
+import { classifyPaymentStatus, isTerminalPaymentStatus } from "../domain/payment-status.js";
+import { type PaymentSummary } from "../domain/payment.js";
+import { type OpErrorCode } from "../errors/codes.js";
+import { IntegrationError } from "../errors/integration-error.js";
+import { type FieldId } from "../forms/types.js";
+import { toFormWrites } from "../forms/patch.js";
+import { validateForm } from "../forms/validate.js";
+import { type Backoff, retry, pausableTimeoutSignal } from "../lib/async.js";
+import { checkReturnUrl } from "../lib/url-policy.js";
+import { err, type Result } from "../lib/result.js";
+import { markSensitive, type Sensitive } from "../lib/sensitive.js";
+import type { ClockPort } from "../ports/clock.js";
+import type { DevicePort } from "../ports/device.js";
+import type { NextActionHost } from "../ports/next-action-host.js";
+import type { NextActionPresenter } from "../ports/next-action-presenter.js";
+import { type Logger } from "../telemetry/logger.js";
+import { safe } from "../telemetry/safe-string.js";
+import type { ConfirmResult } from "../public/payment-session.js";
+import type { SavedPaymentMethod } from "../public/saved-payment-method.js";
 import { collectNewCard, collectSavedCard } from "./collect-method.js";
 import { type FormsEngine, mandateOf } from "./forms-engine.js";
 import { runNextActions } from "./next-action/run-next-actions.js";

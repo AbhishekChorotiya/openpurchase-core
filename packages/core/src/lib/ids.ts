@@ -1,7 +1,8 @@
 // Deterministic id generation from the clock and random ports.
 import { v7 } from "uuid";
 
-import type { ClockPort, RandomPort } from "../ports/index.js";
+import type { ClockPort } from "../ports/clock.js";
+import type { RandomPort } from "../ports/random.js";
 
 // Time and randomness come from ports, so ids are deterministic in tests and need no RN polyfill.
 export function createIdGenerator({

@@ -1,5 +1,5 @@
 // Builds the E4 confirm request body by merging the contributors' fragments.
-import type { PaymentsConfirmRequestWire } from "../../wire/index.js";
+import type { PaymentsConfirmRequestWire } from "../../wire/payments.js";
 import type { ConfirmRequestInput } from "./confirm-request-input.js";
 import { baseContributor } from "./contributors/base.js";
 import type { ConfirmContributor } from "./contributors/contributor.js";
