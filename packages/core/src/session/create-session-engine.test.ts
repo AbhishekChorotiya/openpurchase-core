@@ -74,6 +74,8 @@ function engineConfig(
       host,
     },
     nextId: () => "req-1",
+    // Not about enforcement: the recorded config would otherwise require billing fields.
+    enforceRequiredFields: false,
     logger: noopLogger,
     ...extra,
   };

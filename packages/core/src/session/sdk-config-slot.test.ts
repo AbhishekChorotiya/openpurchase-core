@@ -183,4 +183,45 @@ describe("createSdkConfigSlot", () => {
       await expect(waiting).resolves.toMatchObject({ status: "unavailable" });
     });
   });
+
+  it("makes a fresh wait outlast a reload while the old config stays readable", async () => {
+    const { slot, pending } = setup();
+    slot.start();
+    pending[0]?.resolve(ok(config));
+    await flush();
+    slot.start();
+    const plain = await slot.whenSettled(10);
+    expect(plain).toEqual({ status: "ready", config });
+    let result: unknown;
+    void slot.whenSettled(10, { fresh: true }).then((state) => {
+      result = state;
+    });
+    await flush();
+    expect(result).toBeUndefined();
+    pending[1]?.resolve(failure("internal_error"));
+    await flush();
+    expect(result).toEqual({ status: "ready", config });
+  });
+
+  it("releases a fresh wait when the reload is replaced, skipped or disposed", async () => {
+    const { slot, pending } = setup();
+    slot.start();
+    pending[0]?.resolve(ok(config));
+    await flush();
+    slot.start();
+    let count = 0;
+    void slot.whenSettled(10, { fresh: true }).then(() => (count += 1));
+    slot.start();
+    pending[1]?.resolve(ok(config));
+    await flush();
+    expect(count).toBe(0);
+    pending[2]?.resolve(ok(config));
+    await flush();
+    expect(count).toBe(1);
+    slot.start();
+    void slot.whenSettled(10, { fresh: true }).then(() => (count += 1));
+    slot.dispose();
+    await flush();
+    expect(count).toBe(2);
+  });
 });

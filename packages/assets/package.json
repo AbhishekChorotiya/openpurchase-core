@@ -18,6 +18,8 @@
     "./tokens.json": "./dist/tokens.json",
     "./locales/en.json": "./locales/en.json",
     "./locales/ar.json": "./locales/ar.json",
+    "./locales/en.forms.json": "./locales/en.forms.json",
+    "./locales/ar.forms.json": "./locales/ar.forms.json",
     "./locales/en.errors.json": "./dist/locales/en.errors.json",
     "./locales/ar.errors.json": "./dist/locales/ar.errors.json",
     "./package.json": "./package.json"

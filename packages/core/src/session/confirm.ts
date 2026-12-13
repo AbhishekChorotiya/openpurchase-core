@@ -77,8 +77,9 @@ export interface ConfirmDeps {
   readonly sdkOrigin?: string | undefined;
   // Compiles the extra billing and contact fields a connector requires (doc 24).
   readonly forms: FormsEngine;
-  // Off by default: a missing required field is logged and the request goes out as it is. On (tests only in step 1):
-  // the confirm ends with `requires_payment_method` and a `field_required` error before any request.
+  // On unless false: a new card with a missing or invalid required field ends with `requires_payment_method` and a
+  // `field_required` or `field_invalid` error before any request. A saved card is never refused (its vaulted billing
+  // may complete the payment): the unmet count is logged only. False logs and sends the request as it is.
   readonly enforceRequiredFields?: boolean | undefined;
 }
 
@@ -196,9 +197,13 @@ export async function runConfirm(
       },
       { cardType: saved === undefined ? undefined : list.savedWireTypes.get(saved.id) },
     );
-    const isEnforced = deps.enforceRequiredFields === true;
+    const isEnforced = deps.enforceRequiredFields !== false && saved === undefined;
     if (compiled.missing.length > 0) {
-      logger.log("forms.required_unmet", { count: compiled.missing.length, enforced: isEnforced });
+      logger.log("forms.required_unmet", {
+        count: compiled.missing.length,
+        enforced: isEnforced,
+        ...(saved !== undefined && { saved: true }),
+      });
     }
     if (isEnforced) {
       const [first] = validateForm(compiled.schema, values ?? markSensitive({}), compiled.defaults);

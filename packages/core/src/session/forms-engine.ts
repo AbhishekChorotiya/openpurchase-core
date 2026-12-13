@@ -25,8 +25,14 @@ import type { SdkConfigSlot } from "./sdk-config-slot.js";
 
 /** How long a confirm waits for a late E2 before it goes on without extra fields (doc 24 §5). */
 export const E2_WAIT_MS = 1500;
+/**
+ * How long `getFormSchema` and `validateForm` wait for E2: its own request timeout (10 s) plus a margin. The loader's
+ * `FORM_TIMEOUT_MS` (15 s) must stay longer.
+ */
+export const SCHEMA_WAIT_MS = 11_000;
 
-const COUNTRY_FIELD: FieldId = "billing.address.country";
+/** The field whose value decides the state and zip rules. */
+export const COUNTRY_FIELD: FieldId = "billing.address.country";
 const DECODE_EVENTS = {
   rule_unknown: "forms.rule_unknown",
   kind_unknown: "forms.kind_unknown",
@@ -48,11 +54,17 @@ export interface FormsEngineDeps {
 interface CompileOptions {
   /** A saved card's wire type (`credit` or `debit`): only connectors of that type are asked. */
   readonly cardType?: string | undefined;
+  /**
+   * For the headless schema and validation calls: waits `SCHEMA_WAIT_MS` instead of `E2_WAIT_MS`, and for an E2
+   * reload that a refresh started, so the answer is not built from the old config.
+   */
+  readonly forSchema?: boolean;
 }
 
 export interface FormsEngine {
   /**
-   * Compiles the fields the confirm must still collect. Waits at most `E2_WAIT_MS` for E2; without a usable config
+   * Compiles the fields the confirm must still collect. Waits at most `E2_WAIT_MS` for E2 (`SCHEMA_WAIT_MS` with
+   * `forSchema`); without a usable config
    * (or list) the form is empty. Never throws for a config problem.
    */
   compile(request: FormRequest, options?: CompileOptions): Promise<CompiledForm>;
@@ -102,7 +114,9 @@ export function createFormsEngine(deps: FormsEngineDeps): FormsEngine {
     if (destroyed() || list === undefined || request.paymentMethod !== "card") {
       return emptyForm(request);
     }
-    const state = await slot.whenSettled(E2_WAIT_MS);
+    const state = options.forSchema
+      ? await slot.whenSettled(SCHEMA_WAIT_MS, { fresh: true })
+      : await slot.whenSettled(E2_WAIT_MS);
     if (state.status !== "ready" || destroyed()) return emptyForm(request);
     // The list can change (refresh, terminal status) while E2 is awaited; read it again.
     const current = getList() ?? list;

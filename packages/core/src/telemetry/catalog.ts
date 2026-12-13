@@ -116,7 +116,15 @@ export interface TelemetryCatalog {
   // SECURITY: the exception type only; never its message.
   "forms.compile_failed": { "exception.type": string };
   // SECURITY: counts and a flag only.
-  "forms.required_unmet": { count: number; enforced: boolean };
+  "forms.required_unmet": { count: number; enforced: boolean; saved?: boolean };
+  // SECURITY: counts and flags only; never a field id, value or country.
+  "forms.api_called": {
+    method: string;
+    field_count: number;
+    error_count: number;
+    is_complete: boolean;
+    is_country_override_ignored: boolean;
+  };
   "forms.cac_diagnostics": {
     unsupported_conditions: number;
     non_regular_dimensions: number;

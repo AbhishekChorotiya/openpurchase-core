@@ -7,7 +7,7 @@ import fixture from "../field-config/superposition/fixtures/sdk-config.card.json
 import { type PaymentMethodList, readSdkConfig, SensitiveIntentPrefill } from "../api/index.js";
 import { markSensitive } from "../lib/index.js";
 import type { Logger } from "../telemetry/index.js";
-import { createFormsEngine, E2_WAIT_MS, mandateOf } from "./forms-engine.js";
+import { createFormsEngine, E2_WAIT_MS, mandateOf, SCHEMA_WAIT_MS } from "./forms-engine.js";
 import type { SdkConfigState } from "./sdk-config-slot.js";
 
 const ALL = [
@@ -117,6 +117,24 @@ describe("createFormsEngine", () => {
       expect(compiled.missing).toEqual([]);
       expect(waits).toEqual([E2_WAIT_MS]);
     }
+  });
+
+  it("waits longer, and for a reload in flight, for a schema call", async () => {
+    const calls: unknown[][] = [];
+    const engine = createFormsEngine({
+      slot: {
+        whenSettled: (...args) => {
+          calls.push(args);
+          return Promise.resolve({ status: "pending" });
+        },
+      },
+      getList: () => listOf(),
+      clock: { now: () => 0 },
+      logger: { log: () => undefined, flush: () => undefined, destroy: () => undefined },
+    });
+    await engine.compile(request(), { forSchema: true });
+    await engine.compile(request());
+    expect(calls).toEqual([[SCHEMA_WAIT_MS, { fresh: true }], [E2_WAIT_MS]]);
   });
 
   it("evaluates the union of eligible connectors (recorded config): US 9, DE 8, no country asks the state", async () => {

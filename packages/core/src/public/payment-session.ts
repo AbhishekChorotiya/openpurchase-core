@@ -3,7 +3,8 @@ import type { AvailablePaymentMethod, PaymentStatus, PaymentSummary } from "../d
 import type { OpError } from "../errors/index.js";
 import type { ElementsOptions } from "./appearance.js";
 import type { CardFieldElement, Elements } from "./elements.js";
-import type { SavedPaymentMethod } from "./saved-payment-method.js";
+import type { FormErrors, FormSchema, FormValues, GetFormSchemaOptions } from "./form-schema.js";
+import type { PaymentMethodType, SavedPaymentMethod } from "./saved-payment-method.js";
 
 /** Lifecycle state of a session. */
 export type SessionState = "ready" | "busy" | "completed" | "expired" | "destroyed";
@@ -35,6 +36,12 @@ export interface ConfirmParams {
   readonly paymentMethod?: PaymentMethodInput;
   /** Where the customer returns after a redirect; overrides the payment's own `returnUrl`. */
   readonly returnUrl?: string;
+  /**
+   * Values for the fields of `getFormSchema()`, by field id. Validated again; applies to a new and a saved card.
+   * A new card is refused with `field_required` or `field_invalid` when a required field is missing or invalid.
+   * @since 0.1.0
+   */
+  readonly fields?: FormValues;
   /** Stops waiting for the result. The payment may still go through; check it on your server. */
   readonly signal?: AbortSignal;
 }
@@ -110,6 +117,39 @@ export interface PaymentSession {
    * `required_field_missing` when a card field or a required security code field is missing, or `flow_in_progress`
    */
   confirm(params?: ConfirmParams): Promise<ConfirmResult>;
+  /**
+   * The billing fields to render for a payment method, without any UI. Waits for the field configuration (at most 11 s).
+   * Call it again after `refresh()`, after `paymentmethodschange` and when the field in `dependsOnCountry` changes;
+   * discard a reply that is not the latest request. Returns no fields for an expired or completed session.
+   * @since 0.1.0
+   * @throws IntegrationError `unknown_payment_method` when the type is not in `paymentMethods`, `session_destroyed`,
+   * or `invalid_option` when the options are malformed
+   * @example
+   * ```ts
+   * const schema = await session.getFormSchema('card');
+   * for (const field of schema.fields) render(field);
+   * ```
+   */
+  getFormSchema(
+    paymentMethodType: PaymentMethodType,
+    options?: GetFormSchemaOptions,
+  ): Promise<FormSchema>;
+  /**
+   * Checks `values` against the fields of `getFormSchema()` and returns every error by field id; empty means valid.
+   * Does not check the secure card fields, so no errors does not mean `confirm()` succeeds. With
+   * `savedPaymentMethodId` the errors are advisory.
+   * @since 0.1.0
+   * @throws IntegrationError `unknown_payment_method`, `session_destroyed` or `invalid_option`
+   * @example
+   * ```ts
+   * const errors = await session.validateForm('card', { email: input.value });
+   * ```
+   */
+  validateForm(
+    paymentMethodType: PaymentMethodType,
+    values: FormValues,
+    options?: Pick<GetFormSchemaOptions, "savedPaymentMethodId">,
+  ): Promise<FormErrors>;
   /**
    * Fetches the payment's methods again, after the merchant changed the payment on its server.
    * A failure keeps the lists you already have.

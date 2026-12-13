@@ -145,9 +145,24 @@ describe("confirm with required billing fields", () => {
 });
 
 describe("enforcement", () => {
-  it("off (default): logs the count and sends what exists", async () => {
+  it("on by default for a new card", async () => {
+    const { engine, requests } = await startEngine({
+      e2: json(200, e2Body("cybersource")),
+      enforceRequiredFields: undefined,
+    });
+    const result = await engine.confirm();
+    expect(result.error).toMatchObject({ code: "field_required" });
+    expect(confirmBodies(requests)).toHaveLength(0);
+    engine.destroy();
+  });
+
+  it("off: logs the count and sends what exists", async () => {
     const logs: { name: string; attributes: unknown }[] = [];
-    const { engine, requests } = await startEngine({ e2: json(200, e2Body("cybersource")), logs });
+    const { engine, requests } = await startEngine({
+      e2: json(200, e2Body("cybersource")),
+      enforceRequiredFields: false,
+      logs,
+    });
     const result = await engine.confirm();
     expect(result.status).toBe("succeeded");
     expect(confirmBodies(requests)).toHaveLength(1);
@@ -171,6 +186,8 @@ describe("enforcement", () => {
       type: "validation_error",
       code: "field_required",
       field: "billing.address.last_name",
+      // A form field gets the generic text, never the card name text (doc 14 section 4).
+      message: "This field is required.",
     });
     expect(confirmBodies(requests)).toHaveLength(0);
     expect(collected.count).toBe(0);
@@ -251,15 +268,20 @@ describe("saved card", () => {
     engine.destroy();
   });
 
-  it("enforcement applies before the saved card is used", async () => {
+  it("never refuses a saved card for a missing field; logs the unmet count with saved:true", async () => {
+    const logs: { name: string; attributes: unknown }[] = [];
     const { engine, requests } = await startEngine({
       e1: () => json(200, e1Body({}, [saved])),
       e2: json(200, e2Body("cybersource")),
       enforceRequiredFields: true,
+      logs,
     });
     const result = await engine.confirm({ paymentMethod: { savedPaymentMethodId: "token_1" } });
-    expect(result.error?.code).toBe("field_required");
-    expect(confirmBodies(requests)).toHaveLength(0);
+    expect(result.status).toBe("succeeded");
+    expect(confirmBodies(requests)).toHaveLength(1);
+    const unmet = logs.find((log) => log.name === "forms.required_unmet");
+    expect(unmet?.attributes).toMatchObject({ enforced: false, saved: true });
+    expect(unmet?.attributes).not.toHaveProperty("count", 0);
     engine.destroy();
   });
 });

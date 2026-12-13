@@ -5,7 +5,15 @@ import type {
   CardElement,
   CardFieldElement,
   CardNumberElement,
+  ConfirmParams,
   Elements,
+  FormErrors,
+  FormField,
+  FormFieldError,
+  FormFieldRule,
+  FormSchema,
+  FormValues,
+  GetFormSchemaOptions,
   PaymentSession,
   PaymentSessionSnapshot,
   PaymentStatus,
@@ -64,5 +72,26 @@ describe("public element types", () => {
     expectTypeOf<CardFieldElement["focus"]>().toEqualTypeOf<() => void>();
     expectTypeOf<CardFieldElement["blur"]>().toEqualTypeOf<() => void>();
     expectTypeOf<CardFieldElement["clear"]>().toEqualTypeOf<() => void>();
+  });
+});
+
+describe("public form types", () => {
+  it("types the headless form methods and confirm fields", () => {
+    expectTypeOf<PaymentSession["getFormSchema"]>().returns.resolves.toEqualTypeOf<FormSchema>();
+    expectTypeOf<PaymentSession["validateForm"]>().returns.resolves.toEqualTypeOf<FormErrors>();
+    expectTypeOf<NonNullable<ConfirmParams["fields"]>>().toEqualTypeOf<FormValues>();
+    expectTypeOf<FormFieldError>().toEqualTypeOf<{
+      readonly code: "field_required" | "field_invalid";
+      readonly rule?: string;
+      readonly message: string;
+    }>();
+    expectTypeOf<FormSchema["complete"]>().toEqualTypeOf<boolean>();
+    expectTypeOf<GetFormSchemaOptions>().toEqualTypeOf<{
+      readonly billingCountry?: string;
+      readonly savedPaymentMethodId?: string;
+    }>();
+    // @ts-expect-error a field has no value
+    expectTypeOf<FormField>().toHaveProperty("value");
+    expectTypeOf<FormField["rules"]>().toEqualTypeOf<readonly FormFieldRule[]>();
   });
 });

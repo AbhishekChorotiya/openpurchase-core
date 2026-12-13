@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { markSensitive } from "../lib/index.js";
 import type { FormField, FormSchema } from "./types.js";
+import { SealedValues } from "./sealed.js";
 import { sensitiveRecord } from "./test-helpers.js";
 import { isBlank, normalizeValue, validateForm, validateValue } from "./validate.js";
 
@@ -113,6 +114,24 @@ describe("validateForm", () => {
       { field: "b", code: "field_invalid", rule: "email" },
     ]);
     expect(JSON.stringify(errors)).not.toContain(SENTINEL);
+  });
+
+  it("lets a default satisfy required only: no other rule runs on it, so no error reveals it", () => {
+    const defaults = new SealedValues([
+      ["a", SENTINEL],
+      ["b", SENTINEL],
+    ]);
+    expect(validateForm(schema, sensitiveRecord({}), defaults)).toEqual([]);
+    // A typed value is checked against every rule, and a blank one falls back to the default.
+    expect(validateForm(schema, sensitiveRecord({ a: "  ", b: "bad" }), defaults)).toEqual([
+      { field: "b", code: "field_invalid", rule: "email" },
+    ]);
+    const only = {
+      ...schema,
+      fields: [field({ id: "a", rules: [{ rule: "regex", pattern: "^\\d+$" }] })],
+    };
+    expect(validateForm(only, sensitiveRecord({ a: "x" }), defaults)).toHaveLength(1);
+    expect(validateForm(only, sensitiveRecord({}), defaults)).toEqual([]);
   });
 
   it("ignores inherited keys and passes valid values", () => {

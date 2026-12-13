@@ -226,6 +226,8 @@ function confirmDeps(options: {
     logger,
     host: unusedHost,
     signal: new AbortController().signal,
+    // Not about enforcement.
+    enforceRequiredFields: false,
   };
   return { deps, events, logNames };
 }

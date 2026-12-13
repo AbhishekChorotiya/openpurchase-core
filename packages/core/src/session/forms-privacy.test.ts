@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 // eslint-disable-next-line boundaries/dependencies
 import fixture from "../field-config/superposition/fixtures/sdk-config.card.json" with { type: "json" };
 import { readSdkConfig, SensitiveIntentPrefill } from "../api/index.js";
-import { markSensitive } from "../lib/index.js";
+import { markSensitive, revealSensitive } from "../lib/index.js";
 import { createFormsEngine } from "./forms-engine.js";
 import { confirmBodies, e1Body, e2Body, json, startEngine } from "./forms-harness.js";
 
@@ -183,5 +183,60 @@ describe("privacy sentinels", () => {
       targets: [...compiled.targets],
     });
     expect(JSON.stringify(compiled.schema)).not.toContain(TYPED);
+  });
+
+  it("keeps typed values out of validation errors, refusals and thrown text (B3)", async () => {
+    const logs: { name: string; attributes: unknown }[] = [];
+    const { engine } = await startEngine({
+      e2: json(200, e2Body("cybersource")),
+      enforceRequiredFields: true,
+      logs,
+    });
+    const values = { ...revealSensitive(typedValues()), email: TYPED };
+    const errors = await engine.validateForm({ paymentMethodType: "card", values });
+    expect(errors["email"]).toMatchObject({ code: "field_invalid" });
+    expectNoSentinel("errors", errors);
+    const refused = await engine.confirm({ forms: { values: markSensitive(values) } });
+    expect(refused.error).toMatchObject({ code: "field_invalid", field: "email" });
+    expectNoSentinel("refusal", refused);
+    let thrown: unknown;
+    try {
+      await engine.validateForm({ paymentMethodType: `${TYPED}_type`, values });
+    } catch (error) {
+      thrown = error;
+    }
+    expect(thrown).toBeInstanceOf(Error);
+    expectNoSentinel("thrown", (thrown as Error).message);
+    expectNoSentinel("logs", logs);
+    engine.destroy();
+  });
+
+  it("has no property named like a value in the schema (B6)", async () => {
+    const { engine } = await startEngine({
+      e1: () => json(200, e1Body(intent)),
+      e2: json(200, e2Body("cybersource")),
+    });
+    const schema = await engine.formSchema({ paymentMethodType: "card" });
+    expect(schema.fields.length).toBeGreaterThan(0);
+    const forbidden = new Set([
+      "default",
+      "defaults",
+      "defaultValue",
+      "prefill",
+      "implicit",
+      "initial",
+    ]);
+    const walk = (node: unknown, path: string): void => {
+      if (typeof node !== "object" || node === null) return;
+      for (const [key, child] of Object.entries(node)) {
+        expect(forbidden.has(key), `${path}.${key}`).toBe(false);
+        // Option and rule values come from the config, never from the customer.
+        if (key === "value") expect(path, `${path}.${key}`).toMatch(/\.(options|rules)\.\d+$/u);
+        walk(child, `${path}.${key}`);
+      }
+    };
+    walk(schema, "schema");
+    expectNoSentinel("schema", schema);
+    engine.destroy();
   });
 });

@@ -18,7 +18,8 @@ export interface SdkConfigSlot {
   state(): SdkConfigState;
   // Resolves with the state as soon as it is not `pending`, or with `pending` once `ms` pass on the injected clock.
   // Never rejects and never blocks longer than `ms` (doc 24 §5: the form engine waits for E2 for a bounded time).
-  whenSettled(ms: number): Promise<SdkConfigState>;
+  // With `fresh`, a reload in flight (`start()` after a refresh) is awaited too; the old config stays readable meanwhile.
+  whenSettled(ms: number, options?: { readonly fresh?: boolean }): Promise<SdkConfigState>;
   // Late answers become no-ops and the parsed config is dropped.
   dispose(): void;
 }
@@ -34,10 +35,11 @@ export function createSdkConfigSlot(deps: {
   let isDisposed = false;
   // Aborts the request and its retries once the answer can no longer be used.
   let inFlight: AbortController | undefined;
+  // True from `start()` until its request ends; a `fresh` wait outlasts a ready config while it is set.
+  let isLoading = false;
+  // Each waiter releases itself when the state it waits for has been reached.
   const waiters = new Set<() => void>();
-  // Releases every `whenSettled` call once the state is no longer pending.
   const notify = (): void => {
-    if (current.status === "pending") return;
     for (const release of [...waiters]) release();
   };
 
@@ -88,17 +90,26 @@ export function createSdkConfigSlot(deps: {
       generation += 1;
       inFlight?.abort();
       inFlight = new AbortController();
+      isLoading = true;
+      const mine = generation;
       // `run` handles its own failures; the catch covers a throwing logger or clock.
-      run(generation, inFlight.signal).catch(() => {
-        if (!isDisposed && current.status === "pending") {
-          current = { status: "unavailable", reason: "unexpected_error" };
+      run(mine, inFlight.signal)
+        .catch(() => {
+          if (!isDisposed && current.status === "pending") {
+            current = { status: "unavailable", reason: "unexpected_error" };
+          }
+        })
+        .finally(() => {
+          // A newer start owns the flag now.
+          if (mine !== generation) return;
+          isLoading = false;
           notify();
-        }
-      });
+        });
     },
     skip(reason) {
       if (isDisposed) return;
       generation += 1;
+      isLoading = false;
       current = { status: "unavailable", reason };
       notify();
       // A throwing logger must not fail the session over E2.
@@ -109,23 +120,28 @@ export function createSdkConfigSlot(deps: {
       }
     },
     state: () => current,
-    whenSettled(ms) {
-      if (current.status !== "pending") return Promise.resolve(current);
+    whenSettled(ms, { fresh = false } = {}) {
+      const isSettled = (): boolean => current.status !== "pending" && !(fresh && isLoading);
+      if (isSettled()) return Promise.resolve(current);
       return new Promise<SdkConfigState>((resolve) => {
         // A holder, not a binding: a clock that fires synchronously reaches `finish` before the handle exists.
         const timer: { handle?: unknown } = {};
+        const release = (): void => {
+          if (isSettled()) finish();
+        };
         const finish = (): void => {
-          waiters.delete(finish);
+          waiters.delete(release);
           clock.clearTimeout(timer.handle);
           resolve(current);
         };
-        waiters.add(finish);
+        waiters.add(release);
         timer.handle = clock.setTimeout(finish, ms);
       });
     },
     dispose() {
       isDisposed = true;
       generation += 1;
+      isLoading = false;
       inFlight?.abort();
       inFlight = undefined;
       current = { status: "unavailable", reason: "disposed" };

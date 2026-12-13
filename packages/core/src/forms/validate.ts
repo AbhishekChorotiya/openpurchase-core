@@ -108,8 +108,9 @@ function matchesPattern(pattern: string, value: string): boolean {
 }
 
 /**
- * Validates typed values against the visible fields, in schema order. A blank typed value falls back to the field's
- * default (a prefilled value that is shown), as the confirm write does. Never includes values in the result.
+ * Validates typed values against the visible fields, in schema order. A blank typed value with a default (a prefilled
+ * value that is shown) counts as filled: the default satisfies `required` only and no other rule is applied to it, so
+ * an error never reveals that a default exists and is invalid. Never includes values in the result.
  */
 export function validateForm(
   schema: FormSchema,
@@ -119,9 +120,8 @@ export function validateForm(
   const errors: FormError[] = [];
   for (const field of schema.fields) {
     const typed = lookupValue(values, field.id);
-    const fallback = defaults?.reveal(field.id);
-    const effective = isBlank(typed) && fallback !== undefined ? markSensitive(fallback) : typed;
-    const error = validateValue(field, effective);
+    if (isBlank(typed) && defaults?.reveal(field.id) !== undefined) continue;
+    const error = validateValue(field, typed);
     if (error) errors.push(error);
   }
   return errors;

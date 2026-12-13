@@ -1,0 +1,15 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`field ids of the recorded config > pins every id with its group and kind over all countries 1`] = `
+{
+  "billing.address.city (address)": "text",
+  "billing.address.country (address)": "country",
+  "billing.address.first_name (name)": "name",
+  "billing.address.last_name (name)": "name",
+  "billing.address.line1 (address)": "text",
+  "billing.address.line2 (address)": "text",
+  "billing.address.state (address)": "state",
+  "billing.address.zip (address)": "text",
+  "email (-)": "email",
+}
+`;

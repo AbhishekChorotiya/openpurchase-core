@@ -13,6 +13,7 @@ import type {
 import type { SessionState } from "../public/index.js";
 import { type Logger, safe } from "../telemetry/index.js";
 import { type ConfirmOptions, type ConfirmResult, runConfirm } from "./confirm.js";
+import { createFormApi, type FormApi } from "./form-api.js";
 import { createFormsEngine } from "./forms-engine.js";
 import { createGateway, messagesEn as messages } from "./create-gateway.js";
 import type { SecureInputProvider } from "./providers/secure-input.js";
@@ -47,11 +48,11 @@ export interface SessionEngineConfig {
   readonly nextId: () => string;
   readonly logger: Logger;
   readonly secureInput?: SecureInputProvider;
-  // Engine-internal, off by default (doc 24 §6): refuse a confirm while a required form field is missing.
-  readonly enforceRequiredFields?: boolean;
+  // Engine-internal, on unless false (doc 24 §6): refuse a new card's confirm while a required form field is missing.
+  readonly enforceRequiredFields?: boolean | undefined;
 }
 
-export interface SessionEngine {
+export interface SessionEngine extends FormApi {
   readonly snapshot: ReadableStore<SessionSnapshot>;
   confirm(options?: ConfirmOptions): Promise<ConfirmResult>;
   // Fetches the list again. A failure keeps the old list and resolves `{ error }`.
@@ -112,6 +113,14 @@ export async function createSessionEngine(
     slot: sdkConfig,
     getList: () => actor.current().list,
     clock: ports.clock,
+    logger,
+  });
+
+  const formApi = createFormApi({
+    forms,
+    slot: sdkConfig,
+    getList: () => actor.current().list,
+    state: () => store.readable.getState().state,
     logger,
   });
 
@@ -185,6 +194,7 @@ export async function createSessionEngine(
         },
         options,
       ),
+    ...formApi,
     sdkConfig: () => sdkConfig.state(),
     destroy() {
       clearPrefill(actor.current());

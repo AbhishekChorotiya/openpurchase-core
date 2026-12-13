@@ -18,6 +18,14 @@ export {
   type SessionEngine,
   type SessionEngineConfig,
 } from "./create-session-engine.js";
+// Renamed so the controller never mixes them up with the public `FormSchema` and `FormField`.
+export type {
+  FormApiErrors,
+  FormApiRequest,
+  InternalFormField,
+  InternalFormSchema,
+} from "./form-api.js";
+export { type FormLabels, localizeFormSchema } from "./localize-form.js";
 export type { SdkConfigState } from "./sdk-config-slot.js";
 export type { ReadableStore } from "./snapshot-store.js";
 export type { SessionSnapshot } from "./snapshot.js";

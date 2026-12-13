@@ -46,6 +46,17 @@ export type {
   SecureFieldElement,
   SecureFieldType,
 } from "./elements.js";
+export type {
+  FieldId,
+  FormErrors,
+  FormField,
+  FormFieldError,
+  FormFieldKind,
+  FormFieldRule,
+  FormSchema,
+  FormValues,
+  GetFormSchemaOptions,
+} from "./form-schema.js";
 export type { OpenPurchase, OpFactory, OpOptions, RetrievePaymentResult } from "./open-purchase.js";
 export type {
   ConfirmParams,

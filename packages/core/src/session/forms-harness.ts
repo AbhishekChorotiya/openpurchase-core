@@ -75,7 +75,10 @@ export interface HarnessOptions {
   readonly e2?: HttpResponse | Promise<HttpResponse>;
   readonly e4?: HttpResponse;
   readonly credential?: SessionEngineConfig["credential"];
-  readonly enforceRequiredFields?: boolean;
+  /** Absent means false here; pass `undefined` explicitly to get the engine default (on). */
+  readonly enforceRequiredFields?: boolean | undefined;
+  /** While `on` is true every timer fires at once, so a wait that would last seconds ends at once. */
+  readonly instantClock?: { on: boolean };
   readonly logs?: { name: string; attributes: unknown }[];
   readonly collected?: { count: number };
 }
@@ -95,7 +98,7 @@ export async function startEngine(options: HarnessOptions = {}) {
   const clock: ClockPort = {
     now: () => 1_700_000_000_000,
     setTimeout: (callback, ms) => {
-      if (ms <= 1500) callback();
+      if (ms <= 1500 || options.instantClock?.on === true) callback();
       return 0;
     },
     clearTimeout: () => undefined,
@@ -153,9 +156,9 @@ export async function startEngine(options: HarnessOptions = {}) {
         return Promise.resolve(ok(CARD));
       },
     },
-    ...(options.enforceRequiredFields !== undefined && {
-      enforceRequiredFields: options.enforceRequiredFields,
-    }),
+    // Enforcement is on by default in the engine; a test that is not about it keeps the old behavior.
+    enforceRequiredFields:
+      "enforceRequiredFields" in options ? options.enforceRequiredFields : false,
   };
   const result = await createSessionEngine(config);
   if (!result.ok) throw new Error("expected the engine to load");
