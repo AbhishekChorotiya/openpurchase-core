@@ -1,0 +1,68 @@
+// Type-level tests for the public session and element types (checked by `tsc`, run by vitest).
+import { describe, expectTypeOf, it } from "vitest";
+
+import type {
+  CardElement,
+  CardFieldElement,
+  CardNumberElement,
+  Elements,
+  PaymentSession,
+  PaymentSessionSnapshot,
+  PaymentStatus,
+  PaymentStatusChange,
+} from "./index.js";
+
+describe("public session types", () => {
+  it("types subscribe, getSnapshot and the events", () => {
+    expectTypeOf<PaymentSession["subscribe"]>().toEqualTypeOf<
+      (listener: () => void) => () => void
+    >();
+    expectTypeOf<PaymentSession["getSnapshot"]>().returns.toEqualTypeOf<PaymentSessionSnapshot>();
+    expectTypeOf<PaymentStatusChange>().toEqualTypeOf<{
+      readonly status: PaymentStatus;
+      readonly previous: PaymentStatus;
+    }>();
+    // Compile-time only: never called.
+    const check = (session: PaymentSession): void => {
+      session.on("statuschange", (change) => {
+        expectTypeOf(change).toEqualTypeOf<PaymentStatusChange>();
+      });
+      session.on("expire", () => undefined);
+      // @ts-expect-error `error` is not an event
+      session.on("error", () => undefined);
+    };
+    expectTypeOf(check).toBeFunction();
+  });
+});
+
+describe("public element types", () => {
+  it("update never accepts brand and is typed per element", () => {
+    const check = (field: CardFieldElement, number: CardNumberElement, card: CardElement): void => {
+      field.update({ placeholder: "x", disabled: undefined, autoAdvance: true });
+      number.update({ showBrandIcon: false });
+      card.update({ showBrandIcon: undefined });
+      // @ts-expect-error `brand` cannot change
+      field.update({ brand: "visa" });
+      // @ts-expect-error `showBrandIcon` is not an option of the other split fields
+      field.update({ showBrandIcon: false });
+      // @ts-expect-error unknown key
+      card.update({ bogus: 1 });
+    };
+    expectTypeOf(check).toBeFunction();
+  });
+
+  it("creates typed elements and exposes focus, blur and clear", () => {
+    const check = (elements: Elements): void => {
+      expectTypeOf(
+        elements.create("cardNumber", { showBrandIcon: false }),
+      ).toEqualTypeOf<CardNumberElement>();
+      expectTypeOf(elements.create("card", { showBrandIcon: false })).toEqualTypeOf<CardElement>();
+      // @ts-expect-error `showBrandIcon` is only for `card` and `cardNumber`
+      elements.create("cardExpiry", { showBrandIcon: false });
+    };
+    expectTypeOf(check).toBeFunction();
+    expectTypeOf<CardFieldElement["focus"]>().toEqualTypeOf<() => void>();
+    expectTypeOf<CardFieldElement["blur"]>().toEqualTypeOf<() => void>();
+    expectTypeOf<CardFieldElement["clear"]>().toEqualTypeOf<() => void>();
+  });
+});

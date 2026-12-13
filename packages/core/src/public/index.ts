@@ -34,8 +34,14 @@ export type {
   CardElementOptions,
   CardFieldChangeEvent,
   CardFieldElement,
+  CardElementUpdateOptions,
   CardFieldOptions,
+  CardFieldUpdateOptions,
+  CardNumberElement,
+  CardNumberOptions,
+  CardNumberUpdateOptions,
   Elements,
+  ElementUpdateOptions,
   MountTarget,
   SecureFieldElement,
   SecureFieldType,
@@ -48,6 +54,8 @@ export type {
   PaymentMethodsChange,
   PaymentSession,
   PaymentSessionOptions,
+  PaymentSessionSnapshot,
+  PaymentStatusChange,
   SessionState,
 } from "./payment-session.js";
 export type { PaymentMethodType, SavedPaymentMethod } from "./saved-payment-method.js";

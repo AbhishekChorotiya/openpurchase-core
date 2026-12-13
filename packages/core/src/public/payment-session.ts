@@ -1,5 +1,5 @@
 // Public types for a payment session.
-import type { AvailablePaymentMethod, PaymentSummary } from "../domain/index.js";
+import type { AvailablePaymentMethod, PaymentStatus, PaymentSummary } from "../domain/index.js";
 import type { OpError } from "../errors/index.js";
 import type { ElementsOptions } from "./appearance.js";
 import type { CardFieldElement, Elements } from "./elements.js";
@@ -61,6 +61,29 @@ export interface PaymentMethodsChange {
   readonly savedPaymentMethods: readonly SavedPaymentMethod[];
 }
 
+/**
+ * What `statuschange` delivers.
+ * @since 0.1.0
+ */
+export interface PaymentStatusChange {
+  readonly status: PaymentStatus;
+  readonly previous: PaymentStatus;
+}
+
+/**
+ * Everything a session shows, as one value. The top level is frozen (the lists and `payment` are not deep-frozen).
+ * `getSnapshot()` returns a new object after each snapshot (also on a refresh with equal content) and the same
+ * object otherwise.
+ * @since 0.1.0
+ */
+export interface PaymentSessionSnapshot {
+  readonly id: string;
+  readonly state: SessionState;
+  readonly payment: PaymentSummary;
+  readonly paymentMethods: readonly AvailablePaymentMethod[];
+  readonly savedPaymentMethods: readonly SavedPaymentMethod[];
+}
+
 /** One payment, with or without UI. Property reads are synchronous snapshots. */
 export interface PaymentSession {
   /** Payment id. */
@@ -99,10 +122,34 @@ export interface PaymentSession {
    */
   refresh(options?: { readonly signal?: AbortSignal }): Promise<{ readonly error?: OpError }>;
   /**
+   * Calls `listener` after every new snapshot, once the snapshot is readable with `getSnapshot()`. Shaped for
+   * `useSyncExternalStore`: it never calls the listener during `subscribe` and passes no arguments. Works unbound.
+   * Returns a function that removes the listener.
+   * @since 0.1.0
+   */
+  subscribe(listener: () => void): () => void;
+  /**
+   * The current snapshot. After `destroy()` it has `state: 'destroyed'`.
+   * @since 0.1.0
+   */
+  getSnapshot(): PaymentSessionSnapshot;
+  /**
    * Fires after a refresh changed the available or saved payment methods. Returns a function that removes the listener.
    * @since 0.1.0
    */
   on(type: "paymentmethodschange", listener: (change: PaymentMethodsChange) => void): () => void;
+  /**
+   * Fires when a snapshot changed the payment's status. It does not fire at init.
+   * Returns a function that removes the listener.
+   * @since 0.1.0
+   */
+  on(type: "statuschange", listener: (change: PaymentStatusChange) => void): () => void;
+  /**
+   * Fires once when the session expires. A session that is already expired at init emits nothing.
+   * Returns a function that removes the listener.
+   * @since 0.1.0
+   */
+  on(type: "expire", listener: () => void): () => void;
   /** Ends the session and removes every frame it created. Safe to call more than once. */
   destroy(): void;
 }

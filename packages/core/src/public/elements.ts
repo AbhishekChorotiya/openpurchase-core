@@ -22,8 +22,20 @@ export interface CardFieldOptions {
   readonly autoAdvance?: boolean;
 }
 
+/**
+ * Options of `elements.create('cardNumber')`.
+ * @since 0.1.0
+ */
+export interface CardNumberOptions extends CardFieldOptions {
+  /** Shows the card brand icon inside the field. Defaults to `true`. */
+  readonly showBrandIcon?: boolean;
+}
+
 /** Options of `elements.create('card')`. Adding options to the card element is not breaking. */
-export type CardElementOptions = CardFieldOptions;
+export interface CardElementOptions extends CardFieldOptions {
+  /** Shows the card brand icon inside the field. Defaults to `true`. */
+  readonly showBrandIcon?: boolean;
+}
 
 /**
  * Options of `elements.create('cardCvc')`.
@@ -53,10 +65,36 @@ export interface CardFieldChangeEvent {
 export type CardElementChangeEvent = CardFieldChangeEvent;
 
 /**
+ * What `update()` accepts for options type `T`: every creation option except `brand`, each optional.
+ * A key set to `undefined` goes back to its default.
+ */
+export type ElementUpdateOptions<T> = {
+  readonly [K in Exclude<keyof T, "brand">]?: T[K] | undefined;
+};
+
+/**
+ * Options of `update()` on the split card fields without `showBrandIcon`.
+ * @since 0.1.0
+ */
+export type CardFieldUpdateOptions = ElementUpdateOptions<CardFieldOptions>;
+
+/**
+ * Options of `update()` on the `cardNumber` field.
+ * @since 0.1.0
+ */
+export type CardNumberUpdateOptions = ElementUpdateOptions<CardNumberOptions>;
+
+/**
+ * Options of `update()` on the combined card element.
+ * @since 0.1.0
+ */
+export type CardElementUpdateOptions = ElementUpdateOptions<CardElementOptions>;
+
+/**
  * A secure input rendered in an SDK-origin iframe.
  * @since 0.1.0
  */
-export interface SecureFieldElement<TChange> {
+export interface SecureFieldElement<TChange, TUpdate = CardFieldUpdateOptions> {
   /**
    * Shows the element inside `target`.
    * @param target - a CSS selector or an element
@@ -67,6 +105,36 @@ export interface SecureFieldElement<TChange> {
   unmount(): void;
   /** Removes the element for good, so the session can create another. */
   destroy(): void;
+  /**
+   * Changes the options without recreating the element, so what the customer typed stays. An omitted key stays
+   * as it is, a key set to `undefined` goes back to its default, and `{}` does nothing. `brand` cannot change:
+   * create the element again. Before `mount()` it sets the options of the next mount. The combined `card`
+   * element ignores `placeholder` and `autoAdvance`, as it does at creation. `placeholder: ''` hides the default
+   * placeholder. Setting `disabled` keeps the typed value.
+   * @since 0.1.0
+   * @throws IntegrationError `invalid_option` for an unknown key, a wrong type, `brand` or an option this element
+   * type does not have, `element_destroyed` after `destroy()`
+   * @example
+   * ```ts
+   * element.update({ placeholder: 'Card number', disabled: false });
+   * ```
+   */
+  update(options: TUpdate): void;
+  /**
+   * Moves focus into the field. Does nothing while the element is disabled or not yet interactive.
+   * @since 0.1.0
+   */
+  focus(): void;
+  /**
+   * Removes focus from the field.
+   * @since 0.1.0
+   */
+  blur(): void;
+  /**
+   * Empties the field and its validation error. Calling it during `confirm()` is your responsibility.
+   * @since 0.1.0
+   */
+  clear(): void;
   /** Fires once the fields are interactive. Returns a function that removes the listener. */
   on(type: "ready", listener: () => void): () => void;
   /** Fires when the customer edits a field. Returns a function that removes the listener. */
@@ -76,8 +144,11 @@ export interface SecureFieldElement<TChange> {
 /** One of the split card fields: `cardNumber`, `cardExpiry`, `cardCvc` or `cardholderName`. */
 export type CardFieldElement = SecureFieldElement<CardFieldChangeEvent>;
 
+/** The `cardNumber` field. */
+export type CardNumberElement = SecureFieldElement<CardFieldChangeEvent, CardNumberUpdateOptions>;
+
 /** The combined card number, expiry and security code field. */
-export type CardElement = SecureFieldElement<CardElementChangeEvent>;
+export type CardElement = SecureFieldElement<CardElementChangeEvent, CardElementUpdateOptions>;
 
 /** Element types a session can create. */
 export type SecureFieldType = "card" | "cardNumber" | "cardExpiry" | "cardCvc" | "cardholderName";
@@ -106,10 +177,13 @@ export interface Elements {
    * session.elements().create('cardNumber').mount('#card-number');
    * ```
    */
-  create(
-    type: "cardNumber" | "cardExpiry" | "cardholderName",
-    options?: CardFieldOptions,
-  ): CardFieldElement;
+  create(type: "cardNumber", options?: CardNumberOptions): CardNumberElement;
+  /**
+   * Creates one split card field. A session has at most one of each type.
+   * @throws IntegrationError `element_conflict` when it already has that field or a combined card element
+   * @since 0.1.0
+   */
+  create(type: "cardExpiry" | "cardholderName", options?: CardFieldOptions): CardFieldElement;
   /**
    * Creates the security code field. With `brand` it belongs to a saved card (one per session) and
    * does not conflict with the new-card fields.
