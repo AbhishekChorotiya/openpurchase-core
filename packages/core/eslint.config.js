@@ -24,11 +24,6 @@ export default [
       ],
     },
   },
-  {
-    // The entry's own surface test imports the entry on purpose.
-    files: ["src/public/public-types.test.ts"],
-    rules: { "openpurchase/no-relative-index-import": "off" },
-  },
   boundaries({
     rootPath: import.meta.dirname,
     elements: {

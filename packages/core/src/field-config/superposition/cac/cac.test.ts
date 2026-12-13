@@ -79,8 +79,10 @@ describe("compileCac", () => {
   });
 
   it("tolerates garbage input without throwing", () => {
-    const garbage = { contexts: 1, overrides: 2, default_configs: 3, dimensionEnums: 4 };
-    expect(() => compileCac(garbage as unknown as RawCacConfig)).not.toThrow();
+    const garbage = JSON.parse(
+      '{"contexts":1,"overrides":2,"default_configs":3,"dimensionEnums":4}',
+    ) as RawCacConfig;
+    expect(() => compileCac(garbage)).not.toThrow();
   });
 });
 
@@ -182,7 +184,8 @@ describe("evaluateCac", () => {
       overrides,
     });
     expect(required(config, { country: "US" })).toBe(false);
-    expect(required(config, { country: ["US"] as unknown as string })).toBe(false);
+    const arrayValue = JSON.parse('{"country":["US"]}') as Record<string, string>;
+    expect(required(config, arrayValue)).toBe(false);
   });
 
   it("does not leak between evaluations and ignores prototype keys", () => {

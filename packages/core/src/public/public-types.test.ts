@@ -18,7 +18,7 @@ import type {
   PaymentSessionSnapshot,
   PaymentStatus,
   PaymentStatusChange,
-} from "./index.js";
+} from "@openpurchase/core/public";
 
 describe("public session types", () => {
   it("types subscribe, getSnapshot and the events", () => {

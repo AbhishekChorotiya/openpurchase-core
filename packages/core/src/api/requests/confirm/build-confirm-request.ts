@@ -30,6 +30,18 @@ function mergeOneLevel(owner: string, key: string, first: unknown, second: unkno
   return merged;
 }
 
+type BaseKeys = Pick<PaymentsConfirmRequestWire, "payment_method" | "browser_info">;
+
+// Runtime check of the keys only the base contributor supplies (their inner shape comes from its typed fragment).
+// The body also carries the form engine's open-ended paths, so the guard claims only these two keys.
+function hasBaseKeys(body: Record<string, unknown>): body is Record<string, unknown> & BaseKeys {
+  return (
+    body["payment_method"] === "card" &&
+    typeof body["browser_info"] === "object" &&
+    body["browser_info"] !== null
+  );
+}
+
 export function buildConfirmRequest(
   input: ConfirmRequestInput,
   { locale, now }: { locale: string; now: number },
@@ -56,5 +68,6 @@ export function buildConfirmRequest(
       }
     }
   });
-  return body as unknown as PaymentsConfirmRequestWire;
+  if (!hasBaseKeys(body)) throw new Error("confirm request is missing the base contributor's keys");
+  return body;
 }

@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 
 import { type ApiFailure, toOpError } from "../api/map-api-failure.js";
 import { readSdkConfig, type SdkConfig } from "../api/readers/sdk-config.js";
+import { IntegrationError } from "../errors/integration-error.js";
 import { err, ok, type Result } from "../lib/result.js";
 import type { Logger } from "../telemetry/logger.js";
 import { SDK_CONFIG_BODY } from "./sdk-config-fixture.js";
@@ -83,12 +84,15 @@ describe("createSdkConfigSlot", () => {
   });
 
   it.each([
-    { kind: "integration", value: { kind: "integration", error: new Error("x") } },
+    {
+      kind: "integration",
+      value: { kind: "integration", error: new IntegrationError("invalid_option", "x") },
+    },
     { kind: "reconcile", value: { kind: "reconcile", backendCode: "IR_14" } },
   ] as const)("treats $kind as unavailable without throwing", async ({ value }) => {
     const { slot, pending } = setup();
     slot.start();
-    pending[0]?.resolve(err(value as unknown as ApiFailure));
+    pending[0]?.resolve(err(value));
     await flush();
     expect(slot.state().status).toBe("unavailable");
   });

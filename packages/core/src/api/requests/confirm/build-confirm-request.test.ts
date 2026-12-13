@@ -390,7 +390,7 @@ describe("formPatch contributor", () => {
       order_details: [{ product_name: "Shirt", quantity: "2" }, { product_name: "Hat" }],
       metadata: { note: "n" },
     });
-    const loose = body as unknown as Record<string, unknown>;
+    const loose: Record<string, unknown> = { ...body };
     expect(Array.isArray(loose["order_details"])).toBe(true);
     expect(loose["order_details"]).toHaveLength(2);
     expect(loose["metadata"]).toEqual({ note: "n" });

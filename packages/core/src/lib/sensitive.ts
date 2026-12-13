@@ -7,12 +7,12 @@ export interface Sensitive<T> {
 }
 
 export function markSensitive<T>(value: T): Sensitive<T> {
-  return value as unknown as Sensitive<T>;
+  return value as Sensitive<T>;
 }
 
 // SECURITY: call only where the value leaves the SDK on purpose, e.g. the backend request.
 export function revealSensitive<T>(value: Sensitive<T>): T {
-  return value as unknown as T;
+  return value as T;
 }
 
 export type NoSensitive<T> = true extends ContainsSensitive<T> ? never : T;

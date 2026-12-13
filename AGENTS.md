@@ -18,6 +18,7 @@ There is no build: core is TypeScript source that each SDK compiles (doc 29 §3.
 
 ## Rules
 
+- **No exceptions** (ADR-043, doc 30): never add eslint-disable, ts-ignore/expect-error in source, lint policies or per-file overrides, `as unknown as`, tool ignores, or special-case logic to get past a check. When a check blocks you, fix the structure (doc 30 playbook, in the web repo's `docs/`); if you can't, stop and ask.
 - **Core is platform-neutral** (doc 17 §3). No DOM, no Node built-ins, no `fetch`, timers, `Date.now()` or `Math.random()`. Use the ports in `src/ports`. Lint and `lib: ["es2022"]` enforce this.
 - **Expected failures are values** (`Result`, `OpError`); integration mistakes throw `IntegrationError` (doc 14).
 - **Imports:** another top-level folder of `src` through the module that defines the symbol (`../lib/result.js`), never through an `index.ts`; `index.ts` exists only as a package entry (`package.json` `exports`) and code never imports its own package's entry (ADR-042). Lint enforces it (doc 03 §5).

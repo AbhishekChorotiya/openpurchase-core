@@ -64,8 +64,10 @@ describe("isAllowedWritePath", () => {
   });
 
   it("rejects segments that are neither strings nor numbers", () => {
-    expect(isAllowedWritePath(["shipping", null as unknown as string], NO_EMAIL)).toBe(false);
-    expect(isAllowedWritePath(["shipping", {} as unknown as string], NO_EMAIL)).toBe(false);
+    const withNull = JSON.parse('["shipping",null]') as (string | number)[];
+    const withObject = JSON.parse('["shipping",{}]') as (string | number)[];
+    expect(isAllowedWritePath(withNull, NO_EMAIL)).toBe(false);
+    expect(isAllowedWritePath(withObject, NO_EMAIL)).toBe(false);
   });
 });
 
