@@ -22,7 +22,8 @@ export type FormFieldKind =
   | "country"
   | "state"
   | "select"
-  | "date_of_birth";
+  | "date_of_birth"
+  | "bank";
 
 /**
  * A check the merchant may run on its own. Advisory: `validateForm` is authoritative.
@@ -49,7 +50,7 @@ export interface FormField {
   /** Localized with the session's locale. */
   readonly label: string;
   readonly placeholder?: string;
-  /** Choices of a `country`, `state`, `phone_country_code` or `select` field. */
+  /** Choices of a `country`, `state`, `phone_country_code`, `bank` or `select` field. */
   readonly options?: readonly { readonly value: string; readonly label?: string }[];
   /** HTML `autocomplete` token. */
   readonly autocomplete?: string;

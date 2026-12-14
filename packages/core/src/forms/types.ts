@@ -16,7 +16,8 @@ export type FieldKind =
   | "country"
   | "state"
   | "select"
-  | "date_of_birth";
+  | "date_of_birth"
+  | "bank";
 
 /** Validation rule reference. Serializable; carries no values. */
 export type RuleRef =
@@ -73,6 +74,14 @@ export interface FormSchema {
   readonly fields: readonly FormField[];
 }
 
+/** A method's evaluation-context values in the field config, copied from its registry row (never derived from a wire string). */
+export interface MethodDimensions {
+  /** The config's `payment_method` dimension value, e.g. `BankRedirect`. */
+  readonly paymentMethod: string;
+  /** The config's `payment_method_type` dimension value, e.g. `Ideal`; `undefined` when the config has none for the method. */
+  readonly paymentMethodType: string | undefined;
+}
+
 /** Where a field's value is written in the confirm body. Numeric segment = array index. */
 export interface FieldTarget {
   readonly path: readonly (string | number)[];
@@ -114,8 +123,10 @@ export interface CompiledForm {
 }
 
 export interface FormRequest {
-  /** SDK payment method type; `card` in step 1. */
+  /** SDK payment method type, e.g. `card` or `ideal`. */
   readonly paymentMethod: string;
+  /** Backend `payment_method` of the method: with `paymentMethod` it is the registry key. */
+  readonly category: string;
   /** ISO 3166-1 alpha-2 as typed or prefilled; normalised by the engine. */
   readonly billingCountry?: Sensitive<string> | undefined;
   /** `mandate` for setup and payment-and-save, else `non_mandate`. */
@@ -173,8 +184,16 @@ export interface FieldSpec {
 
 /** What a provider needs to answer; provider-neutral data derived from E1 and the engine's inputs. */
 export interface FieldConfigRequest {
-  /** SDK payment method type; `card` today. */
+  /** SDK payment method type, e.g. `card` or `ideal`. */
   readonly paymentMethod: string;
+  /** Backend `payment_method` of the method: with `paymentMethod` it is the registry key. */
+  readonly category: string;
+  /** Backend `payment_experience` the SDK will run (the registry row's), when the method has one. */
+  readonly experience: string | undefined;
+  /** Bank codes the payment lists for the method (E1 `bank_names`); empty when it lists none. */
+  readonly banks: readonly string[];
+  /** The method's config dimension values from the registry row; `undefined` for a method that has none (the card). */
+  readonly dimensions: MethodDimensions | undefined;
   /** A saved card's type (`credit` or `debit`): only that type is asked. */
   readonly cardType?: string | undefined;
   readonly cardNetworks: CardNetworksByType;

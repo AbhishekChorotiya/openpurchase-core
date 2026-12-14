@@ -33,6 +33,10 @@ function source(conditions: Record<string, unknown>[]): SuperpositionConfigSourc
 
 const request = {
   paymentMethod: "card",
+  category: "card",
+  experience: undefined,
+  banks: [],
+  dimensions: undefined,
   cardNetworks: { credit: ["Visa"] },
   mandateType: "non_mandate",
   intentHasEmail: false,

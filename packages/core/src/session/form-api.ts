@@ -28,12 +28,24 @@ export interface FormApiRequest {
   readonly savedPaymentMethodId?: string;
 }
 
-export interface FormProjectionRequest {
-  /** Which address the SDK's form frame collects. Only `billing` exists; `shipping` would widen this. */
-  readonly mode: "billing";
+interface FormProjectionBase {
   /** ISO 3166-1 alpha-2 typed in the frame's country field; the same override rules as `billingCountry`. */
   readonly country?: string;
 }
+
+/**
+ * What a form frame asks for. `billing` is the address element's form (the card's billing fields); `method` is the
+ * form of one registered payment method, for the payment element, and shows billing, shipping and other fields
+ * because no other SDK UI collects them.
+ */
+export type FormProjectionRequest =
+  | (FormProjectionBase & { readonly mode: "billing" })
+  | (FormProjectionBase & {
+      readonly mode: "method";
+      /** Backend `payment_method` and SDK type of the method: its registry key. */
+      readonly category: string;
+      readonly type: string;
+    });
 
 /**
  * What the SDK's own form frame renders: engine labels (`localizeProjectionSchema` localizes them) and the prefilled
@@ -72,9 +84,11 @@ export interface FormApiDeps {
 type Method = "getFormSchema" | "validateForm" | "formProjection";
 
 // Fields a mode shows: its own address and contact fields plus the ones that belong to neither address (the customer's
-// email-less details such as date of birth), because the frame is their only SDK UI. Shipping fields are never shown.
+// email-less details such as date of birth), because the frame is their only SDK UI. Shipping fields are shown only for a method form.
 const MODE_SCOPES: Record<FormProjectionRequest["mode"], ReadonlySet<FieldScope>> = {
   billing: new Set<FieldScope>(["billing", "other"]),
+  // A method form is the only SDK UI of its shipping fields too (the payment element has no other place for them).
+  method: new Set<FieldScope>(["billing", "shipping", "other"]),
 };
 
 const COUNTRY_CODE = /^[A-Za-z]{2}$/u;
@@ -145,6 +159,7 @@ export function createFormApi(deps: FormApiDeps): FormApi {
       forms.compile(
         {
           paymentMethod: "card",
+          category: "card",
           mandateType: mandateOf(found.list),
           billingCountry: country === undefined ? undefined : markSensitive(country),
         },
@@ -239,7 +254,7 @@ export function createFormApi(deps: FormApiDeps): FormApi {
       if (found === undefined) return {};
       const values = markSensitive({ ...request.values });
       const compiled = await forms.compile(
-        { paymentMethod: "card", mandateType: mandateOf(found.list), values },
+        { paymentMethod: "card", category: "card", mandateType: mandateOf(found.list), values },
         { cardType: found.cardType, forSchema: true },
       );
       assertAlive("validateForm");

@@ -127,6 +127,10 @@ export function createFormsEngine(deps: FormsEngineDeps): FormsEngine {
 
     const result = provider.fieldsFor({
       paymentMethod: "card",
+      category: "card",
+      experience: undefined,
+      banks: [],
+      dimensions: undefined,
       cardType: options.cardType,
       cardNetworks: networksOf(current),
       countryCandidate: countryCandidate(request, prefill.get(COUNTRY_FIELD)),

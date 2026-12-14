@@ -3,6 +3,7 @@ import type { CardDetails } from "../../../domain/card/card-details.js";
 import type { FormWrite } from "../../../forms/types.js";
 import type { Sensitive } from "../../../lib/sensitive.js";
 import type { BrowserInfo } from "../../../ports/device.js";
+import type { MethodRow } from "./methods/registry.js";
 
 export type ConfirmMethodInput =
   | { readonly kind: "newCard"; readonly card: Sensitive<CardDetails> }
@@ -14,7 +15,9 @@ export type ConfirmMethodInput =
       readonly paymentMethodType: string | undefined;
       // Present exactly when the saved card requires a security code.
       readonly cvc: Sensitive<string> | undefined;
-    };
+    }
+  // A redirect method of the registry: the body skeleton, type and experience come from its row.
+  | { readonly kind: "method"; readonly row: MethodRow };
 
 // What the intent says about mandates and the customer (E1 `intent_data`).
 export interface ConfirmIntentInput {
@@ -30,9 +33,9 @@ export interface ConfirmRequestInput {
   readonly returnUrl: string | undefined;
   readonly browserInfo: BrowserInfo;
   readonly intent: ConfirmIntentInput;
-  // The "save my card" tick; the method's `saveSupport` comes from the payment methods list.
   // Writes from the form engine (sensitive values); absent when nothing was collected.
   readonly form?: readonly FormWrite[];
+  // The "save my card" tick; the method's `saveSupport` comes from the payment methods list.
   readonly saveConsent: {
     readonly isChecked: boolean;
     readonly saveSupport: "yes" | "some-connectors" | "no";

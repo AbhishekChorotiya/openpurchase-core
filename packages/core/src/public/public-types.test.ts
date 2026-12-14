@@ -17,6 +17,12 @@ import type {
   FormSchema,
   FormValues,
   GetFormSchemaOptions,
+  NewPaymentMethodInput,
+  PaymentElement,
+  PaymentElementChangeEvent,
+  PaymentElementOptions,
+  PaymentElementUpdateOptions,
+  PaymentMethodInput,
   PaymentSession,
   PaymentSessionSnapshot,
   PaymentStatus,
@@ -125,5 +131,42 @@ describe("public form types", () => {
     // @ts-expect-error a field has no value
     expectTypeOf<FormField>().toHaveProperty("value");
     expectTypeOf<FormField["rules"]>().toEqualTypeOf<readonly FormFieldRule[]>();
+  });
+});
+
+describe("public payment element types", () => {
+  it("never reports a value, brand or last4, and cannot update the layout", () => {
+    expectTypeOf<keyof PaymentElementChangeEvent>().toEqualTypeOf<
+      "complete" | "empty" | "selected" | "saveRequested" | "error"
+    >();
+    expectTypeOf<PaymentElementChangeEvent["selected"]>().toEqualTypeOf<{
+      readonly type: string;
+      readonly savedPaymentMethodId?: string;
+    } | null>();
+    expectTypeOf<keyof PaymentElementUpdateOptions>().toEqualTypeOf<
+      Exclude<keyof PaymentElementOptions, "layout">
+    >();
+    expectTypeOf<PaymentElement["collapse"]>().toEqualTypeOf<() => void>();
+    const check = (element: PaymentElement): void => {
+      element.update({ readOnly: true, order: undefined, terms: "merchant-displayed" });
+      // @ts-expect-error `layout` is fixed at creation
+      element.update({ layout: "list" });
+      // @ts-expect-error `hidden` would send acceptance for terms the merchant never showed
+      element.update({ terms: "hidden" });
+      element.on("change", (event) => {
+        expectTypeOf(event).toEqualTypeOf<PaymentElementChangeEvent>();
+      });
+    };
+    expectTypeOf(check).toBeFunction();
+  });
+
+  it("confirms with a saved method or with a method named by type", () => {
+    expectTypeOf<NonNullable<ConfirmParams["paymentMethod"]>>().toEqualTypeOf<
+      PaymentMethodInput | NewPaymentMethodInput
+    >();
+    expectTypeOf<NewPaymentMethodInput>().toEqualTypeOf<{
+      readonly type: string;
+      readonly save?: boolean;
+    }>();
   });
 });

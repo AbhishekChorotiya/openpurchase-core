@@ -3,6 +3,7 @@ import type { OpErrorCode } from "../errors/codes.js";
 import type { ElementsOptions } from "./appearance.js";
 import type { CardBrand } from "./card-brand.js";
 import type { FieldId, FormValues } from "./form-schema.js";
+import type { PaymentMethodType } from "./saved-payment-method.js";
 
 /** Anything that can be mounted into: an `HTMLElement` is assignable. Keeps core free of the DOM lib. */
 export interface MountTarget {
@@ -182,6 +183,71 @@ export interface AddressElementChangeEvent {
  */
 export type AddressElementUpdateOptions = ElementUpdateOptions<Omit<AddressElementOptions, "mode">>;
 
+/**
+ * Options of `elements.create('payment')`.
+ * @since 0.1.0
+ */
+export interface PaymentElementOptions {
+  /** How the methods are arranged. Defaults to `'tabs'`. It cannot change after creation: create the element again. */
+  readonly layout?: "tabs" | "accordion" | "list";
+  /** Shows these types first, in this order. A type that is not enabled for the payment or not supported is ignored. */
+  readonly order?: readonly PaymentMethodType[];
+  /** Shows only these types. It narrows what the payment enables and never adds a type. */
+  readonly include?: readonly PaymentMethodType[];
+  /** Hides these types. */
+  readonly exclude?: readonly PaymentMethodType[];
+  /** `'hide'` shows new payment methods only. Defaults to `'show'`. */
+  readonly savedPaymentMethods?: "show" | "hide";
+  /** `'hidden'` removes the "save for later" checkbox, so nothing is saved by a tick. Defaults to `'auto'`. */
+  readonly saveConsent?: "auto" | "hidden";
+  /**
+   * `'merchant-displayed'` removes the mandate terms from the element because your page shows them; the SDK then
+   * sends the customer's acceptance as if it had shown them, so only use it when you do. Defaults to `'auto'`.
+   */
+  readonly terms?: "auto" | "merchant-displayed";
+  /**
+   * Initial values by field id (the ids of `getFormSchema`), for the fields the element shows. They go to the
+   * element only; ids of fields it does not show are ignored.
+   */
+  readonly defaultValues?: FormValues;
+  /** Shows the element but ignores input. */
+  readonly readOnly?: boolean;
+}
+
+/**
+ * Payload of the payment element's `change` event. It never contains values, the BIN or the last four digits:
+ * values leave the element only through `confirm()`.
+ * @since 0.1.0
+ */
+export interface PaymentElementChangeEvent {
+  /** True when a method is selected and everything it needs is valid. */
+  readonly complete: boolean;
+  /** True when the selected method holds no input. */
+  readonly empty: boolean;
+  /** The selection; `null` when nothing is selected (after `collapse()`). */
+  readonly selected: {
+    readonly type: PaymentMethodType;
+    /** `SavedPaymentMethod.id`, when the customer chose a saved card. */
+    readonly savedPaymentMethodId?: string;
+  } | null;
+  /** True when the customer ticked "save for later". */
+  readonly saveRequested: boolean;
+  /** First visible validation problem, if any: a generic localized text, never a value. `field` is absent when no method is selected. */
+  readonly error?: {
+    readonly code: "field_required" | "field_invalid";
+    readonly field?: FieldId;
+    readonly message: string;
+  };
+}
+
+/**
+ * Options of `update()` on the payment element: every creation option except `layout`, each optional.
+ * @since 0.1.0
+ */
+export type PaymentElementUpdateOptions = ElementUpdateOptions<
+  Omit<PaymentElementOptions, "layout">
+>;
+
 /** One of the split card fields: `cardNumber`, `cardExpiry`, `cardCvc` or `cardholderName`. */
 export type CardFieldElement = SecureFieldElement<CardFieldChangeEvent>;
 
@@ -196,6 +262,20 @@ export type AddressElement = SecureFieldElement<
   AddressElementChangeEvent,
   AddressElementUpdateOptions
 >;
+
+/** The payment element: the payment's methods, saved cards and each method's fields, rendered by the SDK in its own iframe. */
+export interface PaymentElement extends SecureFieldElement<
+  PaymentElementChangeEvent,
+  PaymentElementUpdateOptions
+> {
+  /**
+   * Closes the open method and clears the selection (`change.selected` becomes `null`), so a `confirm()` resolves
+   * `requires_payment_method` until the customer chooses again. Does nothing with the `'tabs'` layout, which always
+   * has a selection.
+   * @since 0.1.0
+   */
+  collapse(): void;
+}
 
 /** Card element types a session can create. */
 export type SecureFieldType = "card" | "cardNumber" | "cardExpiry" | "cardCvc" | "cardholderName";

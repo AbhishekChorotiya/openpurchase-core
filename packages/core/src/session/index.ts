@@ -1,7 +1,12 @@
 // Public barrel for the session folder.
 export type { CardDetails } from "../domain/card/card-details.js";
 export { ERROR_MESSAGES_EN } from "../errors/messages-en.js";
-export type { ConfirmOptions, ConfirmResult } from "./confirm.js";
+export type {
+  ConfirmOptions,
+  ConfirmResult,
+  NewMethodSelection,
+  SavedMethodSelection,
+} from "./confirm.js";
 export {
   type CollectRequest,
   type FieldErrors,

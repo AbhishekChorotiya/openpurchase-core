@@ -91,6 +91,7 @@ function setup(
 
 const request = (over: Record<string, unknown> = {}) => ({
   paymentMethod: "card",
+  category: "card",
   mandateType: "non_mandate" as const,
   ...over,
 });

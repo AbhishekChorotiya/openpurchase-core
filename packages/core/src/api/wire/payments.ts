@@ -40,9 +40,11 @@ export type PaymentsResponseNotInSpec = `next_action.${string}`;
 // Not checked against the spec yet: the spec marks server-filled fields (e.g. card_holder_name) as required.
 // No index signature: the request has `deny_unknown_fields`, so a new key must be added here first.
 export interface PaymentsConfirmRequestWire {
-  readonly payment_method: "card";
-  // Saved cards only: the backend derives it from the card data for a new card.
+  readonly payment_method: PaymentMethodWire;
+  // A saved card's wire type, or the type of a non-card method; the backend derives it from the card data for a new card.
   readonly payment_method_type?: string;
+  // Only for the methods the registry marks `sendExperience`.
+  readonly payment_experience?: PaymentExperienceWire;
   // `billing` is the form engine's collected billing (stored as the payment method's billing, doc 10).
   readonly payment_method_data?: PaymentMethodDataWire;
   readonly payment_token?: string;
@@ -54,15 +56,63 @@ export interface PaymentsConfirmRequestWire {
   readonly shipping?: AddressWire;
   // Written only when the intent has no email (never overwrites a merchant-set value).
   readonly email?: string;
-  readonly customer?: { readonly document_details?: DocumentDetailsWire };
+  readonly customer?: {
+    readonly document_details?: DocumentDetailsWire;
+    readonly date_of_birth?: string;
+  };
 }
 
+// The `payment_method` values of the methods the SDK confirms: the card and the four redirect families.
+export type PaymentMethodWire = "card" | "bank_redirect" | "pay_later" | "wallet" | "card_redirect";
+
+// The one `payment_experience` the SDK can run for a non-card method.
+export type PaymentExperienceWire = "redirect_to_url";
+
 // `card` / `card_token` are optional: a saved card without a security code may still carry `billing`.
+// A request carries the data of one family only: the key of `payment_method`.
 interface PaymentMethodDataWire {
   readonly card?: CardWire;
   readonly card_token?: CardTokenWire;
   readonly billing?: AddressWire;
+  readonly bank_redirect?: BankRedirectDataWire;
+  readonly pay_later?: PayLaterDataWire;
+  readonly wallet?: WalletRedirectDataWire;
+  readonly card_redirect?: CardRedirectDataWire;
 }
+
+// The spec's variant unions hold one key each; the form engine writes the fields into the chosen variant.
+type BankRedirectDataWire =
+  | { readonly ideal: BankRedirectBankWire }
+  | { readonly eps: BankRedirectBankWire }
+  | { readonly przelewy24: BankRedirectBankWire };
+
+interface BankRedirectBankWire {
+  readonly bank_name?: string;
+  readonly country?: string;
+  readonly billing_details?: { readonly billing_name?: string; readonly email?: string };
+}
+
+type PayLaterDataWire =
+  | {
+      readonly klarna_redirect: {
+        readonly billing_email?: string;
+        readonly billing_country?: string;
+      };
+    }
+  | {
+      readonly afterpay_clearpay_redirect: {
+        readonly billing_email?: string;
+        readonly billing_name?: string;
+      };
+    };
+
+type WalletRedirectDataWire =
+  | { readonly paypal_redirect: { readonly email?: string } }
+  | { readonly ali_pay_redirect: NoFieldsWire };
+
+type CardRedirectDataWire = { readonly knet: NoFieldsWire } | { readonly benefit: NoFieldsWire };
+
+type NoFieldsWire = Readonly<Record<string, never>>;
 
 // The backend `Address`; `deny_unknown_fields`, so a new key must be added here first.
 interface AddressWire {

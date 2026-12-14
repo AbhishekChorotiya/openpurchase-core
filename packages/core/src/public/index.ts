@@ -44,6 +44,10 @@ export type {
   ElementType,
   ElementUpdateOptions,
   MountTarget,
+  PaymentElement,
+  PaymentElementChangeEvent,
+  PaymentElementOptions,
+  PaymentElementUpdateOptions,
   SecureFieldElement,
   SecureFieldType,
 } from "./elements.js";
@@ -62,6 +66,7 @@ export type { OpenPurchase, OpFactory, OpOptions, RetrievePaymentResult } from "
 export type {
   ConfirmParams,
   ConfirmResult,
+  NewPaymentMethodInput,
   PaymentMethodInput,
   PaymentMethodsChange,
   PaymentSession,

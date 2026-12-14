@@ -32,13 +32,23 @@ import type { ReadableStore } from "./snapshot-store.js";
 import type { SessionSnapshot } from "./snapshot.js";
 import { toResult } from "./to-confirm-result.js";
 
+// Pays with a saved card. `cvc` names the security code element and is ignored for a card that needs none.
+export interface SavedMethodSelection {
+  readonly savedPaymentMethodId: string;
+  readonly cvc?: SecureFieldRef | undefined;
+}
+
+// Pays with a method that is not saved, named by its registry key (`category` is the backend `payment_method`).
+export interface NewMethodSelection {
+  readonly category: string;
+  readonly type: string;
+}
+
 export interface ConfirmOptions {
   readonly returnUrl?: string | undefined;
-  // Pays with a saved card. `cvc` names the security code element and is ignored for a card that needs none.
-  readonly paymentMethod?: {
-    readonly savedPaymentMethodId: string;
-    readonly cvc?: SecureFieldRef | undefined;
-  };
+  readonly paymentMethod?: SavedMethodSelection | NewMethodSelection;
+  // The "save for later" tick of the selected method; the method's `saveSupport` comes from the payment methods list.
+  readonly saveConsent?: { readonly isChecked: boolean };
   // Engine-internal (no public type or protocol message yet): values for the extra fields the form engine compiles.
   readonly forms?: {
     // SECURITY: customer data; revealed only by the form engine's patch and validate steps.
@@ -94,8 +104,6 @@ const CONFIRM_DEADLINE_MS = 100_000;
 
 const DEFAULT_INTENT = { paymentType: undefined, hasMandatePayment: false, isGuest: false };
 
-type SavedSelection = NonNullable<ConfirmOptions["paymentMethod"]>;
-
 export async function runConfirm(
   deps: ConfirmDeps,
   options: ConfirmOptions = {},
@@ -105,7 +113,10 @@ export async function runConfirm(
   const earlyResult = checkConfirmState(state, deps.isRefreshing, payment, messages);
   if (earlyResult !== undefined) return earlyResult;
   // Checked before `flow.start`, against the current snapshot, so a bad choice never flickers `busy`.
-  const selection = options.paymentMethod;
+  const selection =
+    options.paymentMethod !== undefined && "savedPaymentMethodId" in options.paymentMethod
+      ? options.paymentMethod
+      : undefined;
   const saved =
     selection && savedPaymentMethods.find((method) => method.id === selection.savedPaymentMethodId);
   const unavailable = validateSavedSelection(selection, saved, payment, messages);
@@ -201,6 +212,7 @@ export async function runConfirm(
     const compiled = await deps.forms.compile(
       {
         paymentMethod: "card",
+        category: "card",
         mandateType: mandateOf(list),
         values,
       },
@@ -348,7 +360,7 @@ function checkConfirmState(
 
 // Throws for a choice that cannot be paid with, and returns the result for a card that is no longer usable.
 function validateSavedSelection(
-  selection: SavedSelection | undefined,
+  selection: SavedMethodSelection | undefined,
   saved: SavedPaymentMethod | undefined,
   payment: PaymentSummary,
   messages: (code: OpErrorCode) => string,

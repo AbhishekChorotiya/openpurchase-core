@@ -19,6 +19,13 @@ export { maskExpiry } from "./card/mask-expiry.js";
 export { type MaskResult } from "./card/mask.js";
 export { validateCardholderName } from "./card/card-holder-name.js";
 export { validateCvc } from "./card/card-cvc.js";
+export type {
+  AcceptanceToSend,
+  Consent,
+  ConsentFor,
+  ConsentInput,
+  ConsentMethod,
+} from "./consent.js";
 export {
   classifyPaymentStatus,
   isTerminalPaymentStatus,

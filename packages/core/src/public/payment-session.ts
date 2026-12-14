@@ -31,10 +31,24 @@ export interface PaymentMethodInput {
   readonly cvc?: CardFieldElement;
 }
 
+/**
+ * Pays with a payment method the customer has not saved, chosen by type.
+ * @since 0.1.0
+ */
+export interface NewPaymentMethodInput {
+  /** `AvailablePaymentMethod.type` of an enabled method the SDK supports, e.g. `ideal`. `card` pays with the mounted card fields. */
+  readonly type: PaymentMethodType;
+  /** Asks to save the method for later; applies only where the method offers it. Defaults to `false`. */
+  readonly save?: boolean;
+}
+
 /** Options of `session.confirm()`. */
 export interface ConfirmParams {
-  /** Pays with a saved card; without it, `confirm()` pays with the mounted card fields. */
-  readonly paymentMethod?: PaymentMethodInput;
+  /**
+   * Pays with a saved card or with the method you name; without it, `confirm()` pays with what the mounted payment
+   * element shows, or with the mounted card fields.
+   */
+  readonly paymentMethod?: PaymentMethodInput | NewPaymentMethodInput;
   /** Where the customer returns after a redirect; overrides the payment's own `returnUrl`. */
   readonly returnUrl?: string;
   /**
@@ -112,10 +126,12 @@ export interface PaymentSession {
    */
   elements(options?: ElementsOptions): Elements;
   /**
-   * Pays with the card the customer entered in the mounted card fields, or with a saved card.
+   * Pays with the method the customer chose in the payment element, the card entered in the mounted card fields,
+   * a saved card, or the method `params.paymentMethod` names.
    * Expected failures (invalid card, decline) come back in `ConfirmResult.error`.
-   * @throws IntegrationError `unknown_payment_method` when no card element is mounted or the saved id is unknown,
-   * `required_field_missing` when a card field or a required security code field is missing, or `flow_in_progress`
+   * @throws IntegrationError `unknown_payment_method` when no card or payment element is mounted, the saved id is
+   * unknown or the type is not an enabled method the SDK supports, `return_url_required` when a redirect method has
+   * no return URL, `required_field_missing` when a card field or a required security code field is missing, or `flow_in_progress`
    */
   confirm(params?: ConfirmParams): Promise<ConfirmResult>;
   /**
