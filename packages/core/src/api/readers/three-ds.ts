@@ -1,5 +1,5 @@
 // Tolerant readers for 3DS: the three_ds_invoke / invoke_hidden_iframe payloads, E6 and E8 responses.
-import * as z from "zod";
+import * as z from "zod/mini";
 
 import type {
   ExternalAuthenticationResponseWire,
@@ -36,25 +36,25 @@ export interface HiddenIframeInvoke {
 // Only the fields the SDK reads. Not an endpoint response, so not part of the contract manifest.
 // The method fields the flat `three_ds_data` and its nested `three_ds_method_details` share.
 const threeDsMethodShape = {
-  three_ds_method_data_submission: z.boolean().nullish(),
-  three_ds_method_data: z.string().nullish(),
-  three_ds_method_url: z.string().nullish(),
-  three_ds_method_key: z.string().nullish(),
-  consume_post_message_for_three_ds_method_completion: z.boolean().nullish(),
+  three_ds_method_data_submission: z.nullish(z.boolean()),
+  three_ds_method_data: z.nullish(z.string()),
+  three_ds_method_url: z.nullish(z.string()),
+  three_ds_method_key: z.nullish(z.string()),
+  consume_post_message_for_three_ds_method_completion: z.nullish(z.boolean()),
 };
 
-const threeDsDataSchema: z.ZodType<ThreeDsDataWire> = z.looseObject({
-  three_ds_authentication_url: z.string().nullish(),
-  three_ds_authorize_url: z.string().nullish(),
+const threeDsDataSchema: z.ZodMiniType<ThreeDsDataWire> = z.looseObject({
+  three_ds_authentication_url: z.nullish(z.string()),
+  three_ds_authorize_url: z.nullish(z.string()),
   ...threeDsMethodShape,
-  three_ds_method_details: z.looseObject(threeDsMethodShape).nullish(),
+  three_ds_method_details: z.nullish(z.looseObject(threeDsMethodShape)),
 });
 
-const iframeDataSchema: z.ZodType<IframeDataWire> = z.looseObject({
-  three_ds_method_url: z.string().nullish(),
-  three_ds_method_data_submission: z.boolean().nullish(),
-  three_ds_method_data: z.string().nullish(),
-  method_key: z.string().nullish(),
+const iframeDataSchema: z.ZodMiniType<IframeDataWire> = z.looseObject({
+  three_ds_method_url: z.nullish(z.string()),
+  three_ds_method_data_submission: z.nullish(z.boolean()),
+  three_ds_method_data: z.nullish(z.string()),
+  method_key: z.nullish(z.string()),
 });
 
 const DEFAULT_METHOD_FIELD = "threeDSMethodData";
@@ -119,11 +119,11 @@ export interface ThreeDsAuthentication {
 }
 
 // Also exported into contract-manifest.json.
-export const authenticationSchema: z.ZodType<ExternalAuthenticationResponseWire> = z.object({
+export const authenticationSchema: z.ZodMiniType<ExternalAuthenticationResponseWire> = z.object({
   trans_status: z.string(),
-  acs_url: z.string().nullish(),
-  challenge_request: z.string().max(8192).nullish(),
-  challenge_request_key: z.string().nullish(),
+  acs_url: z.nullish(z.string()),
+  challenge_request: z.nullish(z.string().check(z.maxLength(8192))),
+  challenge_request_key: z.nullish(z.string()),
 });
 
 const DEFAULT_CHALLENGE_FIELD = "creq";
@@ -164,8 +164,8 @@ const POLL_STATUSES = ["pending", "completed", "not_found"] as const;
 export type PollStatus = (typeof POLL_STATUSES)[number];
 
 // Also exported into contract-manifest.json.
-export const pollStatusSchema: z.ZodType<PollStatusResponseWire> = z.object({
-  poll_id: z.string().nullish(),
+export const pollStatusSchema: z.ZodMiniType<PollStatusResponseWire> = z.object({
+  poll_id: z.nullish(z.string()),
   status: z.string(),
 });
 

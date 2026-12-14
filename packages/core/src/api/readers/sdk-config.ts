@@ -1,5 +1,5 @@
 // Wire-to-domain reader for E2, the SDK config: connector rules per payment method plus the raw config M2's form builder decodes.
-import * as z from "zod";
+import * as z from "zod/mini";
 
 import type {
   SdkConfigWire,
@@ -13,11 +13,11 @@ const rawConfigsSchema = z.object({
   contexts: z.array(z.unknown()),
   overrides: z.record(z.string(), z.unknown()),
   default_configs: z.record(z.string(), z.unknown()),
-  dimensions: z.record(z.string(), z.unknown()).nullish(),
+  dimensions: z.nullish(z.record(z.string(), z.unknown())),
 });
 
-const lenientString = z.string().nullish().catch(undefined);
-const lenientBoolean = z.boolean().nullish().catch(undefined);
+const lenientString = z.catch(z.nullish(z.string()), undefined);
+const lenientBoolean = z.catch(z.nullish(z.boolean()), undefined);
 
 const profileSchema = z.object({
   // A non-boolean flag reads as false instead of failing the config.
@@ -25,41 +25,43 @@ const profileSchema = z.object({
   collect_billing_details_from_wallet_connector: lenientBoolean,
   always_collect_billing_details_from_wallet_connector: lenientBoolean,
   always_collect_shipping_details_from_wallet_connector: lenientBoolean,
-  vaulting_action: z.string().nullish().catch(undefined),
+  vaulting_action: lenientString,
 });
 
 // Also exported into contract-manifest.json. `payment_methods` items are read one by one.
-export const sdkConfigSchema: z.ZodType<SdkConfigWire> = z.object({
+export const sdkConfigSchema: z.ZodMiniType<SdkConfigWire> = z.object({
   raw_configs: rawConfigsSchema,
   // Tolerant: an unexpected shape here must not cost the whole config.
-  context_used: z
-    .object({
-      connector: z.array(z.string()).nullish().catch(undefined),
-      profile_id: lenientString,
-      processor_merchant_id: lenientString,
-      organization_id: lenientString,
-      provider_merchant_id: lenientString,
-    })
-    .nullish()
-    .catch(undefined),
-  payment_methods: z.array(z.unknown()).nullish(),
-  account_config: z.object({ profile: profileSchema.nullish() }).nullish(),
+  context_used: z.catch(
+    z.nullish(
+      z.object({
+        connector: z.catch(z.nullish(z.array(z.string())), undefined),
+        profile_id: lenientString,
+        processor_merchant_id: lenientString,
+        organization_id: lenientString,
+        provider_merchant_id: lenientString,
+      }),
+    ),
+    undefined,
+  ),
+  payment_methods: z.nullish(z.array(z.unknown())),
+  account_config: z.nullish(z.object({ profile: z.nullish(profileSchema) })),
 });
 
-const paymentMethodSchema: z.ZodType<SdkPaymentMethodWire> = z.object({
+const paymentMethodSchema: z.ZodMiniType<SdkPaymentMethodWire> = z.object({
   payment_method: z.string(),
   payment_method_types: z.array(
     z.object({
       payment_method_type: z.string(),
-      payment_method_criteria: z.string().nullish(),
-      criteria_rules: z
-        .array(
+      payment_method_criteria: z.nullish(z.string()),
+      criteria_rules: z.nullish(
+        z.array(
           z.object({
             criteria_value: z.string(),
             eligible_connectors: z.array(z.string()),
           }),
-        )
-        .nullish(),
+        ),
+      ),
     }),
   ),
 });

@@ -1,5 +1,5 @@
 // Wire-to-domain reader for E1 `customer_payment_methods`: masked saved cards, read item by item.
-import * as z from "zod";
+import * as z from "zod/mini";
 
 import { brandFromNetworkName } from "../../domain/card/brands.js";
 import { isExpiryPast } from "../../domain/card/card-expiry.js";
@@ -17,28 +17,28 @@ const EXPIRY_MONTH_PATTERN = /^\d{1,2}$/;
 const EXPIRY_YEAR_PATTERN = /^(\d{2}|\d{4})$/;
 const TWO_DIGIT_YEAR_BASE = 2000;
 
-const itemSchema: z.ZodType<CustomerPaymentMethodForClientWire> = z.object({
+const itemSchema: z.ZodMiniType<CustomerPaymentMethodForClientWire> = z.object({
   payment_token: z.string(),
   payment_method: z.string(),
-  payment_method_type: z.string().nullish(),
+  payment_method_type: z.nullish(z.string()),
   default_payment_method_set: z.boolean(),
   requires_cvv: z.boolean(),
-  last_used_at: z.string().nullish(),
-  payment_method_data: z
-    .object({
-      card: z
-        .object({
-          scheme: z.string().nullish(),
-          last4_digits: z.string().nullish(),
-          expiry_month: z.string().nullish(),
-          expiry_year: z.string().nullish(),
-          card_holder_name: z.string().nullish(),
-          nick_name: z.string().nullish(),
-          card_network: z.string().nullish(),
-        })
-        .optional(),
-    })
-    .nullish(),
+  last_used_at: z.nullish(z.string()),
+  payment_method_data: z.nullish(
+    z.object({
+      card: z.optional(
+        z.object({
+          scheme: z.nullish(z.string()),
+          last4_digits: z.nullish(z.string()),
+          expiry_month: z.nullish(z.string()),
+          expiry_year: z.nullish(z.string()),
+          card_holder_name: z.nullish(z.string()),
+          nick_name: z.nullish(z.string()),
+          card_network: z.nullish(z.string()),
+        }),
+      ),
+    }),
+  ),
 });
 
 // Items are read one by one, so the list schema only checks it is an array.

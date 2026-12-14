@@ -1,5 +1,5 @@
 // Helpers for tolerant reading: unknown enum values fall back and get reported.
-import type * as z from "zod";
+import type * as z from "zod/mini";
 
 // SECURITY: never carries the actual value.
 export type ContractIssue =
@@ -24,7 +24,7 @@ export function readEnum<Value extends string, Fallback>(
 }
 
 // SECURITY: path only (e.g. intent_data.amount), never the value.
-export function issuePath(error: z.ZodError): string {
+export function issuePath(error: z.core.$ZodError): string {
   return error.issues[0]?.path.join(".") ?? "";
 }
 
@@ -32,7 +32,7 @@ export function issuePath(error: z.ZodError): string {
 export function reportSchemaMismatch(
   report: ContractReporter,
   endpoint: string,
-  error: z.ZodError,
+  error: z.core.$ZodError,
   pathPrefix = "",
 ): void {
   report({ kind: "schema_mismatch", endpoint, path: `${pathPrefix}${issuePath(error)}` });

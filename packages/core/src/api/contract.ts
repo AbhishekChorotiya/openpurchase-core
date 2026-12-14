@@ -1,5 +1,5 @@
 // Declares each endpoint's reader schema, used to generate the contract manifest.
-import type * as z from "zod";
+import type * as z from "zod/mini";
 
 import { type EndpointId, ENDPOINTS } from "./http/endpoints.js";
 import { errorEnvelopeSchema } from "./readers/api-error.js";
@@ -11,8 +11,8 @@ import { authenticationSchema, pollStatusSchema } from "./readers/three-ds.js";
 // Add the reader schema of every new endpoint here; scripts/contract-manifest.js consumes this.
 export const CONTRACT: {
   readonly endpoints: typeof ENDPOINTS;
-  readonly readers: Readonly<Partial<Record<EndpointId, z.ZodType>>>;
-  readonly errorEnvelope: z.ZodType;
+  readonly readers: Readonly<Partial<Record<EndpointId, z.ZodMiniType>>>;
+  readonly errorEnvelope: z.ZodMiniType;
 } = {
   endpoints: ENDPOINTS,
   readers: {

@@ -1,5 +1,5 @@
 // Wire-to-domain reader for E1: the payment summary and its available payment methods.
-import * as z from "zod";
+import * as z from "zod/mini";
 
 import type { SavedPaymentMethod } from "../../public/saved-payment-method.js";
 import {
@@ -22,34 +22,34 @@ import { type ContractReporter, readEnum, reportSchemaMismatch } from "./toleran
 const methodSchema = z.object({
   payment_method: z.string(),
   payment_method_type: z.string(),
-  card_networks: z.array(z.string()).nullish(),
-  bank_names: z.array(z.string()).nullish(),
-  payment_experience: z.array(z.string()).nullish(),
+  card_networks: z.nullish(z.array(z.string())),
+  bank_names: z.nullish(z.array(z.string())),
+  payment_experience: z.nullish(z.array(z.string())),
   customer_acceptance_support: z.string(),
 });
 
 // Also exported into contract-manifest.json.
-export const paymentMethodListSchema: z.ZodType<ClientPaymentMethodsListWire> = z.object({
+export const paymentMethodListSchema: z.ZodMiniType<ClientPaymentMethodsListWire> = z.object({
   payment_methods_enabled: z.array(methodSchema),
-  customer_payment_methods: savedMethodsSchema.optional(),
+  customer_payment_methods: z.optional(savedMethodsSchema),
   intent_data: z.object({
     payment_id: z.string(),
     status: z.string(),
     amount: z.number(),
-    currency: z.string().nullish(),
-    merchant_name: z.string().nullish(),
-    return_url: z.string().nullish(),
-    expires_on: z.string().nullish(),
-    setup_future_usage: z.string().nullish(),
-    payment_type: z.string().nullish(),
-    mandate_payment: z.unknown().optional(),
-    is_guest_customer: z.boolean().nullish(),
+    currency: z.nullish(z.string()),
+    merchant_name: z.nullish(z.string()),
+    return_url: z.nullish(z.string()),
+    expires_on: z.nullish(z.string()),
+    setup_future_usage: z.nullish(z.string()),
+    payment_type: z.nullish(z.string()),
+    mandate_payment: z.optional(z.unknown()),
+    is_guest_customer: z.nullish(z.boolean()),
     // Prefill roots are read as unknown here and flattened by `readIntentPrefill`.
-    billing: z.unknown().optional(),
-    shipping: z.unknown().optional(),
-    email: z.unknown().optional(),
-    phone: z.unknown().optional(),
-    name: z.unknown().optional(),
+    billing: z.optional(z.unknown()),
+    shipping: z.optional(z.unknown()),
+    email: z.optional(z.unknown()),
+    phone: z.optional(z.unknown()),
+    name: z.optional(z.unknown()),
   }),
 });
 

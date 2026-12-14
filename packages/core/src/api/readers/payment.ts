@@ -1,5 +1,5 @@
 // Wire-to-domain reader for E4 confirm and E5 retrieve: the payment update.
-import * as z from "zod";
+import * as z from "zod/mini";
 
 import type { NextActionType } from "../../domain/next-action-type.js";
 import { PAYMENT_STATUSES, type PaymentStatus } from "../../domain/payment-status.js";
@@ -12,15 +12,15 @@ import type {
 import { type ContractReporter, readEnum, reportSchemaMismatch } from "./tolerant.js";
 
 // Also exported into contract-manifest.json.
-export const paymentSchema: z.ZodType<PaymentsResponseWire> = z.object({
+export const paymentSchema: z.ZodMiniType<PaymentsResponseWire> = z.object({
   payment_id: z.string(),
   status: z.string(),
   amount: z.number(),
   currency: z.string(),
-  unified_code: z.string().nullish(),
-  unified_message: z.string().nullish(),
-  next_action: z.looseObject({ type: z.string() }).nullish(),
-  is_iframe_redirection_enabled: z.boolean().nullish(),
+  unified_code: z.nullish(z.string()),
+  unified_message: z.nullish(z.string()),
+  next_action: z.nullish(z.looseObject({ type: z.string() })),
+  is_iframe_redirection_enabled: z.nullish(z.boolean()),
 });
 
 export interface PaymentUpdate {
