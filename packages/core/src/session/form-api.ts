@@ -116,12 +116,13 @@ export function createFormApi(deps: FormApiDeps): FormApi {
   const target = (
     request: FormApiRequest,
     method: Method,
-  ): { list: PaymentMethodList; cardType: string | undefined } | undefined => {
+  ): { list: PaymentMethodList; cardType: string | undefined; method: MethodKey } | undefined => {
     assertAlive(method);
     if (hasEnded()) return undefined;
     const list = getList();
     if (list === undefined) return undefined;
-    if (!list.paymentMethods.some((listed) => listed.type === request.paymentMethodType)) {
+    const listed = list.paymentMethods.find((entry) => entry.type === request.paymentMethodType);
+    if (listed === undefined) {
       throw new IntegrationError(
         "unknown_payment_method",
         `${method}(): the payment method type is not available for this session.`,
@@ -134,11 +135,14 @@ export function createFormApi(deps: FormApiDeps): FormApi {
         `${method}(): the saved payment method is not available for this session.`,
       );
     }
-    // Only a card has fields.
-    if (request.paymentMethodType !== "card") return undefined;
+    // A saved card's type narrows the connectors asked; no other method has saved entries.
     return {
       list,
-      cardType: savedId === undefined ? undefined : list.savedWireTypes.get(savedId),
+      cardType:
+        savedId === undefined || listed.type !== "card"
+          ? undefined
+          : list.savedWireTypes.get(savedId),
+      method: { category: listed.category, type: listed.type },
     };
   };
 
@@ -162,7 +166,7 @@ export function createFormApi(deps: FormApiDeps): FormApi {
   const compileWithCountry = async (
     found: { list: PaymentMethodList; cardType: string | undefined },
     billingCountry: string | undefined,
-    method: MethodKey = CARD,
+    method: MethodKey,
   ): Promise<{ compiled: CompiledForm; isOverrideIgnored: boolean }> => {
     const compile = (country: string | undefined): Promise<CompiledForm> =>
       forms.compile(
@@ -248,7 +252,11 @@ export function createFormApi(deps: FormApiDeps): FormApi {
       let schema = emptySchema(request.paymentMethodType);
       let isIgnored = false;
       if (found !== undefined) {
-        const { compiled, isOverrideIgnored } = await compileWithCountry(found, billingCountry);
+        const { compiled, isOverrideIgnored } = await compileWithCountry(
+          found,
+          billingCountry,
+          found.method,
+        );
         isIgnored = isOverrideIgnored;
         assertAlive("getFormSchema");
         if (!hasEnded()) {
@@ -270,7 +278,12 @@ export function createFormApi(deps: FormApiDeps): FormApi {
       if (found === undefined) return {};
       const values = markSensitive({ ...request.values });
       const compiled = await forms.compile(
-        { paymentMethod: "card", category: "card", mandateType: mandateOf(found.list), values },
+        {
+          paymentMethod: found.method.type,
+          category: found.method.category,
+          mandateType: mandateOf(found.list),
+          values,
+        },
         { cardType: found.cardType, forSchema: true },
       );
       assertAlive("validateForm");

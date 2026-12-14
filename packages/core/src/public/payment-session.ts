@@ -135,7 +135,7 @@ export interface PaymentSession {
    */
   confirm(params?: ConfirmParams): Promise<ConfirmResult>;
   /**
-   * The billing fields to render for a payment method, without any UI. Waits for the field configuration (at most 11 s).
+   * The fields to render for a payment method of `paymentMethods` (the card or any other listed method), without any UI. Waits for the field configuration (at most 11 s).
    * Call it again after `refresh()`, after `paymentmethodschange` and when the field in `dependsOnCountry` changes;
    * discard a reply that is not the latest request. Returns no fields for an expired or completed session.
    * @since 0.1.0

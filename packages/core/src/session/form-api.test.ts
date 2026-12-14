@@ -1,7 +1,11 @@
 // The headless form calls inside a real session engine over a fake HttpPort: schema, validation, state checks.
 import { describe, expect, it } from "vitest";
 
+// The recorded fixture is test data of the forms layer, not part of its public surface.
+import fixture from "../field-config/superposition/fixtures/sdk-config.card.json" with { type: "json" };
+import { METHOD_ROWS } from "../api/requests/confirm/methods/registry.js";
 import { revealSensitive } from "../lib/sensitive.js";
+import { createFormApi } from "./form-api.js";
 import { e1Body, e2Body, json, startEngine } from "./forms-harness.js";
 
 const SENTINEL = "SENTINEL_PREFILL_7f3a";
@@ -359,5 +363,133 @@ describe("formProjection", () => {
     await expect(engine.formProjection(billing)).rejects.toMatchObject({
       code: "session_destroyed",
     });
+  });
+});
+
+describe("non-card methods", () => {
+  const rows = METHOD_ROWS.map((row) => [row.type, row] as const);
+  const withMethods = (): ReturnType<typeof json> => {
+    const body = e1Body() as { payment_methods_enabled: object[] };
+    return json(200, {
+      ...body,
+      payment_methods_enabled: [
+        ...body.payment_methods_enabled,
+        ...METHOD_ROWS.map((row) => ({
+          payment_method: row.category,
+          payment_method_type: row.type,
+          customer_acceptance_support: "unsupported",
+        })),
+      ],
+    });
+  };
+
+  // The recorded config holds card rules only: every method gets the connector `stripe` and the card's name override.
+  const overrideKey = fixture.raw_configs.contexts[0]?.override_with_keys[0] ?? "";
+  const e2WithMethods = (): ReturnType<typeof json> => {
+    const methods = METHOD_ROWS.map((row) => ({
+      payment_method: row.category,
+      payment_method_types: [
+        {
+          payment_method_type: row.type,
+          criteria_rules: [{ criteria_value: "default", eligible_connectors: ["stripe"] }],
+        },
+      ],
+    }));
+    const contexts = METHOD_ROWS.map((row) => ({
+      id: `ctx_${row.type}`,
+      condition: {
+        connector: "stripe",
+        payment_method: row.dimensions.paymentMethod,
+        ...(row.dimensions.paymentMethodType === undefined
+          ? {}
+          : { payment_method_type: row.dimensions.paymentMethodType }),
+      },
+      override_with_keys: [overrideKey],
+      priority: 1,
+      weight: 1,
+    }));
+    return json(200, {
+      ...fixture,
+      payment_methods: [...fixture.payment_methods, ...methods],
+      raw_configs: {
+        ...fixture.raw_configs,
+        contexts: [...fixture.raw_configs.contexts, ...contexts],
+      },
+    });
+  };
+
+  it.each(rows)(
+    "%s: schema is the method form of the engine, with no values",
+    async (type, row) => {
+      const { engine } = await startEngine({ e1: withMethods, e2: e2WithMethods() });
+      const schema = await engine.formSchema({ paymentMethodType: type });
+      const { schema: projected } = await engine.formProjection({
+        mode: "method",
+        category: row.category,
+        type,
+      });
+      expect(schema).toMatchObject({
+        paymentMethodType: type,
+        requiresSecureCardFields: false,
+        complete: true,
+      });
+      expect(ids(schema)).toEqual(ids(projected));
+      expect(ids(schema)).toEqual(["billing.address.first_name", "billing.address.last_name"]);
+      expect(schema.dependsOnCountry).toBe("billing.address.country");
+      expect(schema.fields[0]?.placeholder?.text).toBe("First Name");
+      expect(JSON.stringify(schema)).not.toContain(SENTINEL);
+      engine.destroy();
+    },
+  );
+
+  it.each(rows)(
+    "%s: validates required fields, answering with ids and codes only",
+    async (type) => {
+      const { engine } = await startEngine({ e1: withMethods, e2: e2WithMethods() });
+      const errors = await engine.validateForm({
+        paymentMethodType: type,
+        values: { "billing.address.first_name": SENTINEL, "billing.address.country": "US" },
+      });
+      expect(errors).toEqual({
+        "billing.address.last_name": { code: "field_required", rule: "required" },
+      });
+      expect(JSON.stringify(errors)).not.toContain(SENTINEL);
+      const schema = await engine.formSchema({ paymentMethodType: type, billingCountry: "US" });
+      expect(ids(schema)).toEqual(["billing.address.first_name", "billing.address.last_name"]);
+      engine.destroy();
+    },
+  );
+});
+
+describe("the saved card's type", () => {
+  const compiledWith = async (type: string): Promise<unknown> => {
+    let seen: unknown;
+    const api = createFormApi({
+      forms: {
+        compile: (...args: readonly [unknown, { readonly cardType?: string | undefined }?]) => {
+          seen = args[1]?.cardType;
+          return Promise.reject(new Error("stop"));
+        },
+      },
+      slot: { state: () => ({ status: "pending" }) },
+      getList: () =>
+        ({
+          paymentMethods: [{ type, category: type }],
+          savedPaymentMethods: [{ id: "token_1" }],
+          savedWireTypes: new Map([["token_1", "credit"]]),
+          payment: {},
+        }) as never,
+      state: () => "ready",
+      logger: { log: () => undefined, flush: () => undefined, destroy: () => undefined },
+    });
+    await api
+      .formSchema({ paymentMethodType: type, savedPaymentMethodId: "token_1" })
+      .catch(() => undefined);
+    return seen;
+  };
+
+  it("narrows the connectors of the card method only", async () => {
+    expect(await compiledWith("card")).toBe("credit");
+    expect(await compiledWith("klarna")).toBeUndefined();
   });
 });
