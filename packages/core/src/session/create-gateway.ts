@@ -18,7 +18,7 @@ export function createGateway(config: {
   readonly credential: Credential;
   readonly apiBaseUrl: string;
   readonly locale: string;
-  readonly client: Pick<ClientInfo, "version" | "source" | "platform">;
+  readonly client: Pick<ClientInfo, "version" | "source" | "platform" | "hostOrigin">;
   readonly ports: {
     readonly http: HttpPort;
     readonly clock: ClockPort;

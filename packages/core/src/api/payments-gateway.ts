@@ -1,5 +1,6 @@
 // The v1 PaymentsGateway: calls the client endpoints and returns domain types.
 import { err, ok, type Result } from "../lib/result.js";
+import { hostnameOfOrigin } from "../lib/url-policy.js";
 import {
   type ApiClientConfig,
   type ApiResponse,
@@ -22,6 +23,13 @@ import {
 } from "./readers/three-ds.js";
 import { type PaymentMethodList, readPaymentMethodList } from "./readers/payment-method-list.js";
 import { readSdkConfig, type SdkConfig } from "./readers/sdk-config.js";
+import {
+  type PostSessionTokens,
+  readPostSessionTokens,
+  readSessionTokens,
+  type SessionTokens,
+  type SessionTokenWallet,
+} from "./readers/session-tokens.js";
 import type { ContractReporter } from "./readers/tolerant.js";
 import type { ConfirmRequestInput } from "./requests/confirm/confirm-request-input.js";
 import { buildConfirmRequest } from "./requests/confirm/build-confirm-request.js";
@@ -29,6 +37,8 @@ import { buildConfirmRequest } from "./requests/confirm/build-confirm-request.js
 // Marks a confirm sent by the SDK (as opposed to a merchant server).
 const CONFIRM_SOURCE_HEADER = "X-Payment-Confirm-Source";
 const CONFIRM_SOURCE_SDK = "sdk";
+// The merchant page's hostname; the backend validates the Apple Pay merchant session for it. Wallet session-token calls only.
+const MERCHANT_DOMAIN_HEADER = "x-merchant-domain";
 // 3DS device channel: browser.
 const BROWSER_DEVICE_CHANNEL = "BRW";
 
@@ -67,6 +77,16 @@ export interface PaymentsGateway {
   ): Promise<Result<PollStatus, ApiFailure>>;
   // E2. Idempotent, so retried. The platform segment comes from the client info.
   loadSdkConfig(options?: CallOptions): Promise<Result<SdkConfig, ApiFailure>>;
+  // E3. Never retried (a repeat makes the backend call Apple again). An empty `wallets` asks for every wallet.
+  loadSessionTokens(
+    input: { wallets: readonly SessionTokenWallet[] },
+    options?: CallOptions,
+  ): Promise<Result<SessionTokens, ApiFailure>>;
+  // E9. Never retried (it creates the PayPal order).
+  postSessionTokens(
+    input: { wallet: SessionTokenWallet },
+    options?: CallOptions,
+  ): Promise<Result<PostSessionTokens, ApiFailure>>;
 }
 
 interface PaymentsGatewayConfig extends ApiClientConfig {
@@ -78,6 +98,9 @@ export function createV1Gateway(config: PaymentsGatewayConfig): PaymentsGateway 
   const { credential, messages, reportContract } = config;
   const client = createApiClient(config);
   const paymentParams = { payment_id: credential.paymentId };
+  // Left out when the origin is unknown or not a plain hostname: the backend then uses the domain configured for the merchant.
+  const merchantDomain = config.client.hostOrigin && hostnameOfOrigin(config.client.hostOrigin);
+  const walletHeaders = merchantDomain ? { [MERCHANT_DOMAIN_HEADER]: merchantDomain } : {};
 
   const unexpectedResponse = (requestId: string | undefined): ApiFailure => ({
     kind: "error",
@@ -165,6 +188,32 @@ export function createV1Gateway(config: PaymentsGatewayConfig): PaymentsGateway 
       return call(
         () => client.send("sdkConfig", { platform: config.client.platform }, { signal }),
         (body) => readSdkConfig(body, reportContract),
+      );
+    },
+    loadSessionTokens({ wallets }, { signal } = {}) {
+      return call(
+        () =>
+          client.send(
+            "sessionTokens",
+            {},
+            {
+              body: { payment_id: credential.paymentId, wallets },
+              headers: walletHeaders,
+              signal,
+            },
+          ),
+        (body) => readSessionTokens(body, reportContract),
+      );
+    },
+    postSessionTokens({ wallet }, { signal } = {}) {
+      return call(
+        () =>
+          client.send("postSessionTokens", paymentParams, {
+            body: { payment_method_type: wallet, payment_method: "wallet" },
+            headers: walletHeaders,
+            signal,
+          }),
+        (body) => readPostSessionTokens(body, reportContract),
       );
     },
   };

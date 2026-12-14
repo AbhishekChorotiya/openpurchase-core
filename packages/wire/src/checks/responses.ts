@@ -4,8 +4,15 @@ import type {
   ClientPaymentMethodsListWire,
   ErrorResponseNotInSpec,
   ErrorResponseWire,
+  PaymentsPostSessionTokensResponseNotInSpec,
+  PaymentsPostSessionTokensResponseWire,
   PaymentsResponseNotInSpec,
   PaymentsResponseWire,
+  PaymentsSessionResponseWire,
+  ApplePaySessionTokenWire,
+  GooglePaySessionTokenWire,
+  GooglePayThirdPartyTokenWire,
+  PaypalSessionTokenWire,
 } from "@openpurchase/core/api";
 
 import type { CheckSchema, Expect } from "../compare.js";
@@ -33,5 +40,34 @@ export type ErrorResponseCheck = Expect<
     { error: SpecSchemas["GenericErrorResponseOpenApi"] },
     ErrorResponseWire,
     ErrorResponseNotInSpec
+  >
+>;
+
+export type PaymentsSessionResponseCheck = Expect<
+  CheckSchema<SpecResponse<"/payments/session_tokens", "post">, PaymentsSessionResponseWire, never>
+>;
+
+// The entries are checked against the spec's per-wallet schemas: the SDK reads them by `wallet_name`, which the spec adds as a tag.
+export type ApplePaySessionTokenCheck = Expect<
+  CheckSchema<SpecSchemas["ApplepaySessionTokenResponse"], ApplePaySessionTokenWire, never>
+>;
+
+export type GooglePaySessionTokenCheck = Expect<
+  CheckSchema<SpecSchemas["GooglePaySessionResponse"], GooglePaySessionTokenWire, never>
+>;
+
+export type GooglePayThirdPartyTokenCheck = Expect<
+  CheckSchema<SpecSchemas["GooglePayThirdPartySdk"], GooglePayThirdPartyTokenWire, never>
+>;
+
+export type PaypalSessionTokenCheck = Expect<
+  CheckSchema<SpecSchemas["PaypalSessionTokenResponse"], PaypalSessionTokenWire, never>
+>;
+
+export type PaymentsPostSessionTokensResponseCheck = Expect<
+  CheckSchema<
+    SpecResponse<"/payments/{payment_id}/post_session_tokens", "post">,
+    PaymentsPostSessionTokensResponseWire,
+    PaymentsPostSessionTokensResponseNotInSpec
   >
 >;

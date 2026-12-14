@@ -14,6 +14,9 @@ export interface ClientInfo {
   // Resolved SDK locale (BCP 47); the backend translates unified_message with it.
   readonly locale: string;
   readonly browserName?: string | undefined;
+  // Origin of the merchant page (the boot `hostOrigin`). Only its hostname is sent, as `x-merchant-domain`, on the wallet
+  // session-token calls: the backend validates the Apple Pay merchant session for that domain.
+  readonly hostOrigin?: string | undefined;
 }
 
 // Non-2xx statuses are responses too, not errors.

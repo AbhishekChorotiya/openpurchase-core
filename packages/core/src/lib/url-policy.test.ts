@@ -1,7 +1,13 @@
 // Tests for the URL policy: schemes, credentials, caps, SDK origin and the DDC redirect-mode rule.
 import { describe, expect, it } from "vitest";
 
-import { checkBackendUrl, checkReturnUrl, originOf, redirectModeHref } from "./url-policy.js";
+import {
+  checkBackendUrl,
+  checkReturnUrl,
+  hostnameOfOrigin,
+  originOf,
+  redirectModeHref,
+} from "./url-policy.js";
 
 const RETURN = "https://merchant.test/return?order=7";
 
@@ -113,5 +119,31 @@ describe("originOf", () => {
   it("returns the origin of a URL and undefined for one that does not parse", () => {
     expect(originOf("https://api.test:8443/a/b?c=1")).toBe("https://api.test:8443");
     expect(originOf("nonsense")).toBeUndefined();
+  });
+});
+
+describe("hostnameOfOrigin", () => {
+  it.each([
+    ["https://shop.merchant.test", "shop.merchant.test"],
+    ["https://Shop.Merchant.TEST:8443/path?x=1", "shop.merchant.test"],
+    ["http://localhost:5252", "localhost"],
+    ["http://127.0.0.1:3000", "127.0.0.1"],
+    ["https://bücher.example", "xn--bcher-kva.example"],
+  ])("returns the hostname of %s", (raw, hostname) => {
+    expect(hostnameOfOrigin(raw)).toBe(hostname);
+  });
+
+  it.each([
+    "",
+    "not a url",
+    "javascript:alert(1)",
+    "file:///tmp/x",
+    "https://[::1]:8443",
+    "https://-bad.example",
+    "https://bad-.example",
+    `https://${"a".repeat(64)}.example`,
+    `https://${Array.from({ length: 64 }, () => "abcd").join(".")}`,
+  ])("returns undefined for %j", (raw) => {
+    expect(hostnameOfOrigin(raw)).toBeUndefined();
   });
 });

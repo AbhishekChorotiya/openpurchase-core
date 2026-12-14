@@ -132,6 +132,12 @@ function uncalledGateway(): PaymentsGateway {
     loadSdkConfig: () => {
       throw new Error("loadSdkConfig must not be called by confirm");
     },
+    loadSessionTokens: () => {
+      throw new Error("loadSessionTokens must not be called by confirm");
+    },
+    postSessionTokens: () => {
+      throw new Error("postSessionTokens must not be called by confirm");
+    },
   };
 }
 
@@ -172,6 +178,12 @@ function stubGateway(overrides: {
       },
       loadSdkConfig: () => {
         throw new Error("loadSdkConfig must not be called by confirm");
+      },
+      loadSessionTokens: () => {
+        throw new Error("loadSessionTokens must not be called by confirm");
+      },
+      postSessionTokens: () => {
+        throw new Error("postSessionTokens must not be called by confirm");
       },
     },
     confirmCalls,

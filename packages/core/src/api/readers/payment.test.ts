@@ -60,3 +60,54 @@ describe("readPayment is_iframe_redirection_enabled", () => {
     }
   });
 });
+
+describe("readPayment charge total", () => {
+  it("reads net_amount, shipping_cost, order_tax_amount and surcharge as minor units", () => {
+    const { update, issues } = read({
+      ...BASE,
+      net_amount: 1234,
+      shipping_cost: 100,
+      order_tax_amount: 24,
+      surcharge_details: { surcharge_amount: 50, tax_amount: 10, surcharge_percentage: 1.5 },
+    });
+    expect(update).toMatchObject({
+      amount: 10,
+      netAmount: 1234,
+      shippingCost: 100,
+      orderTaxAmount: 24,
+      surchargeAmount: 50,
+      surchargeTaxAmount: 10,
+    });
+    expect(issues).toEqual([]);
+  });
+
+  it("leaves the total fields out when the backend sent nulls or nothing", () => {
+    const recorded = read({
+      ...BASE,
+      net_amount: 10,
+      shipping_cost: null,
+      order_tax_amount: null,
+      surcharge_details: null,
+    }).update;
+    expect(recorded).toMatchObject({ netAmount: 10 });
+    for (const key of ["shippingCost", "orderTaxAmount", "surchargeAmount", "surchargeTaxAmount"]) {
+      expect(recorded).not.toHaveProperty(key);
+    }
+    expect(read(BASE).update).not.toHaveProperty("netAmount");
+  });
+
+  it("drops a malformed total without failing the payment or reporting", () => {
+    const { update, issues } = read({
+      ...BASE,
+      net_amount: "12",
+      shipping_cost: 1.5,
+      order_tax_amount: -1,
+      surcharge_details: { surcharge_amount: "x" },
+    });
+    expect(update).toMatchObject({ status: "requires_customer_action", amount: 10 });
+    for (const key of ["netAmount", "shippingCost", "orderTaxAmount", "surchargeAmount"]) {
+      expect(update).not.toHaveProperty(key);
+    }
+    expect(issues).toEqual([]);
+  });
+});

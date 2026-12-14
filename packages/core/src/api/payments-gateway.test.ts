@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import type { HttpRequest, HttpResponse } from "../ports/http.js";
 import { parseCredential } from "./credential.js";
 import { createV1Gateway, type PaymentsGateway } from "./payments-gateway.js";
+import sessionTokensSample from "./readers/fixtures/session-tokens.sample.json" with { type: "json" };
 import type { ContractIssue } from "./readers/tolerant.js";
 
 const CLIENT_SECRET = "pay_123_secret_abc"; // gitleaks:allow
@@ -16,7 +17,10 @@ const json = (status: number, body: unknown): HttpResponse => ({
 
 function gatewayFor(
   respond: (request: HttpRequest) => HttpResponse,
-  credentialInput: { clientSecret: string } = { clientSecret: CLIENT_SECRET },
+  credentialInput: { clientSecret: string } | { sdkAuthorization: string } = {
+    clientSecret: CLIENT_SECRET,
+  },
+  client: { hostOrigin?: string; browserName?: string } = {},
 ): { gateway: PaymentsGateway; requests: HttpRequest[]; issues: ContractIssue[] } {
   const requests: HttpRequest[] = [];
   const issues: ContractIssue[] = [];
@@ -25,7 +29,13 @@ function gatewayFor(
     baseUrl: "https://api.example.test",
     publishableKey: "pk_snd_123",
     credential: parseCredential(credentialInput, { publishableKey: "pk_snd_123" }),
-    client: { version: "0.0.0", source: "hyperswitch-web", platform: "web", locale: "en" },
+    client: {
+      version: "0.0.0",
+      source: "hyperswitch-web",
+      platform: "web",
+      locale: "en",
+      ...client,
+    },
     ports: {
       http: {
         send: (request) => {
@@ -292,5 +302,145 @@ describe("abort signal", () => {
     await expect(pending).resolves.toMatchObject({ ok: false });
     // An aborted idempotent call does not go on to a retry.
     expect(signals).toHaveLength(1);
+  });
+});
+
+// base64 of: publishable_key=pk_snd_123,profile_id=pro_1,client_secret=pay_123_secret_abc,payment_id=pay_123
+const SDK_TOKEN =
+  "cHVibGlzaGFibGVfa2V5PXBrX3NuZF8xMjMscHJvZmlsZV9pZD1wcm9fMSxjbGllbnRfc2VjcmV0PXBheV8xMjNfc2VjcmV0X2FiYyxwYXltZW50X2lkPXBheV8xMjM=";
+
+describe("loadSessionTokens (E3)", () => {
+  it("posts the payment id and wallets with the client secret and the merchant domain", async () => {
+    const { gateway, requests } = gatewayFor(() => json(200, sessionTokensSample), undefined, {
+      hostOrigin: "https://shop.merchant.test",
+      browserName: "Chrome",
+    });
+    const result = await gateway.loadSessionTokens({ wallets: ["apple_pay", "google_pay"] });
+
+    expect(result.ok && result.value.entries).toHaveLength(3);
+    expect(requests).toHaveLength(1);
+    expect(requests[0]).toMatchObject({
+      method: "POST",
+      url: "https://api.example.test/payments/session_tokens",
+    });
+    expect(JSON.parse(requests[0]?.body ?? "")).toEqual({
+      payment_id: "pay_123",
+      wallets: ["apple_pay", "google_pay"],
+      client_secret: CLIENT_SECRET,
+    });
+    expect(requests[0]?.headers).toMatchObject({
+      "x-merchant-domain": "shop.merchant.test",
+      "x-client-platform": "web",
+      "x-browser-name": "Chrome",
+      "api-key": "pk_snd_123",
+    });
+  });
+
+  it("sends an empty wallets list as is", async () => {
+    const { gateway, requests } = gatewayFor(() => json(200, sessionTokensSample));
+    await gateway.loadSessionTokens({ wallets: [] });
+    expect(JSON.parse(requests[0]?.body ?? "")).toMatchObject({ wallets: [] });
+  });
+
+  it("sends no client secret with an sdkAuthorization, which goes in the header", async () => {
+    const { gateway, requests } = gatewayFor(
+      () => json(200, sessionTokensSample),
+      { sdkAuthorization: SDK_TOKEN },
+      { hostOrigin: "https://merchant.test" },
+    );
+    await gateway.loadSessionTokens({ wallets: ["paypal"] });
+    expect(JSON.parse(requests[0]?.body ?? "")).toEqual({
+      payment_id: "pay_123",
+      wallets: ["paypal"],
+    });
+    expect(requests[0]?.headers["Authorization"]).toBe(SDK_TOKEN);
+    expect(requests[0]?.headers).not.toHaveProperty("api-key");
+  });
+
+  it("leaves the merchant domain out when the origin is unknown or not a hostname", async () => {
+    for (const hostOrigin of [undefined, "not a url", "https://[::1]:8443", "file:///tmp/x"]) {
+      const { gateway, requests } = gatewayFor(
+        () => json(200, sessionTokensSample),
+        undefined,
+        hostOrigin === undefined ? {} : { hostOrigin },
+      );
+      await gateway.loadSessionTokens({ wallets: [] });
+      expect(requests[0]?.headers).not.toHaveProperty("x-merchant-domain");
+    }
+  });
+
+  it("is not retried after a 5xx or a malformed answer", async () => {
+    const failing = gatewayFor(() => json(503, {}));
+    expect(await failing.gateway.loadSessionTokens({ wallets: [] })).toMatchObject({
+      ok: false,
+      error: { kind: "error", error: { isRetryable: true } },
+    });
+    expect(failing.requests).toHaveLength(1);
+
+    const malformed = gatewayFor(() => json(200, { payment_id: "pay_123" }));
+    expect(await malformed.gateway.loadSessionTokens({ wallets: [] })).toMatchObject({
+      ok: false,
+      error: { kind: "error", error: { code: "api_unexpected_response" } },
+    });
+    expect(malformed.requests).toHaveLength(1);
+    expect(malformed.issues).toEqual([
+      { kind: "schema_mismatch", endpoint: "sessionTokens", path: "session_token" },
+    ]);
+  });
+
+  it("maps the backend's refusal for a finished payment to a failure", async () => {
+    const { gateway, requests } = gatewayFor(() =>
+      json(400, {
+        error: { type: "invalid_request", message: "no tokens", code: "IR_16" },
+      }),
+    );
+    const result = await gateway.loadSessionTokens({ wallets: [] });
+    expect(result.ok).toBe(false);
+    expect(requests).toHaveLength(1);
+  });
+});
+
+describe("postSessionTokens (E9)", () => {
+  const response = {
+    payment_id: "pay_123",
+    status: "requires_confirmation",
+    next_action: {
+      type: "invoke_sdk_client",
+      next_action_data: { next_action: "confirm", order_id: "ORDER-1" },
+    },
+  };
+
+  it("posts to the payment path with the wallet type and the merchant domain", async () => {
+    const { gateway, requests } = gatewayFor(() => json(200, response), undefined, {
+      hostOrigin: "https://merchant.test",
+    });
+    const result = await gateway.postSessionTokens({ wallet: "paypal" });
+
+    expect(result).toEqual({
+      ok: true,
+      value: { status: "requires_confirmation", nextAction: "confirm", orderId: "ORDER-1" },
+    });
+    expect(requests).toHaveLength(1);
+    expect(requests[0]).toMatchObject({
+      method: "POST",
+      url: "https://api.example.test/payments/pay_123/post_session_tokens",
+    });
+    expect(JSON.parse(requests[0]?.body ?? "")).toEqual({
+      payment_method_type: "paypal",
+      payment_method: "wallet",
+      client_secret: CLIENT_SECRET,
+    });
+    expect(requests[0]?.headers).toMatchObject({
+      "x-merchant-domain": "merchant.test",
+      "x-client-platform": "web",
+    });
+  });
+
+  it("is not retried after a 5xx", async () => {
+    const failing = gatewayFor(() => json(502, {}));
+    expect(await failing.gateway.postSessionTokens({ wallet: "paypal" })).toMatchObject({
+      ok: false,
+    });
+    expect(failing.requests).toHaveLength(1);
   });
 });

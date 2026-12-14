@@ -81,6 +81,26 @@ export function originOf(raw: string): string | undefined {
   }
 }
 
+const MAX_HOSTNAME_LENGTH = 253;
+const HOSTNAME_LABEL = /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/;
+
+// The hostname of the merchant page's origin, for `x-merchant-domain` (DNS names and IPv4 only).
+// Undefined when the origin is not an http(s) origin or its host is anything else, so no odd value reaches a header.
+export function hostnameOfOrigin(raw: string): string | undefined {
+  let url: ParsedUrl;
+  try {
+    url = new URL(raw);
+  } catch {
+    return undefined;
+  }
+  if (url.protocol !== "https:" && url.protocol !== "http:") return undefined;
+  const { hostname } = url;
+  const isHostname =
+    hostname.length <= MAX_HOSTNAME_LENGTH &&
+    hostname.split(".").every((label) => HOSTNAME_LABEL.test(label));
+  return isHostname ? hostname : undefined;
+}
+
 // The merchant's returnUrl: https, or http for local development.
 export function checkReturnUrl(raw: string): UrlCheck {
   return checkUrl(raw, MAX_RETURN_URL_LENGTH, isLocalHost);

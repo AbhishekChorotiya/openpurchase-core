@@ -20,6 +20,8 @@ export const ENDPOINTS: {
   readonly completeAuthorize: EndpointSpec<"post", "/payments/{payment_id}/complete_authorize">;
   readonly pollStatus: EndpointSpec<"get", "/poll/status/{poll_id}">;
   readonly sdkConfig: EndpointSpec<"get", "/v1/sdk/configs/{platform}/sdk_config.json">;
+  readonly sessionTokens: EndpointSpec<"post", "/payments/session_tokens">;
+  readonly postSessionTokens: EndpointSpec<"post", "/payments/{payment_id}/post_session_tokens">;
 } = {
   // E1
   paymentMethodList: {
@@ -75,6 +77,22 @@ export const ENDPOINTS: {
     path: "/v1/sdk/configs/{platform}/sdk_config.json",
     timeoutMs: 10_000,
     isIdempotent: true,
+    hasClientSecret: true,
+  },
+  // E3: never retried. Every Apple Pay entry makes the backend call Apple, so a repeat costs; the caller decides when to ask again.
+  sessionTokens: {
+    method: "post",
+    path: "/payments/session_tokens",
+    timeoutMs: 20_000,
+    isIdempotent: false,
+    hasClientSecret: true,
+  },
+  // E9: never retried; it creates the PayPal order.
+  postSessionTokens: {
+    method: "post",
+    path: "/payments/{payment_id}/post_session_tokens",
+    timeoutMs: 30_000,
+    isIdempotent: false,
     hasClientSecret: true,
   },
 };

@@ -4,6 +4,11 @@ export interface PaymentsResponseWire {
   readonly payment_id: string;
   readonly status: string;
   readonly amount: number;
+  // The charge total: amount + shipping_cost + order_tax_amount + surcharge (minor units).
+  readonly net_amount?: number | undefined;
+  readonly shipping_cost?: number | null | undefined;
+  readonly order_tax_amount?: number | null | undefined;
+  readonly surcharge_details?: SurchargeDetailsWire | null | undefined;
   readonly currency: string;
   readonly unified_code?: string | null | undefined;
   // Translated with the request's Accept-Language.
@@ -12,6 +17,11 @@ export interface PaymentsResponseWire {
   readonly next_action?: (NextActionPayloadWire & { readonly type: string }) | null | undefined;
   // Set by the merchant's server: a redirect page may load in a frame instead of replacing the page.
   readonly is_iframe_redirection_enabled?: boolean | null | undefined;
+}
+
+export interface SurchargeDetailsWire {
+  readonly surcharge_amount: number;
+  readonly tax_amount?: number | null | undefined;
 }
 
 export type NextActionPayloadWire = Readonly<Record<string, unknown>>;

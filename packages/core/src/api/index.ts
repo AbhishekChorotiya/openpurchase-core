@@ -7,9 +7,22 @@ export type * from "./wire/client-payment-methods-list.js";
 export type * from "./wire/error-response.js";
 export type * from "./wire/payments.js";
 export type * from "./wire/sdk-config.js";
+export type * from "./wire/session-tokens.js";
 export { type Credential, type CredentialInput, parseCredential } from "./credential.js";
 export { createV1Gateway, type PaymentsGateway } from "./payments-gateway.js";
 export type { PaymentUpdate } from "./readers/payment.js";
+export type {
+  ApplePaySessionTokenEntry,
+  GooglePaySessionTokenEntry,
+  GooglePaySheetWire,
+  PaypalSessionTokenEntry,
+  PostSessionTokens,
+  SessionTokenEntry,
+  SessionTokens,
+  SessionTokenUnavailableReason,
+  SessionTokenWallet,
+  UnavailableSessionToken,
+} from "./readers/session-tokens.js";
 export {
   type HiddenIframeInvoke,
   type MethodIndicator,

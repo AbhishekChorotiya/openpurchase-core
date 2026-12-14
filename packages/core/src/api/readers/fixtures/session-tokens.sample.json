@@ -1,0 +1,100 @@
+{
+  "payment_id": "pay_mock_cards",
+  "client_secret": "pay_mock_cards_secret_MockSecret",
+  "session_token": [
+    {
+      "wallet_name": "google_pay",
+      "merchant_info": {
+        "merchant_id": "mock_merchant_id",
+        "merchant_name": "stripe"
+      },
+      "shipping_address_required": false,
+      "email_required": false,
+      "shipping_address_parameters": {
+        "phone_number_required": false
+      },
+      "allowed_payment_methods": [
+        {
+          "type": "CARD",
+          "parameters": {
+            "allowed_auth_methods": ["PAN_ONLY", "CRYPTOGRAM_3DS"],
+            "allowed_card_networks": ["AMEX", "DISCOVER", "INTERAC", "JCB", "MASTERCARD", "VISA"],
+            "billing_address_required": false
+          },
+          "tokenization_specification": {
+            "type": "PAYMENT_GATEWAY",
+            "parameters": {
+              "gateway": "stripe",
+              "stripe:version": "2018-10-31",
+              "stripe:publishableKey": "mock_stripe:publishableKey"
+            }
+          }
+        }
+      ],
+      "transaction_info": {
+        "country_code": "US",
+        "currency_code": "USD",
+        "total_price_status": "Final",
+        "total_price": "65.40"
+      },
+      "delayed_session_token": false,
+      "connector": "stripe",
+      "sdk_next_action": {
+        "next_action": "confirm",
+        "should_block_confirm": null
+      },
+      "secrets": null
+    },
+    {
+      "wallet_name": "apple_pay",
+      "session_token_data": {
+        "epochTimestamp": 1796654427920,
+        "expiresAt": 1796658027920,
+        "merchantSessionIdentifier": "mock_merchantSessionIdentifier",
+        "nonce": "mock_nonce",
+        "merchantIdentifier": "mock_merchantIdentifier",
+        "domainName": "mock_domainName",
+        "displayName": "applepay",
+        "signature": "mock_signature",
+        "operationalAnalyticsIdentifier": "mock_operationalAnalyticsIdentifier",
+        "pspId": "mock_pspId"
+      },
+      "payment_request_data": {
+        "country_code": "US",
+        "currency_code": "USD",
+        "total": {
+          "label": "applepay",
+          "type": "final",
+          "amount": "65.40"
+        },
+        "merchant_capabilities": ["supports3DS"],
+        "supported_networks": ["visa", "masterCard", "amex", "discover"],
+        "merchant_identifier": "mock_merchant_identifier"
+      },
+      "connector": "stripe",
+      "delayed_session_token": false,
+      "sdk_next_action": {
+        "next_action": "confirm",
+        "should_block_confirm": null
+      },
+      "connector_reference_id": null,
+      "connector_sdk_public_key": null,
+      "connector_merchant_id": null
+    },
+    {
+      "wallet_name": "paypal",
+      "connector": "paypal",
+      "session_token": "mock_session_token",
+      "sdk_next_action": {
+        "next_action": "post_session_tokens",
+        "should_block_confirm": null
+      },
+      "client_token": null,
+      "transaction_info": null,
+      "data_user_id_token": "mock_data_user_id_token",
+      "currency": "USD",
+      "intent": "capture"
+    }
+  ],
+  "vault_details": null
+}
