@@ -132,6 +132,20 @@ describe("createSessionEngine", () => {
     result.value.destroy();
   });
 
+  it("reports the mandate and guest flags of the intent for the payment frame", async () => {
+    const plain = await createSessionEngine(engineConfig(() => json(200, listBody())).config);
+    const mandate = await createSessionEngine(
+      engineConfig(() =>
+        json(200, listBody({ payment_type: "setup_mandate", is_guest_customer: true })),
+      ).config,
+    );
+    if (!plain.ok || !mandate.ok) throw new Error("expected the engines to load");
+    expect(plain.value.consentIntent()).toEqual({ hasMandate: false, isGuest: false });
+    expect(mandate.value.consentIntent()).toEqual({ hasMandate: true, isGuest: true });
+    plain.value.destroy();
+    mandate.value.destroy();
+  });
+
   it("resolves completed for a payment in a terminal status", async () => {
     const { config } = engineConfig(() => json(200, listBody({ status: "succeeded" })));
     const result = await createSessionEngine(config);

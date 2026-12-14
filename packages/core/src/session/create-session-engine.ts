@@ -2,6 +2,7 @@
 import { type ClientInfo } from "../api/http/api-client.js";
 import { type CredentialInput, parseCredential } from "../api/credential.js";
 import { toOpError } from "../api/map-api-failure.js";
+import { hasMandateIntent } from "../domain/consent.js";
 import type { OpError } from "../errors/op-error.js";
 import { IntegrationError } from "../errors/integration-error.js";
 import { err, ok, type Result } from "../lib/result.js";
@@ -62,6 +63,8 @@ export interface SessionEngine extends FormApi {
   refresh(options?: { readonly signal?: AbortSignal }): Promise<{ readonly error?: OpError }>;
   // Engine-internal (not in the snapshot, protocol or any public type): E2, kept for the M2 form builder.
   sdkConfig(): SdkConfigState;
+  // Engine-internal: what the consent decision reads from the intent, for the payment frame (not in the snapshot).
+  consentIntent(): { readonly hasMandate: boolean; readonly isGuest: boolean };
   destroy(): void;
 }
 
@@ -220,6 +223,13 @@ export async function createSessionEngine(
       ),
     ...formApi,
     sdkConfig: () => sdkConfig.state(),
+    consentIntent() {
+      const intent = actor.current().list?.intent;
+      return {
+        hasMandate: intent !== undefined && hasMandateIntent(intent),
+        isGuest: intent?.isGuest ?? false,
+      };
+    },
     destroy() {
       clearPrefill(actor.current());
       sdkConfig.dispose();

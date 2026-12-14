@@ -1,20 +1,17 @@
 // Confirm request contributor: the customer's consent to save the method (doc 10 §4.3).
+import { acceptanceToSend, consentFor, hasMandateIntent } from "../../../../domain/consent.js";
 import type { CustomerAcceptanceWire } from "../../../wire/payments.js";
 import type { ConfirmContributor, ConfirmContext } from "./contributor.js";
 
 function shouldSendCustomerAcceptance({ input }: ConfirmContext): boolean {
-  const { intent, method, saveConsent } = input;
-  // Mandate terms are shown as consent, so a saved card on a setup payment still sends it.
-  if (
-    intent.paymentType === "setup_mandate" ||
-    intent.paymentType === "new_mandate" ||
-    intent.hasMandatePayment
-  ) {
-    return true;
-  }
-  if (method.kind === "savedCard") return false;
-  if (intent.isGuest) return false;
-  return saveConsent.isChecked && saveConsent.saveSupport !== "no";
+  const consent = consentFor({
+    // Mandate terms are shown as consent, so a saved card on a setup payment still sends it.
+    hasMandate: hasMandateIntent(input.intent),
+    isGuest: input.intent.isGuest,
+    saveSupport: input.saveConsent.saveSupport,
+    method: input.method.kind,
+  });
+  return acceptanceToSend(consent, { isChecked: input.saveConsent.isChecked });
 }
 
 // SECURITY: no ip_address; the backend fills it from the connection and the type denies unknown fields.

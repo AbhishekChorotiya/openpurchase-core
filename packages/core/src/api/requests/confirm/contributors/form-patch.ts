@@ -1,6 +1,7 @@
 // Confirm request contributor: the billing, shipping, email and document values collected by the form engine.
 import { type FormWrite } from "../../../../forms/types.js";
 import { isAllowedWritePath } from "../../../../forms/write-path.js";
+import type { ConfirmMethodInput } from "../confirm-request-input.js";
 import type { ConfirmContributor } from "./contributor.js";
 
 type Path = FormWrite["path"];
@@ -39,6 +40,20 @@ function setPath(target: Record<string, unknown>, path: Path, value: string): bo
   return false;
 }
 
+// Under `payment_method_data` a write is the billing details or a field of the selected method's own variant; a target
+// anywhere else (another family or variant, a bare leaf on the family, any key next to a card) belongs to a method the
+// customer did not choose and is dropped.
+function isOutsideSelectedMethod(path: Path, method: ConfirmMethodInput): boolean {
+  const [root, family, variant] = path;
+  if (root !== "payment_method_data" || family === "billing") return false;
+  return !(
+    method.kind === "method" &&
+    family === method.row.category &&
+    variant === method.row.variant &&
+    path.length >= 4
+  );
+}
+
 export const formPatchContributor: ConfirmContributor = {
   name: "formPatch",
   mergeKeys: ["payment_method_data"],
@@ -50,6 +65,7 @@ export const formPatchContributor: ConfirmContributor = {
     for (const write of writes) {
       // SECURITY: the builder's write-path policy, the single implementation (a second check of the same rules).
       if (!isAllowedWritePath(write.path, { intentHasEmail: hasEmail })) continue;
+      if (isOutsideSelectedMethod(write.path, input.method)) continue;
       // SECURITY: customer-typed or prefilled values leave the SDK here, in the confirm body sent to the API.
       const typed = write.value.reveal().trim();
       if (typed === "") continue;

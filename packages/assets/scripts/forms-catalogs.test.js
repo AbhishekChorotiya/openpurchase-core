@@ -47,3 +47,10 @@ test("catalogs cover the public billing and shipping field ids and the generic e
     assert.ok(en[key], key);
   }
 });
+
+test("the second address line's placeholder never says it is optional", () => {
+  for (const group of ["billing", "shipping"]) {
+    assert.ok(en[`${group}.address.line2.placeholder`], group);
+    assert.ok(!/optional/i.test(en[`${group}.address.line2.placeholder`]), group);
+  }
+});

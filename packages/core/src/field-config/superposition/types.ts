@@ -26,10 +26,10 @@ export interface RawCacIds {
   readonly provider_merchant_id?: string;
 }
 
-/** One eligible (payment method type, connector) pair from E2 filtered by E1 networks of that wire type. */
+/** One eligible (payment method type, connector) pair from E2, filtered by what E1 lists for the method. */
 export interface ConnectorPair {
-  /** Backend casing: `Credit` or `Debit` in step 1. */
-  readonly paymentMethodType: string;
+  /** Backend casing: `Credit` or `Debit` for a card, the registry row's dimension value otherwise; none when the config has no value for the method. */
+  readonly paymentMethodType: string | undefined;
   /** Lowercase connector name. */
   readonly connector: string;
 }

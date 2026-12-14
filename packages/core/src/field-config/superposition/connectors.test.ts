@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { type EligibilityEntry, selectCardPairs } from "./connectors.js";
+import { type EligibilityEntry, selectCardPairs, selectMethodPairs } from "./connectors.js";
 
 const card = (types: EligibilityEntry["payment_method_types"]): EligibilityEntry[] => [
   { payment_method: "card", payment_method_types: types },
@@ -95,5 +95,89 @@ describe("selectCardPairs", () => {
       "z",
       "\u00e9a",
     ]);
+  });
+});
+
+describe("selectMethodPairs", () => {
+  const ideal = {
+    category: "bank_redirect",
+    paymentMethod: "ideal",
+    experience: "redirect_to_url",
+    banks: ["ing", "bunq"],
+    dimensions: { paymentMethod: "BankRedirect", paymentMethodType: "Ideal" },
+  } as const;
+  const entry = (
+    category: string,
+    type: string,
+    criteria: string | null,
+    rules: ReturnType<typeof rule>[],
+  ): EligibilityEntry => ({
+    payment_method: category,
+    payment_method_types: [
+      { payment_method_type: type, payment_method_criteria: criteria, criteria_rules: rules },
+    ],
+  });
+
+  it("keeps the rules of the banks the payment lists, and the default", () => {
+    const eligibility = [
+      entry("bank_redirect", "ideal", "bank_name", [
+        rule("ing", "stripe"),
+        rule("knab", "onlyknab"),
+        rule("default", "Adyen"),
+      ]),
+    ];
+    expect(selectMethodPairs(eligibility, ideal)).toEqual([
+      { paymentMethodType: "Ideal", connector: "adyen" },
+      { paymentMethodType: "Ideal", connector: "stripe" },
+    ]);
+  });
+
+  it("counts every bank rule when the payment lists no banks", () => {
+    const eligibility = [entry("bank_redirect", "ideal", "bank_name", [rule("knab", "onlyknab")])];
+    expect(selectMethodPairs(eligibility, { ...ideal, banks: [] })).toHaveLength(1);
+  });
+
+  it("matches the experience criteria by the wire experience or default", () => {
+    const eligibility = [
+      entry("pay_later", "klarna", "payment_experience", [
+        rule("redirect_to_url", "stripe"),
+        rule("invoke_sdk_client", "sdkonly"),
+        rule("default", "adyen"),
+      ]),
+    ];
+    const klarna = {
+      category: "pay_later",
+      paymentMethod: "klarna",
+      experience: "redirect_to_url",
+      banks: [],
+      dimensions: { paymentMethod: "PayLater", paymentMethodType: "Klarna" },
+    } as const;
+    expect(selectMethodPairs(eligibility, klarna).map((pair) => pair.connector)).toEqual([
+      "adyen",
+      "stripe",
+    ]);
+  });
+
+  it("unions every rule for another criteria and carries no type for a typeless method", () => {
+    const eligibility = [
+      entry("wallet", "ali_pay", null, [rule("x", "adyen"), rule("y", "stripe")]),
+    ];
+    const pairs = selectMethodPairs(eligibility, {
+      category: "wallet",
+      paymentMethod: "ali_pay",
+      experience: "redirect_to_url",
+      banks: [],
+      dimensions: { paymentMethod: "Wallet", paymentMethodType: undefined },
+    });
+    expect(pairs).toEqual([
+      { paymentMethodType: undefined, connector: "adyen" },
+      { paymentMethodType: undefined, connector: "stripe" },
+    ]);
+  });
+
+  it("has no pair for another category's entry of the same type name, or a missing entry", () => {
+    const eligibility = [entry("wallet", "ideal", null, [rule("default", "stripe")])];
+    expect(selectMethodPairs(eligibility, ideal)).toEqual([]);
+    expect(selectMethodPairs([], ideal)).toEqual([]);
   });
 });

@@ -1,0 +1,30 @@
+{
+  "payment_method": "card",
+  "return_url": "https://merchant.test/return",
+  "browser_info": {
+    "user_agent": "fake-agent",
+    "accept_header": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+    "language": "en",
+    "color_depth": 24,
+    "screen_height": 900,
+    "screen_width": 1440,
+    "time_zone": -60,
+    "java_enabled": false,
+    "java_script_enabled": true,
+    "accept_language": "de"
+  },
+  "payment_method_type": "credit",
+  "payment_token": "tok_1",
+  "payment_method_data": {
+    "card_token": {
+      "card_cvc": "456"
+    }
+  },
+  "customer_acceptance": {
+    "acceptance_type": "online",
+    "accepted_at": "2026-12-15T00:00:00.000Z",
+    "online": {
+      "user_agent": "fake-agent"
+    }
+  }
+}

@@ -1,0 +1,171 @@
+// Golden request bodies of the card paths, recorded from the builder before the generalisation (M2 step 4, U1):
+// every card, saved card and form-patch case must keep producing the same bytes.
+import { describe, expect, it } from "vitest";
+
+import { SealedValue } from "../../../forms/sealed.js";
+import { type FormWrite } from "../../../forms/types.js";
+import { markSensitive } from "../../../lib/sensitive.js";
+import { buildConfirmRequest } from "./build-confirm-request.js";
+import type {
+  ConfirmIntentInput,
+  ConfirmMethodInput,
+  ConfirmRequestInput,
+} from "./confirm-request-input.js";
+
+// 2026-12-15T00:00:00Z
+const NOW = 1_797_292_800_000;
+
+const BROWSER_INFO = {
+  userAgent: "fake-agent",
+  language: "en",
+  colorDepth: 5,
+  screenHeight: 900,
+  screenWidth: 1440,
+  timeZone: -60,
+};
+
+const CARD = {
+  number: "4242424242424242", // gitleaks:allow
+  expiryMonth: "12",
+  expiryYear: "2030",
+  cvc: "123",
+};
+
+const NEW_CARD: ConfirmMethodInput = {
+  kind: "newCard",
+  card: markSensitive({ ...CARD, holderName: "Jane Doe" }),
+};
+const NEW_CARD_NO_NAME: ConfirmMethodInput = { kind: "newCard", card: markSensitive(CARD) };
+const SAVED_CARD: ConfirmMethodInput = {
+  kind: "savedCard",
+  paymentToken: "tok_1",
+  paymentMethodType: "credit",
+  cvc: markSensitive("456"),
+};
+const SAVED_NO_CVC: ConfirmMethodInput = { ...SAVED_CARD, cvc: undefined };
+const SAVED_NO_TYPE: ConfirmMethodInput = { ...SAVED_CARD, paymentMethodType: undefined };
+
+const PLAIN: ConfirmIntentInput = {
+  paymentType: "normal",
+  hasMandatePayment: false,
+  isGuest: false,
+};
+const CONSENTED = { isChecked: true, saveSupport: "yes" } as const;
+const NOT_CONSENTED = { isChecked: false, saveSupport: "yes" } as const;
+
+const w = (path: FormWrite["path"], value: string): FormWrite => ({
+  path,
+  value: new SealedValue(value),
+});
+
+const BILLING: FormWrite[] = [
+  w(["payment_method_data", "billing", "address", "first_name"], " Jane "),
+  w(["payment_method_data", "billing", "address", "last_name"], "Doe"),
+  w(["payment_method_data", "billing", "address", "line1"], "1 Main St"),
+  w(["payment_method_data", "billing", "address", "line2"], "  "),
+  w(["payment_method_data", "billing", "address", "country"], "us"),
+  w(["payment_method_data", "billing", "email"], "jane@example.test"),
+];
+
+const OUTSIDE_BILLING: FormWrite[] = [
+  w(["shipping", "address", "city"], "Berlin"),
+  w(["shipping", "phone", "number"], "123456"),
+  w(["shipping", "email"], "s@example.test"),
+  w(["email"], "root@example.test"),
+  w(["customer", "document_details", "document_type"], "cpf"),
+  w(["customer", "document_details", "document_number"], "123"),
+];
+
+const REJECTED: FormWrite["path"][] = [
+  ["payment_method_data", "card", "card_number"],
+  ["payment_method_data", "billing", "address", "__proto__"],
+  ["shipping", "__proto__", "x"],
+  ["constructor", "prototype"],
+  ["client_secret"],
+  ["return_url"],
+  ["amount"],
+  ["confirm"],
+  ["customer_acceptance", "acceptance_type"],
+  ["browser_info", "language"],
+  ["payment_method_data"],
+];
+
+const ARRAYS: FormWrite[] = [
+  w(["order_details", 0, "product_name"], "Shirt"),
+  w(["order_details", 0, "quantity"], "2"),
+  w(["order_details", 1, "product_name"], "Hat"),
+  w(["metadata", "note"], "n"),
+  w(["order_details", "x"], "bad"),
+  w(["metadata", 0], "bad"),
+];
+
+type Case = [name: string, input: Partial<ConfirmRequestInput>];
+
+const CASES: Case[] = [
+  ["new card", {}],
+  ["new card without holder name", { method: NEW_CARD_NO_NAME }],
+  ["new card without return url", { returnUrl: undefined }],
+  ["new card with billing", { form: BILLING }],
+  ["new card with billing and root email", { form: [...BILLING, ...OUTSIDE_BILLING] }],
+  [
+    "new card with an intent email",
+    { intent: { ...PLAIN, hasEmail: true }, form: OUTSIDE_BILLING },
+  ],
+  ["saved card with cvc", { method: SAVED_CARD }],
+  ["saved card without cvc", { method: SAVED_NO_CVC }],
+  ["saved card without type", { method: SAVED_NO_TYPE }],
+  ["saved card with cvc and billing", { method: SAVED_CARD, form: BILLING }],
+  ["saved card without cvc and with billing", { method: SAVED_NO_CVC, form: BILLING }],
+  ["form paths outside billing", { form: OUTSIDE_BILLING }],
+  ["rejected form paths", { form: REJECTED.map((path) => w(path, "x")) }],
+  ["array and clashing form paths", { form: ARRAYS }],
+  ["empty form", { form: [] }],
+  ["consent, normal payment", { saveConsent: CONSENTED }],
+  ["consent, method cannot be saved", { saveConsent: { isChecked: true, saveSupport: "no" } }],
+  [
+    "consent, some connectors",
+    { saveConsent: { isChecked: true, saveSupport: "some-connectors" } },
+  ],
+  ["consent, guest", { intent: { ...PLAIN, isGuest: true }, saveConsent: CONSENTED }],
+  ["saved card, consent", { method: SAVED_CARD, saveConsent: CONSENTED }],
+  ["setup mandate", { intent: { ...PLAIN, paymentType: "setup_mandate" } }],
+  ["new mandate", { intent: { ...PLAIN, paymentType: "new_mandate" } }],
+  ["mandate payment", { intent: { ...PLAIN, hasMandatePayment: true } }],
+  [
+    "saved card, setup mandate",
+    { method: SAVED_CARD, intent: { ...PLAIN, paymentType: "setup_mandate" } },
+  ],
+  [
+    "saved card, mandate payment",
+    { method: SAVED_CARD, intent: { ...PLAIN, hasMandatePayment: true } },
+  ],
+  ["guest, setup mandate", { intent: { ...PLAIN, paymentType: "setup_mandate", isGuest: true } }],
+  ["recurring mandate", { intent: { ...PLAIN, paymentType: "recurring_mandate" } }],
+  [
+    "saved card, recurring mandate, consent",
+    {
+      method: SAVED_CARD,
+      intent: { ...PLAIN, paymentType: "recurring_mandate" },
+      saveConsent: CONSENTED,
+    },
+  ],
+];
+
+describe("golden request bodies of the card paths", () => {
+  it.each(CASES)("%s", async (name, over) => {
+    const body = buildConfirmRequest(
+      {
+        method: NEW_CARD,
+        returnUrl: "https://merchant.test/return",
+        browserInfo: BROWSER_INFO,
+        intent: PLAIN,
+        saveConsent: NOT_CONSENTED,
+        ...over,
+      },
+      { locale: "de", now: NOW },
+    );
+    await expect(`${JSON.stringify(body, null, 2)}\n`).toMatchFileSnapshot(
+      `__golden__/${name.replace(/[^a-z0-9]+/gi, "-")}.json`,
+    );
+  });
+});

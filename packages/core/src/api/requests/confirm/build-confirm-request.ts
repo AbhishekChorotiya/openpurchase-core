@@ -1,12 +1,15 @@
 // Builds the E4 confirm request body by merging the contributors' fragments.
-import type { PaymentsConfirmRequestWire } from "../../wire/payments.js";
-import type { ConfirmRequestInput } from "./confirm-request-input.js";
+import { METHOD_ROWS } from "./methods/registry.js";
+import type { PaymentMethodWire, PaymentsConfirmRequestWire } from "../../wire/payments.js";
+import type { ConfirmMethodInput, ConfirmRequestInput } from "./confirm-request-input.js";
 import { baseContributor } from "./contributors/base.js";
 import type { ConfirmContributor } from "./contributors/contributor.js";
 import { customerAcceptanceContributor } from "./contributors/customer-acceptance.js";
 import { mandateConsentContributor } from "./contributors/mandate-consent.js";
 import { formPatchContributor } from "./contributors/form-patch.js";
+import { methodBodyContributor } from "./contributors/method-body.js";
 import { newCardContributor } from "./contributors/new-card.js";
+import { paymentExperienceContributor } from "./contributors/payment-experience.js";
 import { savedCardContributor } from "./contributors/saved-card.js";
 
 // Server-owned fields (amount, currency, customer, setup_future_usage, …) are never sent (ADR-006).
@@ -14,32 +17,72 @@ export const CONFIRM_CONTRIBUTORS: readonly ConfirmContributor[] = [
   baseContributor,
   newCardContributor,
   savedCardContributor,
+  methodBodyContributor,
   formPatchContributor,
+  paymentExperienceContributor,
   customerAcceptanceContributor,
   mandateConsentContributor,
 ];
 
-function mergeOneLevel(owner: string, key: string, first: unknown, second: unknown): unknown {
-  const merged: Record<string, unknown> = { ...(first as Record<string, unknown>) };
-  for (const [subKey, value] of Object.entries(second as Record<string, unknown>)) {
-    if (Object.hasOwn(merged, subKey)) {
-      throw new Error(`confirm contributor "${owner}" writes duplicate key "${key}.${subKey}"`);
-    }
-    merged[subKey] = value;
+const isPlainObject = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+// Two plain objects merge key by key, all the way down; anything else on one path (two leaves, two arrays, an object
+// against a leaf) is a second writer of the same field and throws with the path.
+function mergeDeep(owner: string, path: string, first: unknown, second: unknown): unknown {
+  if (!isPlainObject(first) || !isPlainObject(second)) {
+    throw new Error(`confirm contributor "${owner}" writes duplicate key "${path}"`);
+  }
+  const merged: Record<string, unknown> = { ...first };
+  for (const [key, value] of Object.entries(second)) {
+    merged[key] = Object.hasOwn(merged, key)
+      ? mergeDeep(owner, `${path}.${key}`, merged[key], value)
+      : value;
   }
   return merged;
 }
 
 type BaseKeys = Pick<PaymentsConfirmRequestWire, "payment_method" | "browser_info">;
 
+const PAYMENT_METHODS: ReadonlySet<string> = new Set<PaymentMethodWire>([
+  "card",
+  ...METHOD_ROWS.map((row) => row.category),
+]);
+
 // Runtime check of the keys only the base contributor supplies (their inner shape comes from its typed fragment).
 // The body also carries the form engine's open-ended paths, so the guard claims only these two keys.
 function hasBaseKeys(body: Record<string, unknown>): body is Record<string, unknown> & BaseKeys {
   return (
-    body["payment_method"] === "card" &&
+    typeof body["payment_method"] === "string" &&
+    PAYMENT_METHODS.has(body["payment_method"]) &&
     typeof body["browser_info"] === "object" &&
     body["browser_info"] !== null
   );
+}
+
+// The `payment_method_data` key of the selected method's own data.
+function familyKey(method: ConfirmMethodInput): string {
+  if (method.kind === "method") return method.row.category;
+  return method.kind === "newCard" ? "card" : "card_token";
+}
+
+// A request carries exactly one method: the data holds the selected family (and for a redirect method exactly its
+// variant), next to the shared billing and nothing else. A body that breaks this is a builder bug, not user input.
+function assertOneFamily(body: Record<string, unknown>, method: ConfirmMethodInput): void {
+  const data = body["payment_method_data"];
+  if (data === undefined && method.kind !== "method") return;
+  if (!isPlainObject(data)) throw new Error("confirm request has no payment method data");
+  const family = familyKey(method);
+  for (const key of Object.keys(data)) {
+    if (key !== family && key !== "billing") {
+      throw new Error(`confirm request payment_method_data holds "${key}" besides "${family}"`);
+    }
+  }
+  if (method.kind !== "method") return;
+  const variants = data[family];
+  if (!isPlainObject(variants) || Object.keys(variants).join() !== method.row.variant) {
+    throw new Error(`confirm request "${family}" does not hold exactly "${method.row.variant}"`);
+  }
 }
 
 export function buildConfirmRequest(
@@ -61,7 +104,7 @@ export function buildConfirmRequest(
             `confirm contributor "${contributor.name}" writes duplicate key "${key}"`,
           );
         }
-        body[key] = mergeOneLevel(contributor.name, key, body[key], value);
+        body[key] = mergeDeep(contributor.name, key, body[key], value);
       } else {
         body[key] = value;
         if (contributor.mergeKeys?.includes(key)) shared.add(key);
@@ -69,5 +112,6 @@ export function buildConfirmRequest(
     }
   });
   if (!hasBaseKeys(body)) throw new Error("confirm request is missing the base contributor's keys");
+  assertOneFamily(body, input.method);
   return body;
 }

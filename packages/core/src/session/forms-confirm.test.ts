@@ -443,3 +443,77 @@ describe("E2 and prefill lifecycle", () => {
     engine.destroy();
   });
 });
+
+describe("confirm with a registry method", () => {
+  const listed = (): ReturnType<typeof json> => {
+    const body = e1Body({ return_url: "https://merchant.test/return" });
+    return json(200, {
+      ...(body as object),
+      payment_methods_enabled: [
+        ...(body as { payment_methods_enabled: object[] }).payment_methods_enabled,
+        {
+          payment_method: "bank_redirect",
+          payment_method_type: "ideal",
+          bank_names: ["ing"],
+          customer_acceptance_support: "unsupported",
+        },
+      ],
+    });
+  };
+  const ideal = { paymentMethod: { category: "bank_redirect", type: "ideal" } };
+
+  it("sends the method's body and reads no card field", async () => {
+    const collected = { count: 0 };
+    const { engine, requests } = await startEngine({ e1: listed, collected });
+    const result = await engine.confirm(ideal);
+    expect(result.status).toBe("succeeded");
+    const [body] = confirmBodies(requests);
+    expect(body).toMatchObject({
+      payment_method: "bank_redirect",
+      payment_method_data: { bank_redirect: { ideal: {} } },
+    });
+    expect(JSON.stringify(body)).not.toContain("card_number");
+    expect(collected.count).toBe(0);
+    engine.destroy();
+  });
+
+  it("makes no request for a method a refresh removed after it was chosen", async () => {
+    let isListed = true;
+    const { engine, requests } = await startEngine({
+      e1: () =>
+        isListed ? listed() : json(200, e1Body({ return_url: "https://merchant.test/r" })),
+    });
+    isListed = false;
+    await engine.refresh();
+    const before = requests.length;
+    const result = await engine.confirm(ideal);
+    expect(result).toMatchObject({
+      status: "requires_payment_method",
+      error: { code: "payment_method_unavailable", isRetryable: true },
+    });
+    expect(requests).toHaveLength(before);
+    engine.destroy();
+  });
+
+  it("throws return_url_required before any request when neither side gives a url", async () => {
+    const body = e1Body();
+    const { engine, requests } = await startEngine({
+      e1: () =>
+        json(200, {
+          ...(body as object),
+          payment_methods_enabled: [
+            {
+              payment_method: "bank_redirect",
+              payment_method_type: "ideal",
+              customer_acceptance_support: "unsupported",
+            },
+          ],
+        }),
+    });
+    const before = requests.length;
+    await expect(engine.confirm(ideal)).rejects.toMatchObject({ code: "return_url_required" });
+    expect(requests).toHaveLength(before);
+    expect(engine.snapshot.getState().state).toBe("ready");
+    engine.destroy();
+  });
+});

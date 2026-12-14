@@ -1,4 +1,4 @@
-// Evaluation-context dimensions for the card form (doc 24 §5). Step 1 needs Card, Credit and Debit only.
+// Evaluation-context dimensions of a method form (doc 24 §5): the card (Card, Credit, Debit) and the registry methods.
 import type { PaymentKind } from "../../domain/payment.js";
 import { revealSensitive, type Sensitive } from "../../lib/sensitive.js";
 import type { CacContext } from "./cac/evaluate.js";
@@ -40,14 +40,15 @@ export interface EvaluationContextInput {
   /** Already normalised with `normalizeCountry`. */
   readonly country?: string | undefined;
   readonly mandate: "mandate" | "non_mandate";
+  /** The config's `payment_method` value of a registry method (its row's); the card when absent. */
+  readonly paymentMethod?: string | undefined;
 }
 
 /** Builds the context for one (type, connector) pair. Dimensions without a value are omitted, never empty. */
 export function buildEvaluationContext(input: EvaluationContextInput): CacContext {
-  const { rules, pair, country, mandate } = input;
+  const { rules, pair, country, mandate, paymentMethod = CARD_METHOD } = input;
   const context: Record<string, ConditionScalar> = {
-    payment_method: CARD_METHOD,
-    payment_method_type: pair.paymentMethodType,
+    payment_method: paymentMethod,
     connector: pair.connector.toLowerCase(),
     mandate_type: mandate,
     always_collect_billing_details_from_wallet_connector:
@@ -55,6 +56,7 @@ export function buildEvaluationContext(input: EvaluationContextInput): CacContex
     always_collect_shipping_details_from_wallet_connector:
       rules.profile.alwaysCollectShippingFromWallet,
   };
+  if (pair.paymentMethodType !== undefined) context["payment_method_type"] = pair.paymentMethodType;
   if (country) context["country"] = country;
   const currency = rules.currency?.trim().toUpperCase();
   if (currency) context["currency"] = currency;

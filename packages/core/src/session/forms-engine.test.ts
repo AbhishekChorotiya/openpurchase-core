@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 
 // The recorded fixture is test data of the forms layer, not part of its public surface.
 import fixture from "../field-config/superposition/fixtures/sdk-config.card.json" with { type: "json" };
+import { type FieldConfigProvider } from "../forms/types.js";
 import { type PaymentMethodList } from "../api/readers/payment-method-list.js";
 import { readSdkConfig } from "../api/readers/sdk-config.js";
 import { SensitiveIntentPrefill } from "../api/readers/intent-prefill.js";
@@ -421,6 +422,96 @@ describe("createFormsEngine with an injected provider", () => {
     expect(ids(after)).toEqual([]);
     expect(built).toBe(1);
     expect(requests).toHaveLength(1);
+  });
+});
+
+describe("createFormsEngine for a registry method", () => {
+  const ideal = {
+    type: "ideal",
+    category: "bank_redirect",
+    banks: ["ing", "bunq"],
+    saveSupport: "no",
+    experience: ["redirect"],
+  } as const;
+  const method = { paymentMethod: "ideal", category: "bank_redirect" };
+
+  function recording(list: PaymentMethodList | undefined) {
+    const requests: Parameters<FieldConfigProvider["fieldsFor"]>[0][] = [];
+    const engine = createFormsEngine({
+      slot: { whenSettled: () => Promise.resolve({ status: "ready", config: configOf() }) },
+      getList: () => list,
+      clock: { now: () => 0 },
+      logger: { log: () => undefined, flush: () => undefined, destroy: () => undefined },
+      createFieldConfig: () => ({
+        id: "fake",
+        fieldsFor: (req) => {
+          requests.push(req);
+          return { specs: [], diagnostics: zeroDiagnostics, events: [], isCached: false };
+        },
+      }),
+    });
+    return { engine, requests };
+  }
+
+  it("asks the provider with the registry row's dimensions, experience and the payment's banks", async () => {
+    const { engine, requests } = recording(listOf({ paymentMethods: [ideal] }));
+    const compiled = await engine.compile(request(method));
+    expect(requests).toMatchObject([
+      {
+        paymentMethod: "ideal",
+        category: "bank_redirect",
+        experience: "redirect_to_url",
+        banks: ["ing", "bunq"],
+        dimensions: { paymentMethod: "BankRedirect", paymentMethodType: "Ideal" },
+      },
+    ]);
+    expect(compiled.schema).toMatchObject({
+      paymentMethodType: "ideal",
+      requiresSecureCardFields: false,
+    });
+  });
+
+  it("asks the card with no dimensions and no banks", async () => {
+    const { engine, requests } = recording(listOf({ paymentMethods: [ideal] }));
+    await engine.compile(request());
+    expect(requests[0]).toMatchObject({ category: "card", dimensions: undefined, banks: [] });
+  });
+
+  it("gives an empty form, without asking E2, for a method the list lacks or the registry does not hold", async () => {
+    const unlisted = recording(listOf());
+    expect(ids(await unlisted.engine.compile(request(method)))).toEqual([]);
+    const unknown = recording(listOf({ paymentMethods: [{ ...ideal, type: "blik" }] }));
+    const compiled = await unknown.engine.compile(
+      request({ paymentMethod: "blik", category: "bank_redirect" }),
+    );
+    expect(compiled.schema.requiresSecureCardFields).toBe(false);
+    // Another category's row of the same type name is not the method either.
+    await unlisted.engine.compile(request({ paymentMethod: "ideal", category: "wallet" }));
+    expect([...unlisted.requests, ...unknown.requests]).toEqual([]);
+  });
+
+  it("logs the selected type with the compiled form", async () => {
+    const logs: { name: string; attributes: unknown }[] = [];
+    const engine = createFormsEngine({
+      slot: { whenSettled: () => Promise.resolve({ status: "ready", config: configOf() }) },
+      getList: () => listOf({ paymentMethods: [ideal] }),
+      clock: { now: () => 0 },
+      logger: {
+        log: (name, attributes) => {
+          logs.push({ name, attributes });
+        },
+        flush: () => undefined,
+        destroy: () => undefined,
+      },
+      createFieldConfig: () => ({
+        id: "fake",
+        fieldsFor: () => ({ specs: [], diagnostics: zeroDiagnostics, events: [], isCached: false }),
+      }),
+    });
+    await engine.compile(request(method));
+    expect(logs.find((log) => log.name === "forms.schema_compiled")?.attributes).toMatchObject({
+      "openpurchase.payment_method.type": "ideal",
+    });
   });
 });
 

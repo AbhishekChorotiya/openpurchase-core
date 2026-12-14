@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import { type FormWrite } from "../../../forms/types.js";
 import { SealedValue } from "../../../forms/sealed.js";
 import { markSensitive } from "../../../lib/sensitive.js";
+import { METHOD_ROWS } from "./methods/registry.js";
 import { buildConfirmRequest, CONFIRM_CONTRIBUTORS } from "./build-confirm-request.js";
 import type { ConfirmContributor } from "./contributors/contributor.js";
 import type {
@@ -42,6 +43,8 @@ const SAVED_CARD: ConfirmMethodInput = {
   cvc: markSensitive("456"),
 };
 
+const METHODS: ConfirmMethodInput[] = METHOD_ROWS.map((row) => ({ kind: "method", row }));
+
 const PLAIN: ConfirmIntentInput = {
   paymentType: "normal",
   hasMandatePayment: false,
@@ -52,6 +55,7 @@ const PLAIN: ConfirmIntentInput = {
 const ALLOWED_KEYS = [
   "payment_method",
   "payment_method_type",
+  "payment_experience",
   "payment_method_data",
   "payment_token",
   "return_url",
@@ -399,6 +403,35 @@ describe("formPatch contributor", () => {
   it("sends nothing for an empty or absent form", () => {
     expect(build({ form: [] })).toEqual(build());
   });
+
+  it("drops a write on a family the selected method does not own, for a card and for a method", () => {
+    const stray = [
+      w(["payment_method_data", "upi", "upi_collect", "vpa_id"], "a@b"),
+      w(["payment_method_data", "wallet", "paypal_redirect"], "x"),
+      w(["payment_method_data", "card", "card_number"], "x"),
+    ];
+    expect(build({ form: stray })).toEqual(build());
+    const row = METHOD_ROWS[0];
+    if (row === undefined) throw new Error("no method row");
+    const method: ConfirmMethodInput = { kind: "method", row };
+    expect(build({ method, form: stray })).toEqual(build({ method }));
+  });
+
+  it("keeps a write inside the selected method's own variant and drops a bare leaf on it", () => {
+    const row = METHOD_ROWS[0];
+    if (row === undefined) throw new Error("no method row");
+    const own = [row.category, row.variant] as const;
+    const body = build({
+      method: { kind: "method", row },
+      form: [
+        w(["payment_method_data", ...own, "bank_name"], "ing"),
+        w(["payment_method_data", ...own], "leaf"),
+      ],
+    });
+    expect(body.payment_method_data).toEqual({
+      [row.category]: { [row.variant]: { bank_name: "ing" } },
+    });
+  });
 });
 
 describe("mergeKeys", () => {
@@ -412,14 +445,16 @@ describe("mergeKeys", () => {
     }
   };
 
-  it("throws on a duplicate second-level key even when both declare the key", () => {
+  it("throws on a duplicate leaf at any depth even when both declare the key", () => {
     const dup: ConfirmContributor = {
       name: "dup",
       mergeKeys: ["payment_method_data"],
       build: () => ({ payment_method_data: { card: { card_number: "1" } as never } }),
     };
     withContributors([dup], () => {
-      expect(() => build()).toThrow(/"dup" writes duplicate key "payment_method_data.card"/);
+      expect(() => build()).toThrow(
+        /"dup" writes duplicate key "payment_method_data.card.card_number"/,
+      );
     });
   });
 
@@ -436,7 +471,7 @@ describe("mergeKeys", () => {
 
 describe("the key allowlist", () => {
   it("holds for every method and intent combination", () => {
-    for (const method of [NEW_CARD, SAVED_CARD]) {
+    for (const method of [NEW_CARD, SAVED_CARD, ...METHODS]) {
       for (const [, , intent] of CASES) {
         const keys = Object.keys(build({ method, intent, saveConsent: CONSENTED }));
         expect(keys.filter((key) => !ALLOWED_KEYS.includes(key))).toEqual([]);
@@ -464,11 +499,12 @@ type Owner = string;
 const FIELD_TABLE: readonly (readonly [field: string, owner: Owner])[] = [
   ["client_secret", "api-client"],
   ["payment_method", "base"],
-  ["payment_method_type", "savedCard"],
+  ["payment_method_type", "base"],
   ["payment_method_data", "newCard"],
+  ["payment_method_data.bank_redirect", "methodBody"],
   ["payment_token", "savedCard"],
   ["payment_method_data.card_token.card_cvc", "savedCard"],
-  ["payment_experience", "deferred:M2"],
+  ["payment_experience", "paymentExperience"],
   ["payment_method_data.billing", "formPatch"],
   ["shipping", "formPatch"],
   ["email", "formPatch"],
@@ -506,7 +542,7 @@ describe("FIELD_TABLE (doc 10 E4)", () => {
   });
 
   it("keeps the builder's output keys inside the table, owned by the contributor that wrote them", () => {
-    for (const method of [NEW_CARD, SAVED_CARD]) {
+    for (const method of [NEW_CARD, SAVED_CARD, ...METHODS]) {
       const input: ConfirmRequestInput = {
         method,
         returnUrl: "https://merchant.test/return",
@@ -520,8 +556,8 @@ describe("FIELD_TABLE (doc 10 E4)", () => {
         for (const key of Object.keys(fragment)) {
           const row = FIELD_TABLE.find(([field]) => field === key);
           expect(row, `${key} missing from FIELD_TABLE`).toBeDefined();
-          // payment_method_data is shared by the card contributors' rows, so only the table membership is checked for it.
-          if (key !== "payment_method_data" && key !== "payment_method_type") {
+          // payment_method_data is shared by several contributors' rows, so only the table membership is checked for it.
+          if (key !== "payment_method_data") {
             expect(row?.[1], key).toBe(contributor.name);
           }
         }

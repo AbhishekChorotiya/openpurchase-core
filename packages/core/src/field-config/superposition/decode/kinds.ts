@@ -23,6 +23,7 @@ const KINDS: Readonly<Record<string, FieldKind>> = {
   State: "state",
   Dropdown: "select",
   DateOfBirth: "date_of_birth",
+  BankNamesSelect: "bank",
 };
 
 export type KindLookup =

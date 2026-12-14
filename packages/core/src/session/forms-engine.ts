@@ -5,6 +5,7 @@
 // the session; only counts, field ids, rule ids and kinds are logged (doc 09).
 import type { PaymentMethodList } from "../api/readers/payment-method-list.js";
 import type { SdkConfig } from "../api/readers/sdk-config.js";
+import { findMethodRow } from "../api/requests/confirm/methods/registry.js";
 import {
   type CardNetworksByType,
   type CompiledForm,
@@ -14,6 +15,7 @@ import {
   type FieldId,
   type FormDiagnostics,
   type FormRequest,
+  type MethodDimensions,
 } from "../forms/types.js";
 import { isBlank, lookupValue } from "../forms/validate.js";
 import { planForm } from "../forms/plan.js";
@@ -113,7 +115,7 @@ export function createFormsEngine(deps: FormsEngineDeps): FormsEngine {
   ): Promise<CompiledForm> => {
     const startedAt = clock.now();
     const list = getList();
-    if (destroyed() || list === undefined || request.paymentMethod !== "card") {
+    if (destroyed() || list === undefined || resolveMethod(request, list) === undefined) {
       return emptyForm(request);
     }
     const state = options.forSchema
@@ -122,15 +124,17 @@ export function createFormsEngine(deps: FormsEngineDeps): FormsEngine {
     if (state.status !== "ready" || destroyed()) return emptyForm(request);
     // The list can change (refresh, terminal status) while E2 is awaited; read it again.
     const current = getList() ?? list;
+    const method = resolveMethod(request, current);
+    if (method === undefined) return emptyForm(request);
     const provider = providerFor(state.config);
     const { prefill } = current;
 
     const result = provider.fieldsFor({
-      paymentMethod: "card",
-      category: "card",
-      experience: undefined,
-      banks: [],
-      dimensions: undefined,
+      paymentMethod: request.paymentMethod,
+      category: request.category,
+      experience: method.experience,
+      banks: method.banks,
+      dimensions: method.dimensions,
       cardType: options.cardType,
       cardNetworks: networksOf(current),
       countryCandidate: countryCandidate(request, prefill.get(COUNTRY_FIELD)),
@@ -142,8 +146,8 @@ export function createFormsEngine(deps: FormsEngineDeps): FormsEngine {
 
     const compiled = planForm({
       specs: result.specs,
-      paymentMethodType: "card",
-      requiresSecureCardFields: true,
+      paymentMethodType: request.paymentMethod,
+      requiresSecureCardFields: isCard(request),
       prefill,
       values: request.values,
       dependsOnCountry: COUNTRY_FIELD,
@@ -155,7 +159,7 @@ export function createFormsEngine(deps: FormsEngineDeps): FormsEngine {
     if (!result.isCached) {
       for (const id of compiled.rejectedIds)
         logger.log("forms.target_rejected", { id: safe(id) }, "WARN");
-      logCompiled(logger, compiled, clock.now() - startedAt);
+      logCompiled(logger, request.paymentMethod, compiled, clock.now() - startedAt);
     }
     return compiled;
   };
@@ -174,11 +178,37 @@ function emptyForm(request: FormRequest): CompiledForm {
   return planForm({
     specs: [],
     paymentMethodType: request.paymentMethod,
-    requiresSecureCardFields: true,
+    requiresSecureCardFields: isCard(request),
     prefill: { get: () => undefined, has: () => false },
     intentHasEmail: false,
     diagnostics: zeroDiagnostics(),
   });
+}
+
+const isCard = (request: FormRequest): boolean =>
+  request.category === "card" && request.paymentMethod === "card";
+
+interface ResolvedMethod {
+  readonly dimensions: MethodDimensions | undefined;
+  /** The wire `payment_experience` the SDK runs for the method. */
+  readonly experience: string | undefined;
+  readonly banks: readonly string[];
+}
+
+// The registry row of a method that the list offers (its banks come from the list); none for a method the SDK or the
+// session does not know, whose form is empty. The card has no row: it needs no dimensions.
+function resolveMethod(request: FormRequest, list: PaymentMethodList): ResolvedMethod | undefined {
+  if (isCard(request)) return { dimensions: undefined, experience: undefined, banks: [] };
+  const row = findMethodRow(request.category, request.paymentMethod);
+  const listed = list.paymentMethods.find(
+    (method) => method.category === request.category && method.type === request.paymentMethod,
+  );
+  if (row === undefined || listed === undefined) return undefined;
+  return {
+    dimensions: row.dimensions,
+    experience: row.wireExperience,
+    banks: listed.banks ?? [],
+  };
 }
 
 function zeroDiagnostics(): FormDiagnostics {
@@ -220,10 +250,16 @@ function providerCount(diagnostics: FormDiagnostics, name: string): number {
     : 0;
 }
 
-function logCompiled(logger: Logger, compiled: CompiledForm, durationMs: number): void {
+// SECURITY: `paymentMethod` is a registry type (a public name), never a value from the page.
+function logCompiled(
+  logger: Logger,
+  paymentMethod: string,
+  compiled: CompiledForm,
+  durationMs: number,
+): void {
   const { diagnostics } = compiled;
   logger.log("forms.schema_compiled", {
-    "openpurchase.payment_method.type": safe("card"),
+    "openpurchase.payment_method.type": safe(paymentMethod),
     field_count: compiled.schema.fields.length,
     duration_ms: durationMs,
     sources: [safe("e2")],

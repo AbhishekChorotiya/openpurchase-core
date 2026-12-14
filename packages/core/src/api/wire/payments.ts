@@ -70,7 +70,7 @@ export type PaymentExperienceWire = "redirect_to_url";
 
 // `card` / `card_token` are optional: a saved card without a security code may still carry `billing`.
 // A request carries the data of one family only: the key of `payment_method`.
-interface PaymentMethodDataWire {
+export interface PaymentMethodDataWire {
   readonly card?: CardWire;
   readonly card_token?: CardTokenWire;
   readonly billing?: AddressWire;

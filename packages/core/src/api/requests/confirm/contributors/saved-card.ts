@@ -9,9 +9,6 @@ export const savedCardContributor: ConfirmContributor = {
     const { method } = input;
     if (method.kind !== "savedCard") return undefined;
     return {
-      ...(method.paymentMethodType !== undefined && {
-        payment_method_type: method.paymentMethodType,
-      }),
       payment_token: method.paymentToken,
       ...(method.cvc !== undefined && {
         // SECURITY: the security code leaves the SDK here, in the confirm body sent to the API.

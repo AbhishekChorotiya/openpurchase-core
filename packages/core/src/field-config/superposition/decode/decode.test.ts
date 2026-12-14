@@ -306,4 +306,21 @@ describe("decodeFields", () => {
       expect(rulesOf({ validation_rule_type: "regex" }).droppedRegexes).toBe(1);
     });
   });
+
+  it("maps the bank select to the bank kind, keeping the config's dropdown for the provider to replace", () => {
+    const flat = flatOf({
+      "bank_redirect.eps.bank_name": field({
+        confirm_request_write_path: "payment_method_data.bank_redirect.eps.bank_name",
+        field_render_type: "BankNamesSelect",
+        dropdown_options: ["AbnAmro", "Ing"],
+      }),
+    });
+    const { fields, unknownKinds } = decodeFields(flat);
+    expect(unknownKinds).toBe(0);
+    expect(fields[0]).toMatchObject({
+      id: "bank_redirect.eps.bank_name",
+      kind: "bank",
+      options: ["AbnAmro", "Ing"],
+    });
+  });
 });

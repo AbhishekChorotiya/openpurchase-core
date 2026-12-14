@@ -215,6 +215,57 @@ describe("validateForm", () => {
   });
 });
 
+describe("formProjection of a method", () => {
+  const ideal = {
+    payment_method: "bank_redirect",
+    payment_method_type: "ideal",
+    bank_names: ["ing"],
+    customer_acceptance_support: "unsupported",
+  };
+  const withIdeal = (): ReturnType<typeof json> => {
+    const body = e1Body();
+    return json(200, {
+      ...(body as object),
+      payment_methods_enabled: [
+        ...(body as { payment_methods_enabled: object[] }).payment_methods_enabled,
+        ideal,
+      ],
+    });
+  };
+  const method = (type: string, category: string) => ({ mode: "method", type, category }) as const;
+
+  it("answers a listed method with its own empty schema, complete once E2 is read", async () => {
+    const { engine } = await startEngine({ e1: withIdeal });
+    const { schema } = await engine.formProjection(method("ideal", "bank_redirect"));
+    expect(schema).toMatchObject({
+      paymentMethodType: "ideal",
+      requiresSecureCardFields: false,
+      complete: true,
+      fields: [],
+    });
+    engine.destroy();
+  });
+
+  it("answers an unlisted or mismatched pair with an empty form, and never throws for it", async () => {
+    const { engine } = await startEngine({ e1: withIdeal });
+    for (const [type, category] of [
+      ["ideal", "wallet"],
+      ["eps", "bank_redirect"],
+    ] as const) {
+      const { schema } = await engine.formProjection(method(type, category));
+      expect(schema).toMatchObject({ paymentMethodType: type, fields: [] });
+    }
+    engine.destroy();
+  });
+
+  it("shows billing, shipping and other fields for the card's method form", async () => {
+    const { engine } = await startEngine({ e1: withIdeal });
+    const { schema } = await engine.formProjection(method("card", "card"));
+    expect(ids(schema)).toEqual(ids((await engine.formProjection({ mode: "billing" })).schema));
+    engine.destroy();
+  });
+});
+
 describe("formProjection", () => {
   const billing = { mode: "billing" } as const;
   const intent = { billing: { address: { country: "US" } } };

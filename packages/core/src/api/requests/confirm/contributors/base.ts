@@ -1,6 +1,6 @@
 // Confirm request contributor: the fields every confirm sends.
 import type { PaymentsConfirmRequestWire } from "../../../wire/payments.js";
-import type { ConfirmRequestInput } from "../confirm-request-input.js";
+import type { ConfirmMethodInput, ConfirmRequestInput } from "../confirm-request-input.js";
 import type { ConfirmContributor } from "./contributor.js";
 
 type BrowserInformationWire = PaymentsConfirmRequestWire["browser_info"];
@@ -31,17 +31,28 @@ function toBrowserInformation(
   };
 }
 
+// The wire type: a saved card's, when the backend gave one, or the registry row's. A new card has none (the backend
+// derives credit or debit from the number).
+function readMethodType(method: ConfirmMethodInput): { payment_method_type: string } | undefined {
+  if (method.kind === "method") return { payment_method_type: method.row.type };
+  if (method.kind === "savedCard" && method.paymentMethodType !== undefined) {
+    return { payment_method_type: method.paymentMethodType };
+  }
+  return undefined;
+}
+
 export const baseContributor: ConfirmContributor = {
   name: "base",
   build({ input, locale }) {
-    const { browserInfo, returnUrl } = input;
+    const { browserInfo, method, returnUrl } = input;
     const fragment: Pick<
       PaymentsConfirmRequestWire,
-      "payment_method" | "return_url" | "browser_info"
+      "payment_method" | "payment_method_type" | "return_url" | "browser_info"
     > = {
-      payment_method: "card",
+      payment_method: method.kind === "method" ? method.row.category : "card",
       ...(returnUrl !== undefined && { return_url: returnUrl }),
       browser_info: toBrowserInformation(browserInfo, locale),
+      ...readMethodType(method),
     };
     return fragment;
   },

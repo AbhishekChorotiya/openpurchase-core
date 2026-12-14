@@ -1,8 +1,9 @@
-// Confirm flow: collect the card, confirm, classify the outcome.
+// Confirm flow: collect the selected method (a card or a registry method), confirm, classify the outcome.
 import { type ApiFailure, toOpError } from "../api/map-api-failure.js";
 import { type PaymentMethodList } from "../api/readers/payment-method-list.js";
 import { type PaymentsGateway } from "../api/payments-gateway.js";
 import { type PaymentUpdate } from "../api/readers/payment.js";
+import { findMethodRow, type MethodRow } from "../api/requests/confirm/methods/registry.js";
 import { classifyPaymentStatus, isTerminalPaymentStatus } from "../domain/payment-status.js";
 import { type PaymentSummary } from "../domain/payment.js";
 import { type OpErrorCode } from "../errors/codes.js";
@@ -22,7 +23,7 @@ import { type Logger } from "../telemetry/logger.js";
 import { safe } from "../telemetry/safe-string.js";
 import type { ConfirmResult } from "../public/payment-session.js";
 import type { SavedPaymentMethod } from "../public/saved-payment-method.js";
-import { collectNewCard, collectSavedCard } from "./collect-method.js";
+import { collectNewCard, collectRegistryMethod, collectSavedCard } from "./collect-method.js";
 import { type FormsEngine, mandateOf } from "./forms-engine.js";
 import { runNextActions } from "./next-action/run-next-actions.js";
 import { isOutcomeOpen } from "./outcome-open.js";
@@ -109,27 +110,46 @@ export async function runConfirm(
   options: ConfirmOptions = {},
 ): Promise<ConfirmResult> {
   const { snapshot, send, gateway, secureInput, device, clock, messages, logger, host } = deps;
-  const { state, payment, savedPaymentMethods } = snapshot.getState();
+  const { state, payment, paymentMethods, savedPaymentMethods } = snapshot.getState();
   const earlyResult = checkConfirmState(state, deps.isRefreshing, payment, messages);
   if (earlyResult !== undefined) return earlyResult;
   // Checked before `flow.start`, against the current snapshot, so a bad choice never flickers `busy`.
-  const selection =
-    options.paymentMethod !== undefined && "savedPaymentMethodId" in options.paymentMethod
-      ? options.paymentMethod
-      : undefined;
+  const chosen = chooseMethod(options.paymentMethod);
+  const selection = chosen.kind === "savedCard" ? chosen.selection : undefined;
   const saved =
     selection && savedPaymentMethods.find((method) => method.id === selection.savedPaymentMethodId);
-  const unavailable = validateSavedSelection(selection, saved, payment, messages);
-  if (unavailable !== undefined) return unavailable;
+  const unavailable =
+    validateSavedSelection(selection, saved, payment, messages) ??
+    validateListed(chosen, paymentMethods, payment, messages);
+  if (unavailable !== undefined) {
+    // Both results are the "chosen, then gone" case: a refresh removed the method or the saved card expired.
+    logger.log("payment.confirm.selection_stale", {
+      "openpurchase.payment_method.type": safe(chosen.type),
+      saved: saved !== undefined,
+    });
+    return unavailable;
+  }
   const cvcRef = saved?.requiresCvc ? selection?.cvc : undefined;
-  if (secureInput === undefined && (saved === undefined || cvcRef !== undefined)) {
+  if (
+    chosen.kind !== "method" &&
+    secureInput === undefined &&
+    (saved === undefined || cvcRef !== undefined)
+  ) {
     throw new IntegrationError("unknown_payment_method", "confirm(): mount the card fields first.");
+  }
+  const returnUrl = options.returnUrl ?? payment.returnUrl;
+  // Checked before `flow.start` so a missing URL never costs a form collect or a card read (doc 07 §7.3).
+  if (chosen.kind === "method" && returnUrl === undefined) {
+    throw new IntegrationError(
+      "return_url_required",
+      "confirm(): this payment method redirects, so pass returnUrl or set it on the payment.",
+    );
   }
 
   const startedAt = clock.now();
   send({ type: "flow.start" });
   logger.log("payment.confirm.started", {
-    "openpurchase.payment_method.type": safe("card"),
+    "openpurchase.payment_method.type": safe(chosen.type),
     trigger: "headless",
   });
   const handledTypes: ReturnType<typeof safe>[] = [];
@@ -158,7 +178,6 @@ export async function runConfirm(
     if (!collected.ok)
       return { status: "requires_payment_method", payment, error: collected.error };
 
-    const returnUrl = options.returnUrl ?? payment.returnUrl;
     if (returnUrl !== undefined) validateReturnUrl(returnUrl, logger);
 
     let response = await gateway.confirmCard(
@@ -171,8 +190,11 @@ export async function runConfirm(
           hasEmail: list?.hasEmail ?? false,
         },
         ...(form.writes.length > 0 && { form: form.writes }),
-        // No consent UI yet, so a saved card is only requested through mandate terms (doc 10 §4.3).
-        saveConsent: { isChecked: false, saveSupport: saveSupportFor(list) },
+        // Without the tick (the headless default) a saved card is only requested through mandate terms (doc 10 §4.3).
+        saveConsent: {
+          isChecked: options.saveConsent?.isChecked ?? false,
+          saveSupport: saveSupportFor(list, chosen.type),
+        },
       },
       { signal: deadline.signal },
     );
@@ -211,15 +233,15 @@ export async function runConfirm(
     if (list === undefined) return { writes: [] };
     const compiled = await deps.forms.compile(
       {
-        paymentMethod: "card",
-        category: "card",
+        paymentMethod: chosen.type,
+        category: chosen.category,
         mandateType: mandateOf(list),
         values,
       },
       { cardType: saved === undefined ? undefined : list.savedWireTypes.get(saved.id) },
     );
-    // A new card with a missing or invalid required field ends with `requires_payment_method` and a `field_required`
-    // or `field_invalid` error before any request. A saved card is never refused (its vaulted billing may complete
+    // A new method (a new card or a registry method) with a missing or invalid required field ends with
+    // `requires_payment_method` and a `field_required` or `field_invalid` error before any request. A saved card is never refused (its vaulted billing may complete
     // the payment): the unmet count is logged only.
     const isEnforced = saved === undefined;
     if (compiled.missing.length > 0) {
@@ -271,6 +293,8 @@ export async function runConfirm(
   }
 
   function collectMethod(list: PaymentMethodList | undefined): ReturnType<typeof collectNewCard> {
+    // SECURITY: a registry method has no secure input, so no frame is asked for anything.
+    if (chosen.kind === "method") return Promise.resolve(collectRegistryMethod(chosen.row));
     const flowId = deps.nextId();
     const context = { secureInput, messages };
     if (saved === undefined || selection === undefined) return collectNewCard(flowId, context);
@@ -358,6 +382,67 @@ function checkConfirmState(
   return undefined;
 }
 
+// What the confirm pays with. A card is `card` for a new one and for a saved one alike (a saved card is the registry's
+// card with a token); a registry method carries its row.
+type ChosenMethod =
+  | {
+      readonly kind: "newCard";
+      readonly category: "card";
+      readonly type: "card";
+    }
+  | {
+      readonly kind: "savedCard";
+      readonly category: "card";
+      readonly type: "card";
+      readonly selection: SavedMethodSelection;
+    }
+  | {
+      readonly kind: "method";
+      readonly category: string;
+      readonly type: string;
+      readonly row: MethodRow;
+    };
+
+const NEW_CARD = { kind: "newCard", category: "card", type: "card" } as const;
+
+// Throws for a type the SDK does not confirm (a card and the registry's rows are the only ones).
+function chooseMethod(selection: ConfirmOptions["paymentMethod"]): ChosenMethod {
+  if (selection === undefined) return NEW_CARD;
+  if ("savedPaymentMethodId" in selection) {
+    return { kind: "savedCard", category: "card", type: "card", selection };
+  }
+  if (selection.category === "card" && selection.type === "card") return NEW_CARD;
+  const row = findMethodRow(selection.category, selection.type);
+  if (row === undefined) {
+    throw new IntegrationError(
+      "unknown_payment_method",
+      "confirm(): the payment method type is not supported.",
+    );
+  }
+  return { kind: "method", category: row.category, type: row.type, row };
+}
+
+// The result for an explicit new-method choice the session no longer lists (a refresh removed it after the customer
+// chose it). A card without an explicit choice keeps its old behaviour: the card fields decide.
+function validateListed(
+  chosen: ChosenMethod,
+  paymentMethods: SessionSnapshot["paymentMethods"],
+  payment: PaymentSummary,
+  messages: (code: OpErrorCode) => string,
+): ConfirmResult | undefined {
+  if (chosen.kind !== "method") return undefined;
+  const isListed = paymentMethods.some(
+    (method) => method.category === chosen.category && method.type === chosen.type,
+  );
+  if (isListed) return undefined;
+  return {
+    status: "requires_payment_method",
+    payment,
+    // Retryable: the customer picks another method.
+    error: toOpError("payment_method_unavailable", messages, { isRetryable: true }),
+  };
+}
+
 // Throws for a choice that cannot be paid with, and returns the result for a card that is no longer usable.
 function validateSavedSelection(
   selection: SavedMethodSelection | undefined,
@@ -434,6 +519,7 @@ function validateReturnUrl(returnUrl: string, logger: Logger): void {
 
 function saveSupportFor(
   list: PaymentMethodList | undefined,
+  type: string,
 ): PaymentMethodList["paymentMethods"][number]["saveSupport"] {
-  return list?.paymentMethods.find((method) => method.type === "card")?.saveSupport ?? "no";
+  return list?.paymentMethods.find((method) => method.type === type)?.saveSupport ?? "no";
 }

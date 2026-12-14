@@ -13,7 +13,7 @@ import type {
 } from "../../forms/types.js";
 import { type CacCompileInput, type CompiledCac, compileCac } from "./cac/compile.js";
 import { evaluateCac } from "./cac/evaluate.js";
-import { type EligibilityEntry, selectCardPairs } from "./connectors.js";
+import { type EligibilityEntry, selectCardPairs, selectMethodPairs } from "./connectors.js";
 import { decodeFields, type FlatFieldsView } from "./decode/decode.js";
 import { buildEvaluationContext, cardWireType, normalizeCountry } from "./dimensions.js";
 import { mergeFieldSpecs } from "./merge.js";
@@ -95,11 +95,14 @@ export function createSuperpositionFieldConfig(
     id: SUPERPOSITION_PROVIDER_ID,
     fieldsFor(request) {
       const pairs =
-        request.paymentMethod === "card"
+        request.category === "card"
           ? pairsFor(eligibility, request.cardNetworks, request.cardType)
-          : [];
+          : selectMethodPairs(eligibility, request);
       const country = normalizeCountry(request.countryCandidate, countryEnum);
       const key = [
+        request.category,
+        request.paymentMethod,
+        request.banks.join(","),
         country ?? "",
         request.currency?.trim().toUpperCase() ?? "",
         request.mandateType,
@@ -127,7 +130,7 @@ function pairsFor(
 }
 
 const pairsKey = (pairs: readonly ConnectorPair[]): string =>
-  pairs.map((pair) => `${pair.paymentMethodType}:${pair.connector}`).join(",");
+  pairs.map((pair) => `${pair.paymentMethodType ?? ""}:${pair.connector}`).join(",");
 
 interface MergeInput {
   readonly cac: CompiledCac;
@@ -156,10 +159,16 @@ function mergeFor(input: MergeInput): {
   for (const pair of pairs) {
     const flat = evaluateCac(
       cac,
-      buildEvaluationContext({ rules, pair, country, mandate: request.mandateType }),
+      buildEvaluationContext({
+        rules,
+        pair,
+        country,
+        mandate: request.mandateType,
+        paymentMethod: request.dimensions?.paymentMethod,
+      }),
     );
     const decoded = decodeFields(withoutCardBases(flat));
-    sets.push(decoded.fields);
+    sets.push(decoded.fields.map((spec) => withListedBanks(spec, request.banks)));
     events.push(...decoded.events);
     counts.rejectedTargets += decoded.rejectedTargets;
     counts.unknownRules += decoded.unknownRules;
@@ -188,6 +197,16 @@ function mergeFor(input: MergeInput): {
     },
     events,
   };
+}
+
+// A bank field offers the banks the payment lists (E1), never the config's own dropdown: the config's list is shared
+// by every connector and holds other methods' banks in another casing (eps lists the iDEAL banks in PascalCase).
+function withListedBanks(spec: FieldSpec, banks: readonly string[]): FieldSpec {
+  if (spec.kind !== "bank") return spec;
+  const listed: { -readonly [K in keyof FieldSpec]: FieldSpec[K] } = { ...spec };
+  if (banks.length === 0) delete listed.options;
+  else listed.options = banks;
+  return listed;
 }
 
 function conditionsOnCountry(cac: CompiledCac): boolean {

@@ -281,7 +281,7 @@ export interface PaymentElement extends SecureFieldElement<
 export type SecureFieldType = "card" | "cardNumber" | "cardExpiry" | "cardCvc" | "cardholderName";
 
 /** Every element type a session can create. */
-export type ElementType = SecureFieldType | "address";
+export type ElementType = SecureFieldType | "address" | "payment";
 
 /** Creates the secure input elements of one session. */
 export interface Elements {
@@ -329,4 +329,13 @@ export interface Elements {
    * @since 0.1.0
    */
   create(type: "address", options: AddressElementOptions): AddressElement;
+  /**
+   * Creates the payment element: the payment's methods, the customer's saved cards and each method's fields, shown by
+   * the SDK. A session has at most one, and it cannot be combined with the card elements. It can be combined with
+   * the address element and a saved card's security code element.
+   * @throws IntegrationError `element_conflict` when the session already has a payment element or a card element,
+   * `invalid_option` for an unknown key or a value of the wrong kind
+   * @since 0.1.0
+   */
+  create(type: "payment", options?: PaymentElementOptions): PaymentElement;
 }

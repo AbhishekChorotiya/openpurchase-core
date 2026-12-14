@@ -91,6 +91,14 @@ const MODE_SCOPES: Record<FormProjectionRequest["mode"], ReadonlySet<FieldScope>
   method: new Set<FieldScope>(["billing", "shipping", "other"]),
 };
 
+/** A method's registry key. */
+interface MethodKey {
+  readonly category: string;
+  readonly type: string;
+}
+
+const CARD: MethodKey = { category: "card", type: "card" };
+
 const COUNTRY_CODE = /^[A-Za-z]{2}$/u;
 
 export function createFormApi(deps: FormApiDeps): FormApi {
@@ -154,12 +162,13 @@ export function createFormApi(deps: FormApiDeps): FormApi {
   const compileWithCountry = async (
     found: { list: PaymentMethodList; cardType: string | undefined },
     billingCountry: string | undefined,
+    method: MethodKey = CARD,
   ): Promise<{ compiled: CompiledForm; isOverrideIgnored: boolean }> => {
     const compile = (country: string | undefined): Promise<CompiledForm> =>
       forms.compile(
         {
-          paymentMethod: "card",
-          category: "card",
+          paymentMethod: method.type,
+          category: method.category,
           mandateType: mandateOf(found.list),
           billingCountry: country === undefined ? undefined : markSensitive(country),
         },
@@ -181,16 +190,23 @@ export function createFormApi(deps: FormApiDeps): FormApi {
       assertAlive("formProjection");
       const { country } = request;
       const list = hasEnded() ? undefined : getList();
+      // The address element's form is the card's; a method form is the registered method's.
+      const method: MethodKey =
+        request.mode === "method" ? { category: request.category, type: request.type } : CARD;
       let projection: FormProjection = {
-        schema: emptySchema("card"),
+        schema: emptySchema(method.type),
         defaults: markSensitive({}),
       };
       let isIgnored = false;
-      if (list?.paymentMethods.some((listed) => listed.type === "card") === true) {
+      const isListed = list?.paymentMethods.some(
+        (listed) => listed.type === method.type && listed.category === method.category,
+      );
+      if (list !== undefined && isListed === true) {
         const override = country !== undefined && COUNTRY_CODE.test(country) ? country : undefined;
         const { compiled, isOverrideIgnored } = await compileWithCountry(
           { list, cardType: undefined },
           override,
+          method,
         );
         isIgnored = isOverrideIgnored;
         assertAlive("formProjection");

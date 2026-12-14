@@ -84,4 +84,22 @@ describe("buildEvaluationContext", () => {
     expect(Object.keys(context)).not.toContain("currency");
     expect(Object.keys(context)).not.toContain("profile_id");
   });
+
+  it("uses the method's own payment_method and type, and omits a type the config lacks", () => {
+    const method = buildEvaluationContext({
+      rules,
+      pair: { paymentMethodType: "Ideal", connector: "stripe" },
+      mandate: "non_mandate",
+      paymentMethod: "BankRedirect",
+    });
+    expect(method).toMatchObject({ payment_method: "BankRedirect", payment_method_type: "Ideal" });
+    const typeless = buildEvaluationContext({
+      rules,
+      pair: { paymentMethodType: undefined, connector: "adyen" },
+      mandate: "non_mandate",
+      paymentMethod: "Wallet",
+    });
+    expect(typeless).toMatchObject({ payment_method: "Wallet", connector: "adyen" });
+    expect(Object.keys(typeless)).not.toContain("payment_method_type");
+  });
 });

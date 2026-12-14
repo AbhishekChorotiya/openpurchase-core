@@ -1,6 +1,6 @@
 // Connector selection (doc 24 §4): one (payment method type, connector) pair per eligible connector, from the E2
 // `payment_methods` eligibility rules filtered by the E1 card networks of the SAME wire type.
-import type { CardNetworksByType } from "../../forms/types.js";
+import type { CardNetworksByType, FieldConfigRequest } from "../../forms/types.js";
 import { cardWireType } from "./dimensions.js";
 import type { ConnectorPair } from "./types.js";
 
@@ -49,9 +49,56 @@ export function selectCardPairs(
       }
     }
   }
+  return sortPairs(pairs);
+}
+
+/**
+ * Pairs for a registry method: its own `(payment_method, payment_method_type)` entry, every pair carrying the row's
+ * dimension value. A rule counts when its criteria is the method's experience (or `default`), or a bank the payment
+ * lists (or `default`; every rule when E1 lists none); any other criteria, or none, unions every rule, as for a card.
+ * A method the config has no entry for has no pair: its form is empty.
+ */
+export function selectMethodPairs(
+  eligibility: readonly EligibilityEntry[],
+  request: Pick<
+    FieldConfigRequest,
+    "category" | "paymentMethod" | "experience" | "banks" | "dimensions"
+  >,
+): readonly ConnectorPair[] {
+  const paymentMethodType = request.dimensions?.paymentMethodType;
+  const pairs = new Map<string, ConnectorPair>();
+  for (const entry of eligibility) {
+    if (entry.payment_method !== request.category) continue;
+    for (const type of entry.payment_method_types) {
+      if (type.payment_method_type !== request.paymentMethod) continue;
+      for (const rule of type.criteria_rules) {
+        if (!isRuleChosen(type.payment_method_criteria, rule.criteria_value, request)) continue;
+        for (const name of rule.eligible_connectors) {
+          const connector = name.trim().toLowerCase();
+          if (connector) pairs.set(connector, { paymentMethodType, connector });
+        }
+      }
+    }
+  }
+  return sortPairs(pairs);
+}
+
+function isRuleChosen(
+  criteria: string | null | undefined,
+  value: string,
+  request: Pick<FieldConfigRequest, "experience" | "banks">,
+): boolean {
+  if (criteria === "payment_experience") return value === "default" || value === request.experience;
+  if (criteria === "bank_name") {
+    return value === "default" || request.banks.length === 0 || request.banks.includes(value);
+  }
+  return true;
+}
+
+function sortPairs(pairs: ReadonlyMap<string, ConnectorPair>): readonly ConnectorPair[] {
   return [...pairs.values()].sort(
     (a, b) =>
-      compareUnits(a.paymentMethodType, b.paymentMethodType) ||
+      compareUnits(a.paymentMethodType ?? "", b.paymentMethodType ?? "") ||
       compareUnits(a.connector, b.connector),
   );
 }

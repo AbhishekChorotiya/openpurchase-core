@@ -6,6 +6,9 @@ import { type PaymentMethodList } from "../api/readers/payment-method-list.js";
 import { type PaymentsGateway } from "../api/payments-gateway.js";
 import { type PaymentUpdate } from "../api/readers/payment.js";
 import { SensitiveIntentPrefill } from "../api/readers/intent-prefill.js";
+import { readSdkConfig } from "../api/readers/sdk-config.js";
+// The recorded fixture is test data of the forms layer, not part of its public surface.
+import fixture from "../field-config/superposition/fixtures/sdk-config.card.json" with { type: "json" };
 import type { PaymentSummary } from "../domain/payment.js";
 import { IntegrationError } from "../errors/integration-error.js";
 import { type OpError } from "../errors/op-error.js";
@@ -58,12 +61,13 @@ function fakeSnapshot(
   state: SessionSnapshot["state"],
   payment: PaymentSummary,
   savedPaymentMethods: readonly SavedPaymentMethod[],
+  paymentMethods: SessionSnapshot["paymentMethods"] = [],
 ): ReadableStore<SessionSnapshot> {
   const snapshot: SessionSnapshot = {
     id: payment.id,
     state,
     payment,
-    paymentMethods: [],
+    paymentMethods,
     savedPaymentMethods,
   };
   return { getState: () => snapshot, subscribe: () => () => undefined };
@@ -190,6 +194,8 @@ function confirmDeps(options: {
   readonly payment?: PaymentSummary;
   readonly saved?: readonly SavedPaymentMethod[];
   readonly list?: Partial<PaymentMethodList>;
+  // What the snapshot lists; defaults to none.
+  readonly methods?: SessionSnapshot["paymentMethods"];
   readonly isRefreshing?: boolean;
 }): { deps: ConfirmDeps; events: SessionFlowEvent[]; logNames: string[] } {
   const events: SessionFlowEvent[] = [];
@@ -211,6 +217,7 @@ function confirmDeps(options: {
       options.state ?? "ready",
       options.payment ?? BASE_PAYMENT,
       options.saved ?? [],
+      options.methods,
     ),
     send: (event) => {
       events.push(event);
@@ -1165,6 +1172,224 @@ describe("runConfirm", () => {
         intent: { paymentType: "setup_mandate", hasMandatePayment: true, isGuest: true },
         saveConsent: { isChecked: false, saveSupport: "yes" },
       });
+    });
+  });
+  describe("registry method", () => {
+    const ideal = { category: "bank_redirect", type: "ideal" };
+    const listed = [
+      { type: "ideal", category: "bank_redirect", saveSupport: "no", experience: ["redirect"] },
+      { type: "card", category: "card", saveSupport: "yes", experience: [] },
+    ] as const;
+    const noReturnUrl: PaymentSummary = {
+      id: "pay_123",
+      status: "requires_confirmation",
+      amount: 1000,
+      kind: "payment",
+    };
+    const succeeded = (): ReturnType<typeof stubGateway> =>
+      stubGateway({
+        confirmCard: () =>
+          Promise.resolve(ok({ status: "succeeded", amount: 1000, currency: "usd" })),
+      });
+
+    it("confirms a listed method without any secure input and sends its row", async () => {
+      const { gateway, confirmCalls } = succeeded();
+      const { deps, logNames } = confirmDeps({
+        gateway,
+        secureInput: undefined,
+        methods: listed,
+        list: { paymentMethods: listed },
+      });
+      await expect(runConfirm(deps, { paymentMethod: ideal })).resolves.toMatchObject({
+        status: "succeeded",
+      });
+      expect(confirmCalls[0]?.method).toMatchObject({ kind: "method", row: { type: "ideal" } });
+      expect(logNames).toContain("payment.confirm.started");
+    });
+
+    it("logs the selected public type, not the card", async () => {
+      const { gateway } = succeeded();
+      const calls: { name: string; fields: unknown }[] = [];
+      const { deps } = confirmDeps({ gateway, secureInput: undefined, methods: listed });
+      await runConfirm(
+        {
+          ...deps,
+          logger: {
+            ...deps.logger,
+            log: (name, fields) => {
+              calls.push({ name, fields });
+            },
+          },
+        },
+        { paymentMethod: ideal },
+      );
+      expect(calls.find((call) => call.name === "payment.confirm.started")?.fields).toEqual({
+        "openpurchase.payment_method.type": "ideal",
+        trigger: "headless",
+      });
+    });
+
+    it("reads the card as the same method whether it is explicit or implied", async () => {
+      const { gateway, confirmCalls } = succeeded();
+      const { deps } = confirmDeps({ gateway, secureInput: fakeSecureInput(ok(CARD)) });
+      await runConfirm(deps, { paymentMethod: { category: "card", type: "card" } });
+      expect(confirmCalls[0]?.method.kind).toBe("newCard");
+    });
+
+    it("throws return_url_required before the flow starts when no return url exists", async () => {
+      const { deps, events } = confirmDeps({
+        gateway: uncalledGateway(),
+        secureInput: undefined,
+        methods: listed,
+        payment: noReturnUrl,
+      });
+      await expect(runConfirm(deps, { paymentMethod: ideal })).rejects.toMatchObject({
+        name: "IntegrationError",
+        code: "return_url_required",
+      });
+      expect(events).toEqual([]);
+    });
+
+    it("takes the return url of the call when the payment has none", async () => {
+      const { gateway, confirmCalls } = succeeded();
+      const { deps } = confirmDeps({
+        gateway,
+        secureInput: undefined,
+        methods: listed,
+        payment: noReturnUrl,
+      });
+      await runConfirm(deps, {
+        paymentMethod: ideal,
+        returnUrl: "https://merchant.test/back",
+      });
+      expect(confirmCalls[0]?.returnUrl).toBe("https://merchant.test/back");
+    });
+
+    it("keeps a card without a return url as it was", async () => {
+      const { gateway } = succeeded();
+      const { deps } = confirmDeps({
+        gateway,
+        secureInput: fakeSecureInput(ok(CARD)),
+        payment: noReturnUrl,
+      });
+      await expect(runConfirm(deps)).resolves.toMatchObject({ status: "succeeded" });
+    });
+
+    it("throws unknown_payment_method for a pair the registry does not hold", async () => {
+      for (const paymentMethod of [
+        { category: "bank_redirect", type: "blik" },
+        { category: "wallet", type: "ideal" },
+        { category: "card", type: "ideal" },
+      ]) {
+        const { deps, events } = confirmDeps({
+          gateway: uncalledGateway(),
+          secureInput: undefined,
+          methods: listed,
+        });
+        await expect(runConfirm(deps, { paymentMethod })).rejects.toMatchObject({
+          code: "unknown_payment_method",
+        });
+        expect(events).toEqual([]);
+      }
+    });
+
+    it("answers payment_method_unavailable, with no request, for a method the list no longer holds", async () => {
+      const { deps, events, logNames } = confirmDeps({
+        gateway: uncalledGateway(),
+        secureInput: undefined,
+        methods: [listed[1]],
+      });
+      const result = await runConfirm(deps, { paymentMethod: ideal });
+      expect(result).toMatchObject({
+        status: "requires_payment_method",
+        error: { code: "payment_method_unavailable" },
+      });
+      expect(events).toEqual([]);
+      expect(logNames).toContain("payment.confirm.selection_stale");
+    });
+
+    it("logs an expired saved card as a stale selection too", async () => {
+      const expired: SavedPaymentMethod = {
+        id: "tok_1",
+        type: "card",
+        card: { last4: "4242", expiryMonth: 1, expiryYear: 2020, isExpired: true },
+        isDefault: false,
+        requiresCvc: false,
+      };
+      const { deps, logNames } = confirmDeps({
+        gateway: uncalledGateway(),
+        secureInput: undefined,
+        saved: [expired],
+      });
+      const result = await runConfirm(deps, { paymentMethod: { savedPaymentMethodId: "tok_1" } });
+      expect(result.error?.code).toBe("payment_method_unavailable");
+      expect(logNames).toContain("payment.confirm.selection_stale");
+    });
+
+    it("refuses a new method with a blank required field before any request", async () => {
+      const compiled: { paymentMethod: string; category: string }[] = [];
+      const config = readSdkConfig(fixture, () => undefined);
+      if (config === undefined) throw new Error("the recorded config must parse");
+      const { deps, events } = confirmDeps({
+        gateway: uncalledGateway(),
+        secureInput: undefined,
+        methods: listed,
+        list: { paymentMethods: listed },
+      });
+      const getList = (): PaymentMethodList | undefined => deps.getList();
+      const forms = createFormsEngine({
+        slot: { whenSettled: () => Promise.resolve({ status: "ready", config }) },
+        getList,
+        clock: fakeClock(),
+        logger: deps.logger,
+        createFieldConfig: () => ({
+          id: "fake",
+          fieldsFor: (request) => {
+            compiled.push({ paymentMethod: request.paymentMethod, category: request.category });
+            return {
+              specs: [
+                {
+                  id: "bank_redirect.ideal.bank_name",
+                  target: { path: ["payment_method_data", "bank_redirect", "ideal", "bank_name"] },
+                  kind: "bank",
+                  order: 1,
+                  renderWhenPrefilled: false,
+                  rules: [{ rule: "required" }],
+                  maxLength: 255,
+                  label: { text: "Bank" },
+                },
+              ],
+              diagnostics: {
+                rejectedTargets: 0,
+                droppedRegexes: 0,
+                optionsConflicts: 0,
+                providerCounts: {},
+              },
+              events: [],
+              isCached: false,
+            };
+          },
+        }),
+      });
+      const result = await runConfirm({ ...deps, forms }, { paymentMethod: ideal });
+      expect(compiled).toEqual([{ paymentMethod: "ideal", category: "bank_redirect" }]);
+      expect(result).toMatchObject({
+        status: "requires_payment_method",
+        error: { code: "field_required", field: "bank_redirect.ideal.bank_name" },
+      });
+      expect(events.map((event) => event.type)).toEqual(["flow.start", "flow.end"]);
+    });
+
+    it("passes the tick of the selected method with that method's save support", async () => {
+      const { gateway, confirmCalls } = succeeded();
+      const { deps } = confirmDeps({
+        gateway,
+        secureInput: undefined,
+        methods: listed,
+        list: { paymentMethods: listed },
+      });
+      await runConfirm(deps, { paymentMethod: ideal, saveConsent: { isChecked: true } });
+      expect(confirmCalls[0]?.saveConsent).toEqual({ isChecked: true, saveSupport: "no" });
     });
   });
 });

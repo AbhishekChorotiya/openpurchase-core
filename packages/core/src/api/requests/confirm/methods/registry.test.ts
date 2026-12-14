@@ -48,6 +48,12 @@ describe("METHOD_ROWS", () => {
     expect([...used].sort()).toEqual([...wire].sort());
   });
 
+  it("has a skeleton that is its category and variant, empty", () => {
+    for (const row of METHOD_ROWS) {
+      expect(row.skeleton).toEqual({ [row.category]: { [row.variant]: {} } });
+    }
+  });
+
   it("runs only the redirect experience, sent for the methods the old SDK sent it for", () => {
     for (const row of METHOD_ROWS) {
       expect([row.experience, row.wireExperience]).toEqual(["redirect", "redirect_to_url"]);

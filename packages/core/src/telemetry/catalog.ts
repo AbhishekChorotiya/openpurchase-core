@@ -66,6 +66,20 @@ export interface TelemetryCatalog {
     "openpurchase.payment_method.type": string;
     trigger: "merchant" | "wallet" | "headless";
   };
+  // SECURITY: a public method type and a flag; the selection key is never logged.
+  "payment.confirm.selection_stale": {
+    "openpurchase.payment_method.type": string;
+    saved: boolean;
+  };
+  // SECURITY: counts and the layout enum only; never the option values (method names, default values).
+  "payment_element.created": {
+    layout: string;
+    include_count: number;
+    exclude_count: number;
+    order_count: number;
+  };
+  // The listed methods the SDK cannot confirm and so does not show.
+  "payment_element.method_unsupported": { count: number };
   "payment.flow.transition": { from: string; to: string };
   "payment.confirm.completed": {
     "openpurchase.payment.status": string;
