@@ -20,11 +20,13 @@
   "shipping.address.zip": "الرمز البريدي",
   "shipping.address.country": "الدولة",
   "email": "البريد الإلكتروني",
+  "email.placeholder": "name@example.com",
   "billing.phone.country_code": "رمز اتصال الدولة",
   "billing.phone.number": "رقم الهاتف",
   "shipping.phone.country_code": "رمز اتصال الدولة",
   "shipping.phone.number": "رقم الهاتف",
   "shipping.email": "البريد الإلكتروني",
+  "shipping.email.placeholder": "name@example.com",
   "form.error.field_required": "هذا الحقل مطلوب.",
   "form.error.field_invalid": "أدخل قيمة صالحة."
 }

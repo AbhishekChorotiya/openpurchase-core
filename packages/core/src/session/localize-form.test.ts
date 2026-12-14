@@ -40,7 +40,7 @@ const schema: InternalFormSchema = {
 const NAMES: Record<string, string> = { AE: "Zeta", DE: "Alpha", US: "Mid" };
 const labels: FormLabels = {
   label: (id, fallback) => (id === "billing.address.first_name" ? "First name" : fallback),
-  placeholder: (id, fallback) => (id === "never" ? "" : fallback),
+  placeholder: (id) => (id === "billing.address.first_name" ? "Given name" : undefined),
   option: (kind, value) => {
     if (kind !== "country") return undefined;
     if (value === "BAD") throw new RangeError("invalid");
@@ -55,7 +55,9 @@ describe("localizeFormSchema", () => {
 
   it("resolves labels to strings and drops the internal key", () => {
     expect(name.label).toBe("First name");
-    expect(name.placeholder).toBe("Name");
+    expect(name.placeholder).toBe("Given name");
+    // The config's own placeholder text is never shown: a field without a catalog entry has none.
+    expect(country).not.toHaveProperty("placeholder");
     expect(JSON.stringify(result)).not.toContain("billing.name");
     expect(country.label).toBe("Country");
     expect(result.complete).toBe(true);

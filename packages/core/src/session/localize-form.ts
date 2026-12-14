@@ -8,7 +8,8 @@ import type { InternalFormField, InternalFormSchema } from "./form-api.js";
 export interface FormLabels {
   /** The catalog text for the field, else `fallback` (the config's English text). */
   label(id: string, fallback: string): string;
-  placeholder(id: string, fallback: string): string;
+  /** The catalog's example text for the field, when it adds to the label; the config's own placeholder text is never shown. */
+  placeholder(id: string): string | undefined;
   /** The display name of an option, such as a country; undefined means none. May throw for a malformed code. */
   option(kind: InternalFormField["kind"], value: string): string | undefined;
   /** Orders two option labels for the matched locale (an `Intl.Collator`'s `compare`). */
@@ -43,15 +44,14 @@ export function localizeProjectionSchema(
 
 // Public keys are listed one by one: `scope`, `layout` and any later engine detail never reach `getFormSchema`.
 function localizeField(field: InternalFormField, labels: FormLabels): FormField {
-  const { label, placeholder, options } = field;
+  const { label, options } = field;
+  const placeholder = labels.placeholder(field.id);
   return {
     id: field.id,
     kind: field.kind,
     required: field.required,
     label: labels.label(field.id, label.text),
-    ...(placeholder !== undefined && {
-      placeholder: labels.placeholder(field.id, placeholder.text),
-    }),
+    ...(placeholder !== undefined && { placeholder }),
     ...(options !== undefined && { options: localizeOptions(field, options, labels) }),
     ...(field.autocomplete !== undefined && { autocomplete: field.autocomplete }),
     ...(field.maxLength !== undefined && { maxLength: field.maxLength }),

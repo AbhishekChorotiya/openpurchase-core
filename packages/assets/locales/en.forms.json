@@ -20,11 +20,13 @@
   "shipping.address.zip": "Postal code",
   "shipping.address.country": "Country",
   "email": "Email",
+  "email.placeholder": "name@example.com",
   "billing.phone.country_code": "Phone country code",
   "billing.phone.number": "Phone number",
   "shipping.phone.country_code": "Phone country code",
   "shipping.phone.number": "Phone number",
   "shipping.email": "Email",
+  "shipping.email.placeholder": "name@example.com",
   "form.error.field_required": "This field is required.",
   "form.error.field_invalid": "Enter a valid value."
 }
