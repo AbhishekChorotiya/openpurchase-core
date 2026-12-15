@@ -5,6 +5,7 @@ import { type FormWrite } from "../../../forms/types.js";
 import { SealedValue } from "../../../forms/sealed.js";
 import { markSensitive } from "../../../lib/sensitive.js";
 import { METHOD_ROWS } from "./methods/registry.js";
+import { GOOGLE_PAY_ROW } from "./methods/wallet-registry.js";
 import { buildConfirmRequest, CONFIRM_CONTRIBUTORS } from "./build-confirm-request.js";
 import type { ConfirmContributor } from "./contributors/contributor.js";
 import type {
@@ -43,7 +44,22 @@ const SAVED_CARD: ConfirmMethodInput = {
   cvc: markSensitive("456"),
 };
 
-const METHODS: ConfirmMethodInput[] = METHOD_ROWS.map((row) => ({ kind: "method", row }));
+const GOOGLE_PAY: ConfirmMethodInput = {
+  kind: "wallet",
+  row: GOOGLE_PAY_ROW,
+  connector: "stripe",
+  payment: markSensitive({
+    type: "CARD",
+    description: "Visa •••• 1111",
+    info: { cardNetwork: "VISA", cardDetails: "1111" },
+    tokenizationData: { type: "PAYMENT_GATEWAY", token: "tok_wallet" },
+  }),
+};
+
+const METHODS: ConfirmMethodInput[] = [
+  ...METHOD_ROWS.map((row): ConfirmMethodInput => ({ kind: "method", row })),
+  GOOGLE_PAY,
+];
 
 const PLAIN: ConfirmIntentInput = {
   paymentType: "normal",
@@ -58,6 +74,7 @@ const ALLOWED_KEYS = [
   "payment_experience",
   "payment_method_data",
   "payment_token",
+  "connector",
   "return_url",
   "browser_info",
   "customer_acceptance",
@@ -80,6 +97,16 @@ function build(over: Partial<ConfirmRequestInput> = {}) {
     { locale: "de", now: NOW },
   );
 }
+
+const withContributors = (extra: ConfirmContributor[], run: () => void): void => {
+  const original = [...CONFIRM_CONTRIBUTORS];
+  (CONFIRM_CONTRIBUTORS as ConfirmContributor[]).push(...extra);
+  try {
+    run();
+  } finally {
+    (CONFIRM_CONTRIBUTORS as ConfirmContributor[]).splice(0, Infinity, ...original);
+  }
+};
 
 describe("buildConfirmRequest", () => {
   it("builds a new card body without payment_method_type", () => {
@@ -156,13 +183,9 @@ describe("buildConfirmRequest", () => {
 
   it("throws when two contributors write the same top-level key", () => {
     const duplicate = { name: "dup", build: () => ({ return_url: "https://other.test" }) };
-    const original = [...CONFIRM_CONTRIBUTORS];
-    (CONFIRM_CONTRIBUTORS as ConfirmContributor[]).push(duplicate);
-    try {
+    withContributors([duplicate], () => {
       expect(() => build()).toThrow(/"dup" writes duplicate key "return_url"/);
-    } finally {
-      (CONFIRM_CONTRIBUTORS as ConfirmContributor[]).splice(0, Infinity, ...original);
-    }
+    });
   });
 });
 
@@ -434,17 +457,72 @@ describe("formPatch contributor", () => {
   });
 });
 
-describe("mergeKeys", () => {
-  const withContributors = (extra: ConfirmContributor[], run: () => void): void => {
-    const original = [...CONFIRM_CONTRIBUTORS];
-    (CONFIRM_CONTRIBUTORS as ConfirmContributor[]).push(...extra);
-    try {
-      run();
-    } finally {
-      (CONFIRM_CONTRIBUTORS as ConfirmContributor[]).splice(0, Infinity, ...original);
-    }
-  };
+describe("walletBody contributor", () => {
+  it("writes the Google Pay token under wallet.google_pay and the connector once, and no experience", () => {
+    const body = build({ method: GOOGLE_PAY });
+    expect(body).toMatchObject({
+      payment_method: "wallet",
+      payment_method_type: "google_pay",
+      connector: ["stripe"],
+      payment_method_data: {
+        wallet: {
+          google_pay: {
+            type: "CARD",
+            description: "Visa •••• 1111",
+            info: { card_network: "VISA", card_details: "1111" },
+            tokenization_data: { type: "PAYMENT_GATEWAY", token: "tok_wallet" },
+          },
+        },
+      },
+    });
+    expect(body).not.toHaveProperty("payment_experience");
+    expect(body).not.toHaveProperty("customer_acceptance");
+  });
 
+  it("sends the assurance details Google gave, and only then", () => {
+    const withAssurance: ConfirmMethodInput = {
+      ...GOOGLE_PAY,
+      payment: markSensitive({
+        type: "CARD",
+        description: "Visa •••• 1111",
+        info: {
+          cardNetwork: "VISA",
+          cardDetails: "1111",
+          assuranceDetails: { cardHolderAuthenticated: true, accountVerified: false },
+        },
+        tokenizationData: { type: "PAYMENT_GATEWAY", token: "tok_wallet" },
+      }),
+    };
+    expect(build({ method: withAssurance }).payment_method_data?.wallet).toMatchObject({
+      google_pay: {
+        info: { assurance_details: { card_holder_authenticated: true, account_verified: false } },
+      },
+    });
+  });
+
+  it("merges billing next to the token, and drops a form write into the wallet token", () => {
+    const body = build({
+      method: GOOGLE_PAY,
+      form: [
+        ...BILLING_WRITES,
+        w(["payment_method_data", "wallet", "google_pay", "tokenization_data", "token"], "x"),
+      ],
+    });
+    expect(body.payment_method_data?.wallet).toEqual(
+      build({ method: GOOGLE_PAY }).payment_method_data?.wallet,
+    );
+    expect(body.payment_method_data?.billing?.email).toBe("jane@example.test");
+  });
+
+  it("throws when another writer names the connector", () => {
+    const dup: ConfirmContributor = { name: "dup", build: () => ({ connector: ["other"] }) };
+    withContributors([dup], () => {
+      expect(() => build({ method: GOOGLE_PAY })).toThrow(/"dup" writes duplicate key "connector"/);
+    });
+  });
+});
+
+describe("mergeKeys", () => {
   it("throws on a duplicate leaf at any depth even when both declare the key", () => {
     const dup: ConfirmContributor = {
       name: "dup",
@@ -505,6 +583,8 @@ const FIELD_TABLE: readonly (readonly [field: string, owner: Owner])[] = [
   ["payment_token", "savedCard"],
   ["payment_method_data.card_token.card_cvc", "savedCard"],
   ["payment_experience", "paymentExperience"],
+  ["payment_method_data.wallet", "walletBody"],
+  ["connector", "walletBody"],
   ["payment_method_data.billing", "formPatch"],
   ["shipping", "formPatch"],
   ["email", "formPatch"],

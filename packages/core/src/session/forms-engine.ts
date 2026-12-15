@@ -6,6 +6,7 @@
 import type { PaymentMethodList } from "../api/readers/payment-method-list.js";
 import type { SdkConfig } from "../api/readers/sdk-config.js";
 import { findMethodRow } from "../api/requests/confirm/methods/registry.js";
+import { findWalletRow } from "../api/requests/confirm/methods/wallet-registry.js";
 import {
   type CardNetworksByType,
   type CompiledForm,
@@ -199,7 +200,9 @@ interface ResolvedMethod {
 // session does not know, whose form is empty. The card has no row: it needs no dimensions.
 function resolveMethod(request: FormRequest, list: PaymentMethodList): ResolvedMethod | undefined {
   if (isCard(request)) return { dimensions: undefined, experience: undefined, banks: [] };
-  const row = findMethodRow(request.category, request.paymentMethod);
+  const row =
+    findMethodRow(request.category, request.paymentMethod) ??
+    findWalletRow(request.category, request.paymentMethod);
   const listed = list.paymentMethods.find(
     (method) => method.category === request.category && method.type === request.paymentMethod,
   );

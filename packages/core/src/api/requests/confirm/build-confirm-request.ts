@@ -1,7 +1,11 @@
 // Builds the E4 confirm request body by merging the contributors' fragments.
 import { METHOD_ROWS } from "./methods/registry.js";
 import type { PaymentMethodWire, PaymentsConfirmRequestWire } from "../../wire/payments.js";
-import type { ConfirmMethodInput, ConfirmRequestInput } from "./confirm-request-input.js";
+import {
+  type ConfirmMethodInput,
+  type ConfirmRequestInput,
+  rowOf,
+} from "./confirm-request-input.js";
 import { baseContributor } from "./contributors/base.js";
 import type { ConfirmContributor } from "./contributors/contributor.js";
 import { customerAcceptanceContributor } from "./contributors/customer-acceptance.js";
@@ -11,6 +15,7 @@ import { methodBodyContributor } from "./contributors/method-body.js";
 import { newCardContributor } from "./contributors/new-card.js";
 import { paymentExperienceContributor } from "./contributors/payment-experience.js";
 import { savedCardContributor } from "./contributors/saved-card.js";
+import { walletBodyContributor } from "./contributors/wallet-body.js";
 
 // Server-owned fields (amount, currency, customer, setup_future_usage, …) are never sent (ADR-006).
 export const CONFIRM_CONTRIBUTORS: readonly ConfirmContributor[] = [
@@ -20,6 +25,7 @@ export const CONFIRM_CONTRIBUTORS: readonly ConfirmContributor[] = [
   methodBodyContributor,
   formPatchContributor,
   paymentExperienceContributor,
+  walletBodyContributor,
   customerAcceptanceContributor,
   mandateConsentContributor,
 ];
@@ -62,7 +68,8 @@ function hasBaseKeys(body: Record<string, unknown>): body is Record<string, unkn
 
 // The `payment_method_data` key of the selected method's own data.
 function familyKey(method: ConfirmMethodInput): string {
-  if (method.kind === "method") return method.row.category;
+  const row = rowOf(method);
+  if (row !== undefined) return row.category;
   return method.kind === "newCard" ? "card" : "card_token";
 }
 
@@ -70,7 +77,8 @@ function familyKey(method: ConfirmMethodInput): string {
 // variant), next to the shared billing and nothing else. A body that breaks this is a builder bug, not user input.
 function assertOneFamily(body: Record<string, unknown>, method: ConfirmMethodInput): void {
   const data = body["payment_method_data"];
-  if (data === undefined && method.kind !== "method") return;
+  const row = rowOf(method);
+  if (data === undefined && row === undefined) return;
   if (!isPlainObject(data)) throw new Error("confirm request has no payment method data");
   const family = familyKey(method);
   for (const key of Object.keys(data)) {
@@ -78,10 +86,10 @@ function assertOneFamily(body: Record<string, unknown>, method: ConfirmMethodInp
       throw new Error(`confirm request payment_method_data holds "${key}" besides "${family}"`);
     }
   }
-  if (method.kind !== "method") return;
+  if (row === undefined) return;
   const variants = data[family];
-  if (!isPlainObject(variants) || Object.keys(variants).join() !== method.row.variant) {
-    throw new Error(`confirm request "${family}" does not hold exactly "${method.row.variant}"`);
+  if (!isPlainObject(variants) || Object.keys(variants).join() !== row.variant) {
+    throw new Error(`confirm request "${family}" does not hold exactly "${row.variant}"`);
   }
 }
 

@@ -56,6 +56,8 @@ interface CallOptions {
   readonly headers?: Readonly<Record<string, string>>;
   // Stops the call and its retries; the result is then a transport failure.
   readonly signal?: AbortSignal | undefined;
+  // Sends a GET once even though it is idempotent: for a caller that has a deadline and no time for a retry.
+  readonly isSingleAttempt?: boolean | undefined;
 }
 
 interface ApiClient {
@@ -201,7 +203,7 @@ export function createApiClient({
     async send(endpointId, pathParams, options = {}) {
       const endpoint = ENDPOINTS[endpointId];
       const request = buildRequest(endpoint, pathParams, options);
-      return endpoint.isIdempotent
+      return endpoint.isIdempotent && options.isSingleAttempt !== true
         ? sendWithRetry(endpoint, request, options.signal)
         : sendOnce(endpoint, request, options.signal);
     },

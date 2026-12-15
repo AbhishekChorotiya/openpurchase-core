@@ -9,7 +9,8 @@ function shouldSendCustomerAcceptance({ input }: ConfirmContext): boolean {
     hasMandate: hasMandateIntent(input.intent),
     isGuest: input.intent.isGuest,
     saveSupport: input.saveConsent.saveSupport,
-    method: input.method.kind,
+    // A wallet is a non-card method: it never saves and never accepts a mandate here.
+    method: input.method.kind === "wallet" ? "method" : input.method.kind,
   });
   return acceptanceToSend(consent, { isChecked: input.saveConsent.isChecked });
 }

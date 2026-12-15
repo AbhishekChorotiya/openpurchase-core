@@ -41,6 +41,18 @@ export function collectRegistryMethod(row: MethodRow): Result<ConfirmMethodInput
   return ok({ kind: "method", row });
 }
 
+export function collectWalletMethod(
+  wallet: Omit<Extract<ConfirmMethodInput, { kind: "wallet" }>, "kind">,
+): Result<ConfirmMethodInput> {
+  // Named, not spread: the flow's other fields (its closures) stay out of the confirm input.
+  return ok({
+    kind: "wallet",
+    row: wallet.row,
+    connector: wallet.connector,
+    payment: wallet.payment,
+  });
+}
+
 export async function collectSavedCard(
   flowId: string,
   saved: SavedPaymentMethod,

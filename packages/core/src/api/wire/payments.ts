@@ -58,6 +58,8 @@ export interface PaymentsConfirmRequestWire {
   // `billing` is the form engine's collected billing (stored as the payment method's billing, doc 10).
   readonly payment_method_data?: PaymentMethodDataWire;
   readonly payment_token?: string;
+  // The connector the wallet token was created for (the backend's `connector` list); only wallet confirms send it.
+  readonly connector?: readonly string[];
   readonly return_url?: string;
   readonly browser_info: BrowserInformationWire;
   readonly customer_acceptance?: CustomerAcceptanceWire;
@@ -75,8 +77,8 @@ export interface PaymentsConfirmRequestWire {
 // The `payment_method` values of the methods the SDK confirms: the card and the four redirect families.
 export type PaymentMethodWire = "card" | "bank_redirect" | "pay_later" | "wallet" | "card_redirect";
 
-// The one `payment_experience` the SDK can run for a non-card method.
-export type PaymentExperienceWire = "redirect_to_url";
+// The `payment_experience` values the SDK runs for a non-card method: a redirect, or a wallet sheet (never sent).
+export type PaymentExperienceWire = "redirect_to_url" | "invoke_sdk_client";
 
 // `card` / `card_token` are optional: a saved card without a security code may still carry `billing`.
 // A request carries the data of one family only: the key of `payment_method`.
@@ -86,7 +88,7 @@ export interface PaymentMethodDataWire {
   readonly billing?: AddressWire;
   readonly bank_redirect?: BankRedirectDataWire;
   readonly pay_later?: PayLaterDataWire;
-  readonly wallet?: WalletRedirectDataWire;
+  readonly wallet?: WalletDataWire;
   readonly card_redirect?: CardRedirectDataWire;
 }
 
@@ -116,9 +118,25 @@ type PayLaterDataWire =
       };
     };
 
-type WalletRedirectDataWire =
+type WalletDataWire =
   | { readonly paypal_redirect: { readonly email?: string } }
-  | { readonly ali_pay_redirect: NoFieldsWire };
+  | { readonly ali_pay_redirect: NoFieldsWire }
+  | { readonly google_pay: GooglePayWalletDataWire };
+
+// The backend's `GooglePayWalletData` (api_models payments.rs) with the encrypted-token variant of `tokenization_data`.
+interface GooglePayWalletDataWire {
+  readonly type: string;
+  readonly description: string;
+  readonly info: {
+    readonly card_network: string;
+    readonly card_details: string;
+    readonly assurance_details?: {
+      readonly card_holder_authenticated: boolean;
+      readonly account_verified: boolean;
+    };
+  };
+  readonly tokenization_data: { readonly type: string; readonly token: string };
+}
 
 type CardRedirectDataWire = { readonly knet: NoFieldsWire } | { readonly benefit: NoFieldsWire };
 

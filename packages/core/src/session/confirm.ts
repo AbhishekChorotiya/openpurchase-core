@@ -3,7 +3,9 @@ import { type ApiFailure, toOpError } from "../api/map-api-failure.js";
 import { type PaymentMethodList } from "../api/readers/payment-method-list.js";
 import { type PaymentsGateway } from "../api/payments-gateway.js";
 import { type PaymentUpdate } from "../api/readers/payment.js";
+import type { GooglePayPaymentData } from "../api/requests/confirm/confirm-request-input.js";
 import { findMethodRow, type MethodRow } from "../api/requests/confirm/methods/registry.js";
+import type { WalletRow } from "../api/requests/confirm/methods/wallet-registry.js";
 import { classifyPaymentStatus, isTerminalPaymentStatus } from "../domain/payment-status.js";
 import { type PaymentSummary } from "../domain/payment.js";
 import { type OpErrorCode } from "../errors/codes.js";
@@ -23,7 +25,12 @@ import { type Logger } from "../telemetry/logger.js";
 import { safe } from "../telemetry/safe-string.js";
 import type { ConfirmResult } from "../public/payment-session.js";
 import type { SavedPaymentMethod } from "../public/saved-payment-method.js";
-import { collectNewCard, collectRegistryMethod, collectSavedCard } from "./collect-method.js";
+import {
+  collectNewCard,
+  collectRegistryMethod,
+  collectSavedCard,
+  collectWalletMethod,
+} from "./collect-method.js";
 import { type FormsEngine, mandateOf } from "./forms-engine.js";
 import { runNextActions } from "./next-action/run-next-actions.js";
 import { isOutcomeOpen } from "./outcome-open.js";
@@ -64,6 +71,20 @@ export interface ConfirmOptions {
 }
 export type { ConfirmResult };
 
+// Engine-internal: what a wallet sheet adds to a confirm (the express flow, not a merchant call).
+export interface WalletConfirm {
+  readonly row: WalletRow;
+  // The connector the token was created for.
+  readonly connector: string;
+  // SECURITY: the sheet's token; it leaves the SDK only in the confirm body.
+  readonly payment: Sensitive<GooglePayPaymentData>;
+  // Runs right before the request is built. A result ends the flow with nothing sent; `undefined` means the request is
+  // sent next, so from then on the payment may be charged.
+  readonly beforeSend: () => Promise<ConfirmResult | undefined>;
+  // The payment needs a next action (3DS): the sheet can close and the flow goes on without it.
+  readonly onActionRequired: () => void;
+}
+
 export interface ConfirmDeps {
   readonly snapshot: ReadableStore<SessionSnapshot>;
   readonly send: (event: SessionFlowEvent) => void;
@@ -71,6 +92,8 @@ export interface ConfirmDeps {
   // The loaded list, for what the public snapshot hides (wire types, mandate and guest flags).
   readonly getList: () => PaymentMethodList | undefined;
   readonly isRefreshing: () => boolean;
+  // A wallet sheet is open: a merchant confirm waits for it, like for any running flow.
+  readonly isSheetOpen?: (() => boolean) | undefined;
   readonly nextId: () => string;
   readonly secureInput: SecureInputProvider | undefined;
   readonly device: DevicePort;
@@ -108,13 +131,18 @@ const DEFAULT_INTENT = { paymentType: undefined, hasMandatePayment: false, isGue
 export async function runConfirm(
   deps: ConfirmDeps,
   options: ConfirmOptions = {},
+  wallet?: WalletConfirm,
 ): Promise<ConfirmResult> {
   const { snapshot, send, gateway, secureInput, device, clock, messages, logger, host } = deps;
   const { state, payment, paymentMethods, savedPaymentMethods } = snapshot.getState();
-  const earlyResult = checkConfirmState(state, deps.isRefreshing, payment, messages);
+  const isBlocked = deps.isRefreshing() || deps.isSheetOpen?.() === true;
+  const earlyResult = checkConfirmState(state, isBlocked, payment, messages);
   if (earlyResult !== undefined) return earlyResult;
   // Checked before `flow.start`, against the current snapshot, so a bad choice never flickers `busy`.
-  const chosen = chooseMethod(options.paymentMethod);
+  const chosen: ChosenMethod =
+    wallet === undefined
+      ? chooseMethod(options.paymentMethod)
+      : { kind: "wallet", category: wallet.row.category, type: wallet.row.type, row: wallet.row };
   const selection = chosen.kind === "savedCard" ? chosen.selection : undefined;
   const saved =
     selection && savedPaymentMethods.find((method) => method.id === selection.savedPaymentMethodId);
@@ -131,7 +159,7 @@ export async function runConfirm(
   }
   const cvcRef = saved?.requiresCvc ? selection?.cvc : undefined;
   if (
-    chosen.kind !== "method" &&
+    (chosen.kind === "newCard" || chosen.kind === "savedCard") &&
     secureInput === undefined &&
     (saved === undefined || cvcRef !== undefined)
   ) {
@@ -150,7 +178,7 @@ export async function runConfirm(
   send({ type: "flow.start" });
   logger.log("payment.confirm.started", {
     "openpurchase.payment_method.type": safe(chosen.type),
-    trigger: "headless",
+    trigger: wallet === undefined ? "headless" : "wallet",
   });
   const handledTypes: ReturnType<typeof safe>[] = [];
   const deadline = pausableTimeoutSignal(CONFIRM_DEADLINE_MS, { clock, signal: deps.signal });
@@ -180,6 +208,8 @@ export async function runConfirm(
 
     if (returnUrl !== undefined) validateReturnUrl(returnUrl, logger);
 
+    const refusal = await wallet?.beforeSend();
+    if (refusal !== undefined) return refusal;
     let response = await gateway.confirmCard(
       {
         method: collected.value,
@@ -207,6 +237,7 @@ export async function runConfirm(
     if (!response.ok) return failureResult(response.error);
     let update = response.value;
     if (classifyPaymentStatus(update.status) === "action_required") {
+      wallet?.onActionRequired();
       const outcome = await runNextActions(nextActionContext(returnUrl), update);
       if (outcome.kind === "failure") {
         return {
@@ -293,8 +324,9 @@ export async function runConfirm(
   }
 
   function collectMethod(list: PaymentMethodList | undefined): ReturnType<typeof collectNewCard> {
-    // SECURITY: a registry method has no card input, so no frame is asked for anything.
+    // SECURITY: a registry method and a wallet have no card input, so no frame is asked for anything.
     if (chosen.kind === "method") return Promise.resolve(collectRegistryMethod(chosen.row));
+    if (wallet !== undefined) return Promise.resolve(collectWalletMethod(wallet));
     const flowId = deps.nextId();
     const context = { secureInput, messages };
     if (saved === undefined || selection === undefined) return collectNewCard(flowId, context);
@@ -361,11 +393,11 @@ export async function runConfirm(
 // Throws for a session that cannot confirm, and returns the result a closed session gives without an API call.
 function checkConfirmState(
   state: SessionSnapshot["state"],
-  isRefreshing: () => boolean,
+  isBlocked: boolean,
   payment: PaymentSummary,
   messages: (code: OpErrorCode) => string,
 ): ConfirmResult | undefined {
-  if (state === "busy" || isRefreshing()) {
+  if (state === "busy" || isBlocked) {
     throw new IntegrationError(
       "flow_in_progress",
       "confirm(): the previous confirm has not ended.",
@@ -401,6 +433,12 @@ type ChosenMethod =
       readonly category: string;
       readonly type: string;
       readonly row: MethodRow;
+    }
+  | {
+      readonly kind: "wallet";
+      readonly category: "wallet";
+      readonly type: string;
+      readonly row: WalletRow;
     };
 
 const NEW_CARD = { kind: "newCard", category: "card", type: "card" } as const;

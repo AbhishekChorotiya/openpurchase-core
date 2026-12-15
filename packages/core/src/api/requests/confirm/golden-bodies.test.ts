@@ -6,6 +6,7 @@ import { SealedValue } from "../../../forms/sealed.js";
 import { type FormWrite } from "../../../forms/types.js";
 import { markSensitive } from "../../../lib/sensitive.js";
 import { buildConfirmRequest } from "./build-confirm-request.js";
+import { GOOGLE_PAY_ROW } from "./methods/wallet-registry.js";
 import type {
   ConfirmIntentInput,
   ConfirmMethodInput,
@@ -44,6 +45,18 @@ const SAVED_CARD: ConfirmMethodInput = {
 };
 const SAVED_NO_CVC: ConfirmMethodInput = { ...SAVED_CARD, cvc: undefined };
 const SAVED_NO_TYPE: ConfirmMethodInput = { ...SAVED_CARD, paymentMethodType: undefined };
+
+const GOOGLE_PAY: ConfirmMethodInput = {
+  kind: "wallet",
+  row: GOOGLE_PAY_ROW,
+  connector: "stripe",
+  payment: markSensitive({
+    type: "CARD",
+    description: "Visa •••• 1111",
+    info: { cardNetwork: "VISA", cardDetails: "1111" },
+    tokenizationData: { type: "PAYMENT_GATEWAY", token: "tok_wallet" },
+  }),
+};
 
 const PLAIN: ConfirmIntentInput = {
   paymentType: "normal",
@@ -139,6 +152,8 @@ const CASES: Case[] = [
     "saved card, mandate payment",
     { method: SAVED_CARD, intent: { ...PLAIN, hasMandatePayment: true } },
   ],
+  ["google pay", { method: GOOGLE_PAY }],
+  ["google pay with billing", { method: GOOGLE_PAY, form: BILLING }],
   ["guest, setup mandate", { intent: { ...PLAIN, paymentType: "setup_mandate", isGuest: true } }],
   ["recurring mandate", { intent: { ...PLAIN, paymentType: "recurring_mandate" } }],
   [
@@ -151,7 +166,11 @@ const CASES: Case[] = [
   ],
 ];
 
-describe("golden request bodies of the card paths", () => {
+// Prettier keeps an array of short strings on one line, so the recorded files (which `format:check` covers) do too.
+const toGoldenText = (body: unknown): string =>
+  `${JSON.stringify(body, null, 2).replace(/\[\s+("[^"\n]*"(?:,\s+"[^"\n]*")*)\s+\]/g, (...[, items]: string[]) => `[${(items ?? "").replace(/,\s+/g, ", ")}]`)}\n`;
+
+describe("golden request bodies of the card and wallet paths", () => {
   it.each(CASES)("%s", async (name, over) => {
     const body = buildConfirmRequest(
       {
@@ -164,7 +183,7 @@ describe("golden request bodies of the card paths", () => {
       },
       { locale: "de", now: NOW },
     );
-    await expect(`${JSON.stringify(body, null, 2)}\n`).toMatchFileSnapshot(
+    await expect(toGoldenText(body)).toMatchFileSnapshot(
       `__golden__/${name.replace(/[^a-z0-9]+/gi, "-")}.json`,
     );
   });

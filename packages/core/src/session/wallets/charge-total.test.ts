@@ -1,0 +1,115 @@
+// Tests for the charge total: the money rules of the wallet sheet.
+import { describe, expect, it } from "vitest";
+
+import type { PaymentUpdate } from "../../api/readers/payment.js";
+import { chargeTotal, formatMajor, parseMinor } from "./charge-total.js";
+import { googleEntry, INTENT_AMOUNT, paymentUpdate } from "./wallets-harness.js";
+
+const transaction = (over: object = {}) => ({
+  ...googleEntry().sheet.transaction_info,
+  ...over,
+});
+
+describe("formatMajor", () => {
+  it.each([
+    [6540, 2, "65.40"],
+    [5, 2, "0.05"],
+    [0, 2, "0.00"],
+    [100, 2, "1.00"],
+    [6540, 0, "6540"],
+    [0, 0, "0"],
+  ] as const)("writes %i with %i decimals as %s", (minor, exponent, expected) => {
+    expect(formatMajor(minor, exponent)).toBe(expected);
+  });
+});
+
+describe("parseMinor", () => {
+  it("reads the string back only with exactly the decimals asked", () => {
+    expect(parseMinor("65.40", 2)).toBe(6540);
+    expect(parseMinor("6540", 0)).toBe(6540);
+    expect(parseMinor("6540.00", 0)).toBeUndefined();
+    expect(parseMinor("65.4", 2)).toBeUndefined();
+    expect(parseMinor("-1.00", 2)).toBeUndefined();
+    expect(parseMinor("99999999999999999.00", 2)).toBeUndefined();
+  });
+});
+
+describe("chargeTotal", () => {
+  it("is the intent amount when nothing is added", () => {
+    expect(chargeTotal(paymentUpdate(), transaction(), INTENT_AMOUNT)).toEqual({
+      ok: true,
+      value: { minor: 6540, amount: 6540, shipping: 0, tax: 0, exponent: 2 },
+    });
+  });
+
+  it("adds shipping and order tax", () => {
+    const update = paymentUpdate({ shippingCost: 500, orderTaxAmount: 120, netAmount: 7160 });
+    expect(chargeTotal(update, transaction(), INTENT_AMOUNT)).toMatchObject({
+      ok: true,
+      value: { minor: 7160, shipping: 500, tax: 120 },
+    });
+  });
+
+  it("derives zero decimals from E3's own string", () => {
+    const update = paymentUpdate({ amount: 6540, netAmount: 6540, currency: "JPY" });
+    const jpy = transaction({ currency_code: "JPY", total_price: "6540" });
+    expect(chargeTotal(update, jpy, 6540)).toMatchObject({ ok: true, value: { exponent: 0 } });
+  });
+
+  it("is unavailable for a three-decimal currency, which Google cannot show", () => {
+    const update = paymentUpdate({ amount: 6540, netAmount: 6540, currency: "KWD" });
+    const kwd = transaction({ currency_code: "KWD", total_price: "6.540" });
+    expect(chargeTotal(update, kwd, 6540)).toEqual({ ok: false, error: "currency_unsupported" });
+  });
+
+  it("fails closed when E3's string does not read back as the intent amount", () => {
+    // "6540.00" for a zero-decimal currency would be 100 times wrong.
+    const jpy = transaction({ currency_code: "JPY", total_price: "6540.00" });
+    expect(chargeTotal(paymentUpdate({ currency: "JPY" }), jpy, 6540)).toEqual({
+      ok: false,
+      error: "currency_mismatch",
+    });
+    expect(chargeTotal(paymentUpdate(), transaction(), 1000)).toEqual({
+      ok: false,
+      error: "currency_mismatch",
+    });
+    expect(chargeTotal(paymentUpdate({ currency: "EUR" }), transaction(), INTENT_AMOUNT)).toEqual({
+      ok: false,
+      error: "currency_mismatch",
+    });
+  });
+
+  it("is unavailable when the total is unknown", () => {
+    const update: PaymentUpdate = {
+      status: "requires_confirmation",
+      amount: 6540,
+      currency: "USD",
+    };
+    expect(chargeTotal(update, transaction(), INTENT_AMOUNT)).toEqual({
+      ok: false,
+      error: "total_unknown",
+    });
+  });
+
+  it.each([
+    {
+      name: "a surcharge applies",
+      over: { surchargeAmount: 100, netAmount: 6640 },
+      reason: "surcharge",
+    },
+    {
+      name: "the parts do not add up",
+      over: { shippingCost: 500, netAmount: 6540 },
+      reason: "total_inconsistent",
+    },
+  ] as const)("is unavailable when $name", ({ over, reason }) => {
+    const update = paymentUpdate(over);
+    expect(chargeTotal(update, transaction(), INTENT_AMOUNT)).toEqual({ ok: false, error: reason });
+  });
+
+  it("accepts a surcharge of zero", () => {
+    expect(
+      chargeTotal(paymentUpdate({ surchargeAmount: 0 }), transaction(), INTENT_AMOUNT).ok,
+    ).toBe(true);
+  });
+});

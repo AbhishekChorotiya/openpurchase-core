@@ -125,6 +125,17 @@ describe("createApiClient retry", () => {
     expect(response).toMatchObject({ status: 200, body: { ok: true }, requestId: "srv-1" });
   });
 
+  it("sends a GET once, even on 500, for a caller on a deadline", async () => {
+    const { client, requests } = clientFor(() => reply(500));
+    const response = await client.send(
+      "retrievePayment",
+      { payment_id: "pay_123" },
+      { isSingleAttempt: true },
+    );
+    expect(requests).toHaveLength(1);
+    expect(response.status).toBe(500);
+  });
+
   it("returns the last 5xx response after exhausting attempts", async () => {
     const { client, requests } = clientFor(() => reply(503, { error: 1 }));
     const response = await client.send("retrievePayment", { payment_id: "pay_123" });

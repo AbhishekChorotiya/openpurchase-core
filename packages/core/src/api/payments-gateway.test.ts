@@ -149,6 +149,12 @@ describe("pollStatus (E8)", () => {
     await gateway.retrievePayment({ forceSync: true });
     expect(requests[0]?.url).toContain(`client_secret=${CLIENT_SECRET}`);
   });
+
+  it("retrieves once, without the GET retries, for a single attempt", async () => {
+    const { gateway, requests } = gatewayFor(() => json(500, {}));
+    await gateway.retrievePayment({ forceSync: false, isSingleAttempt: true });
+    expect(requests).toHaveLength(1);
+  });
 });
 
 describe("loadSdkConfig (E2)", () => {

@@ -56,8 +56,9 @@ export interface PaymentsGateway {
     input: ConfirmRequestInput,
     options?: CallOptions,
   ): Promise<Result<PaymentUpdate, ApiFailure>>;
+  // `isSingleAttempt` sends it once, without the GET retries, for a caller on a deadline.
   retrievePayment(
-    input: { forceSync: boolean },
+    input: { forceSync: boolean; isSingleAttempt?: boolean },
     options?: CallOptions,
   ): Promise<Result<PaymentUpdate, ApiFailure>>;
   // E6. Never retried and always sent to the fixed endpoint: a lost response is reconciled with retrievePayment instead.
@@ -145,12 +146,13 @@ export function createV1Gateway(config: PaymentsGatewayConfig): PaymentsGateway 
         (body) => readPayment(body, "confirmPayment", reportContract),
       );
     },
-    retrievePayment({ forceSync }, { signal } = {}) {
+    retrievePayment({ forceSync, isSingleAttempt }, { signal } = {}) {
       return call(
         () =>
           client.send("retrievePayment", paymentParams, {
             query: { force_sync: String(forceSync) },
             signal,
+            isSingleAttempt,
           }),
         (body) => readPayment(body, "retrievePayment", reportContract),
       );

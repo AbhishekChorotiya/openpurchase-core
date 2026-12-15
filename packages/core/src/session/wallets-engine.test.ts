@@ -1,0 +1,286 @@
+// The wallet side of a real session engine over a fake HttpPort: E3 is lazy and counted, the sheet total comes from E5, and
+// an authorization becomes the confirm body the backend expects (wire fields read from api_models payments.rs).
+import { describe, expect, it } from "vitest";
+
+import sample from "../api/readers/fixtures/session-tokens.sample.json" with { type: "json" };
+import { markSensitive } from "../lib/sensitive.js";
+import type { HttpRequest, HttpResponse } from "../ports/http.js";
+import type { Logger } from "../telemetry/logger.js";
+import { createSessionEngine, type SessionEngine } from "./create-session-engine.js";
+import { SDK_CONFIG_BODY } from "./sdk-config-fixture.js";
+import type { GooglePayAuthorization } from "./wallets/google-authorization.js";
+import type { SheetOptions } from "./wallets/create-wallets.js";
+import { fakeClock, flush } from "./wallets/wallets-harness.js";
+
+const API = "https://api.example.test";
+const pathOf = (url: string): string => url.slice(API.length).split("?")[0] ?? "";
+
+const json = (status: number, body: unknown): HttpResponse => ({
+  status,
+  headers: {},
+  body: JSON.stringify(body),
+});
+
+const OPTIONS: SheetOptions = {
+  labels: { total: "Total", subtotal: "Subtotal", shipping: "Shipping", tax: "Tax" },
+};
+
+// Customer data that may appear only in the confirm body.
+const AUTHORIZATION: GooglePayAuthorization = {
+  paymentMethodData: {
+    type: "CARD",
+    description: "Visa •••• 1111",
+    info: {
+      cardNetwork: "VISA",
+      cardDetails: "1111",
+      billingAddress: { name: "Sentinel Jane", address1: "1 Sentinel Way", countryCode: "US" },
+    },
+    tokenizationData: { type: "PAYMENT_GATEWAY", token: "tok_SENTINEL" },
+  },
+  email: "sentinel.jane@example.test",
+};
+
+const PAYMENT = {
+  payment_id: "pay_123",
+  status: "requires_confirmation",
+  amount: 6540,
+  net_amount: 6540,
+  currency: "USD",
+};
+
+const e1Body = {
+  payment_methods_enabled: [
+    {
+      payment_method: "card",
+      payment_method_type: "credit",
+      card_networks: ["Visa"],
+      customer_acceptance_support: "supported",
+    },
+    {
+      payment_method: "wallet",
+      payment_method_type: "google_pay",
+      payment_experience: ["invoke_sdk_client"],
+      customer_acceptance_support: "unsupported",
+    },
+  ],
+  intent_data: {
+    payment_id: "pay_123",
+    status: "requires_payment_method",
+    amount: 6540,
+    currency: "USD",
+    return_url: "https://merchant.test/return",
+  },
+};
+
+async function start(
+  over: {
+    e5?: object;
+    walletEnvironment?: "production" | "test";
+    publishableKey?: string;
+  } = {},
+) {
+  const requests: HttpRequest[] = [];
+  const logs: { name: string; attributes: unknown }[] = [];
+  const logger: Logger = {
+    log: (name, attributes) => {
+      logs.push({ name, attributes });
+    },
+    flush: () => undefined,
+    destroy: () => undefined,
+  };
+  const clock = fakeClock(1_700_000_000_000);
+  const created = await createSessionEngine({
+    publishableKey: over.publishableKey ?? "pk_snd_123",
+    credential: { clientSecret: "pay_123_secret_abc" }, // gitleaks:allow
+    apiBaseUrl: API,
+    locale: "en",
+    client: {
+      version: "0.0.0",
+      source: "hyperswitch-web",
+      platform: "web",
+      hostOrigin: "https://shop.example.test",
+    },
+    ports: {
+      http: {
+        send: (request) => {
+          const pathname = pathOf(request.url);
+          if (pathname.includes("/v1/sdk/configs/"))
+            return Promise.resolve(json(200, SDK_CONFIG_BODY));
+          requests.push(request);
+          if (pathname === "/payments/session_tokens") return Promise.resolve(json(200, sample));
+          if (pathname === "/payments/pay_123/client") return Promise.resolve(json(200, e1Body));
+          if (pathname === "/payments/pay_123/confirm") {
+            return Promise.resolve(json(200, { ...PAYMENT, status: "succeeded" }));
+          }
+          return Promise.resolve(json(200, { ...PAYMENT, ...over.e5 }));
+        },
+      },
+      clock,
+      device: {
+        browserName: () => "Chrome",
+        browserInfo: () => ({
+          userAgent: "Chrome",
+          language: "en",
+          colorDepth: 24,
+          screenHeight: 900,
+          screenWidth: 1440,
+          timeZone: 0,
+        }),
+      },
+      host: {
+        navigate: () => Promise.resolve({ accepted: false }),
+        runDdc: () => Promise.resolve({ kind: "timeout" }),
+        runThreeDsMethod: () => Promise.resolve({ kind: "timeout" }),
+        runAuthorize: () => Promise.resolve({ kind: "timeout" }),
+      },
+    },
+    nextId: (() => {
+      let count = 0;
+      return () => `id-${(count += 1)}`;
+    })(),
+    logger,
+    ...(over.walletEnvironment && { walletEnvironment: over.walletEnvironment }),
+  });
+  if (!created.ok) throw new Error("expected the engine to load");
+  const engine: SessionEngine = created.value;
+  const sent = (path: string) => requests.filter((request) => pathOf(request.url) === path);
+  return { engine, requests, logs, sent };
+}
+
+describe("a session engine's wallets", () => {
+  it("makes no wallet call for a card-only page, not even on refresh", async () => {
+    const { engine, sent } = await start();
+    await engine.refresh();
+    expect(sent("/payments/session_tokens")).toHaveLength(0);
+    engine.destroy();
+  });
+
+  it("asks E3 once for the wallets named, with the merchant's domain, and reads the payment beside it", async () => {
+    const { engine, sent } = await start();
+    engine.wallets.prepare(["google_pay"]);
+    engine.wallets.prepare(["google_pay"]);
+    await flush();
+    const [e3] = sent("/payments/session_tokens");
+    expect(sent("/payments/session_tokens")).toHaveLength(1);
+    expect(JSON.parse(e3?.body ?? "{}")).toMatchObject({
+      payment_id: "pay_123",
+      wallets: ["google_pay"],
+    });
+    expect(e3?.headers["x-merchant-domain"]).toBe("shop.example.test");
+    expect(sent("/payments/pay_123").filter((request) => request.method === "GET")).toHaveLength(1);
+    engine.destroy();
+  });
+
+  it("builds the sheet with the backend's charge total and Google's test environment", async () => {
+    const { engine } = await start({
+      e5: { shipping_cost: 500, order_tax_amount: 120, net_amount: 7160 },
+    });
+    engine.wallets.prepare(["google_pay"]);
+    await flush();
+    const result = await engine.wallets.sheet("google_pay", OPTIONS);
+    expect(result).toMatchObject({
+      status: "ready",
+      sheet: {
+        environment: "TEST",
+        request: {
+          transactionInfo: { totalPrice: "71.60" },
+          callbackIntents: ["PAYMENT_AUTHORIZATION"],
+        },
+      },
+    });
+    engine.destroy();
+  });
+
+  it("fails closed on a surcharge", async () => {
+    const { engine } = await start({
+      e5: { net_amount: 6740, surcharge_details: { surcharge_amount: 200 } },
+    });
+    engine.wallets.prepare(["google_pay"]);
+    await flush();
+    expect(await engine.wallets.sheet("google_pay", OPTIONS)).toEqual({
+      status: "unavailable",
+      reason: "surcharge",
+    });
+    engine.destroy();
+  });
+
+  it("reads E3 and E5 again after a refresh, only because a wallet asked", async () => {
+    const { engine, sent } = await start();
+    engine.wallets.prepare(["google_pay"]);
+    await flush();
+    let changes = 0;
+    engine.wallets.subscribe(() => {
+      changes += 1;
+    });
+    await engine.refresh();
+    await flush();
+    expect(sent("/payments/session_tokens")).toHaveLength(2);
+    expect(changes).toBeGreaterThan(0);
+    expect(await engine.wallets.sheet("google_pay", OPTIONS)).toMatchObject({ status: "ready" });
+    engine.destroy();
+  });
+
+  it("confirms with the token, the connector it was created for and the contacts the form lists", async () => {
+    const { engine, sent, logs } = await start();
+    engine.wallets.prepare(["google_pay"]);
+    await flush();
+    const result = await engine.wallets.sheet("google_pay", OPTIONS);
+    if (result.status !== "ready") throw new Error("expected a sheet");
+    const replies: unknown[] = [];
+    engine.wallets.openSheet("google_pay");
+    const outcome = await engine.wallets.authorize(
+      {
+        wallet: "google_pay",
+        sheetId: result.sheet.id,
+        authorization: markSensitive(AUTHORIZATION),
+      },
+      {
+        reply: (completion) => replies.push(completion),
+        signal: new AbortController().signal,
+        flow: () => undefined,
+      },
+    );
+    expect(outcome).toMatchObject({ kind: "result", result: { status: "succeeded" } });
+    expect(replies).toEqual([{ transactionState: "SUCCESS" }]);
+    const [confirm] = sent("/payments/pay_123/confirm");
+    expect(confirm?.headers["X-Payment-Confirm-Source"]).toBe("sdk");
+    // The mock-free fact check: the body shape of api_models `GooglePayWalletData` plus the `connector` list.
+    expect(JSON.parse(confirm?.body ?? "{}")).toMatchObject({
+      payment_method: "wallet",
+      payment_method_type: "google_pay",
+      connector: ["stripe"],
+      return_url: "https://merchant.test/return",
+      payment_method_data: {
+        wallet: {
+          google_pay: {
+            type: "CARD",
+            description: "Visa •••• 1111",
+            info: { card_network: "VISA", card_details: "1111" },
+            tokenization_data: { type: "PAYMENT_GATEWAY", token: "tok_SENTINEL" },
+          },
+        },
+      },
+    });
+    expect(engine.snapshot.getState().state).toBe("completed");
+    // No customer value anywhere but the confirm body.
+    const text = JSON.stringify([logs, replies, outcome]);
+    for (const sentinel of [
+      "tok_SENTINEL",
+      "sentinel.jane@example.test",
+      "1 Sentinel Way",
+      "Sentinel Jane",
+    ]) {
+      expect(text).not.toContain(sentinel);
+    }
+    engine.destroy();
+  });
+
+  it("refuses a merchant confirm while the sheet is open, and lets it through once closed", async () => {
+    const { engine } = await start();
+    engine.wallets.openSheet("google_pay");
+    await expect(engine.confirm()).rejects.toMatchObject({ code: "flow_in_progress" });
+    engine.wallets.closeSheet("google_pay", "cancelled");
+    await expect(engine.confirm()).rejects.toMatchObject({ code: "unknown_payment_method" });
+    engine.destroy();
+  });
+});

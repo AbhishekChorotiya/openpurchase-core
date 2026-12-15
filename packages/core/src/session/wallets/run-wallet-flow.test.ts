@@ -1,0 +1,388 @@
+// Tests for the express checkout flow with fakes and a clock that only moves when told: the sheet deadline, zero
+// charge before the request, an unknown outcome after it, single flight and what the host and the logs may see.
+import { describe, expect, it } from "vitest";
+
+import type { ApiFailure } from "../../api/map-api-failure.js";
+import type { PaymentUpdate } from "../../api/readers/payment.js";
+import { ok, type Result } from "../../lib/result.js";
+import { spec } from "../../forms/test-helpers.js";
+import { markSensitive } from "../../lib/sensitive.js";
+import type { GooglePayAuthorization } from "./google-authorization.js";
+import type { GooglePayCompletion } from "./google-completion.js";
+import {
+  RECHECK_TIMEOUT_MS,
+  runWalletFlow,
+  SHEET_DEADLINE_MS,
+  type WalletFlowInput,
+  type WalletFlowOutcome,
+} from "./run-wallet-flow.js";
+import {
+  createConfirmFixture,
+  deferred,
+  type FixtureOptions,
+  flush,
+  googleEntry,
+  paymentUpdate,
+  transportFailure,
+} from "./wallets-harness.js";
+
+// Customer data the flow must never log or hand to the sheet's reply.
+const SENTINELS = ["tok_SENTINEL", "sentinel.jane@example.test", "1 Sentinel Way", "Sentinel Jane"];
+
+const AUTHORIZATION: GooglePayAuthorization = {
+  paymentMethodData: {
+    type: "CARD",
+    description: "Visa •••• 1111",
+    info: {
+      cardNetwork: "VISA",
+      cardDetails: "1111",
+      billingAddress: { name: "Sentinel Jane", address1: "1 Sentinel Way", countryCode: "US" },
+    },
+    tokenizationData: { type: "PAYMENT_GATEWAY", token: "tok_SENTINEL" },
+  },
+  email: "sentinel.jane@example.test",
+};
+
+const SUCCEEDED: PaymentUpdate = paymentUpdate({ status: "succeeded" });
+
+// An E5 or E4 that never answers on its own and fails when its signal aborts, like the real client.
+const hangingUntilAborted = (
+  options: { signal?: AbortSignal | undefined } | undefined,
+): Promise<Result<never, ApiFailure>> =>
+  new Promise((resolve) => {
+    options?.signal?.addEventListener("abort", () => {
+      resolve(transportFailure());
+    });
+  });
+
+function setup(over: FixtureOptions & { sheetId?: string } = {}) {
+  const { confirm, ...fixture } = createConfirmFixture(over);
+  const { sheet } = googleEntry();
+  const issued = {
+    id: "sheet-1",
+    connector: "stripe",
+    sheet,
+    charge: { minor: 6540, amount: 6540, shipping: 0, tax: 0, exponent: 2 as const },
+  };
+  const link = new AbortController();
+  const replies: GooglePayCompletion[] = [];
+  const flow: string[] = [];
+  let sheetCloses = 0;
+  const run = (input: Partial<WalletFlowInput> = {}): Promise<WalletFlowOutcome> =>
+    runWalletFlow(
+      {
+        confirm,
+        issued: (sheetId) => (sheetId === issued.id ? issued : undefined),
+        closeSheet: () => {
+          sheetCloses += 1;
+        },
+      },
+      {
+        wallet: "google_pay",
+        sheetId: over.sheetId ?? "sheet-1",
+        authorization: markSensitive(AUTHORIZATION),
+        ...input,
+      },
+      {
+        reply: (completion) => replies.push(completion),
+        signal: link.signal,
+        flow: (state) => flow.push(state),
+      },
+    );
+  return { ...fixture, link, replies, flow, run, closes: () => sheetCloses };
+}
+
+const expectNoPii = (...values: unknown[]): void => {
+  const text = JSON.stringify(values);
+  for (const sentinel of SENTINELS) expect(text).not.toContain(sentinel);
+};
+
+describe("runWalletFlow", () => {
+  it("pays with the sheet's token and connector, and tells the sheet SUCCESS", async () => {
+    const { run, confirmCalls, retrieveCalls, replies, flow, events, logs, closes } = setup();
+    const outcome = await run();
+    expect(outcome).toMatchObject({ kind: "result", result: { status: "succeeded" } });
+    expect(replies).toEqual([{ transactionState: "SUCCESS" }]);
+    expect(flow).toEqual(["started", "ended"]);
+    expect(events.map((event) => event.type)).toEqual(["flow.start", "flow.end"]);
+    expect(closes()).toBe(1);
+    expect(confirmCalls).toHaveLength(1);
+    expect(confirmCalls[0]).toMatchObject({
+      method: { kind: "wallet", connector: "stripe", row: { type: "google_pay" } },
+      saveConsent: { isChecked: false },
+    });
+    // The recheck is one short attempt.
+    expect(retrieveCalls).toEqual([{ forceSync: false, isSingleAttempt: true }]);
+    expect(logs.map((log) => log.name)).toContain("wallet.sheet.authorized");
+    expectNoPii(logs, replies);
+  });
+
+  it("tells the sheet to stay open for a declined card", async () => {
+    const declined = paymentUpdate({ status: "failed", declineMessage: "backend text" });
+    const { run, replies } = setup({ confirmCard: () => Promise.resolve(ok(declined)) });
+    const outcome = await run();
+    expect(outcome).toMatchObject({ kind: "result", result: { status: "failed" } });
+    expect(replies).toEqual([
+      {
+        transactionState: "ERROR",
+        error: {
+          intent: "PAYMENT_AUTHORIZATION",
+          reason: "OTHER_ERROR",
+          message: "msg:card_declined",
+        },
+      },
+    ]);
+  });
+
+  it("closes the sheet with SUCCESS before a next action runs, then reports the real result", async () => {
+    const needsAction: PaymentUpdate = {
+      ...paymentUpdate({ status: "requires_customer_action" }),
+      nextAction: { type: "qr_code_information" },
+    };
+    const { run, replies } = setup({ confirmCard: () => Promise.resolve(ok(needsAction)) });
+    const outcome = await run();
+    expect(replies).toEqual([{ transactionState: "SUCCESS" }]);
+    expect(outcome).toMatchObject({
+      kind: "result",
+      result: { status: "failed", error: { code: "next_action_unsupported" } },
+    });
+  });
+
+  describe("contacts", () => {
+    it("reach the confirm as form values the field config lists, and nothing else", async () => {
+      const { run, confirmCalls } = setup({
+        fieldSpecs: [spec("billing.address.line1")],
+      });
+      await run();
+      const writes = confirmCalls[0]?.form ?? [];
+      expect(writes.map(({ path, value }) => [path.join("."), value.reveal()])).toEqual([
+        ["payment_method_data.billing.address.line1", "1 Sentinel Way"],
+      ]);
+    });
+
+    it("ends with a field error and nothing sent when a required one is still missing", async () => {
+      const { run, confirmCalls, replies } = setup({ fieldSpecs: [spec("billing.address.zip")] });
+      const outcome = await run();
+      expect(confirmCalls).toHaveLength(0);
+      expect(outcome).toMatchObject({
+        kind: "result",
+        result: { status: "requires_payment_method", error: { code: "field_required" } },
+      });
+      expect(replies).toMatchObject([
+        { error: { reason: "OTHER_ERROR", message: "msg:field_required" } },
+      ]);
+    });
+  });
+
+  describe("zero charge before the request", () => {
+    it("sends nothing when the amount changed since the sheet was built", async () => {
+      const changed = paymentUpdate({ shippingCost: 500, netAmount: 7040 });
+      const { run, confirmCalls, replies, flow } = setup({
+        retrievePayment: () => Promise.resolve(ok(changed)),
+      });
+      const outcome = await run();
+      expect(confirmCalls).toHaveLength(0);
+      expect(outcome).toMatchObject({
+        kind: "result",
+        result: {
+          status: "requires_payment_method",
+          error: { code: "wallet_amount_mismatch", isRetryable: true },
+        },
+      });
+      expect(replies).toEqual([
+        {
+          transactionState: "ERROR",
+          error: {
+            intent: "PAYMENT_AUTHORIZATION",
+            reason: "OTHER_ERROR",
+            message: "msg:wallet_amount_mismatch",
+          },
+        },
+      ]);
+      expect(flow).toEqual(["started", "ended"]);
+    });
+
+    it("sends nothing when the recheck fails", async () => {
+      const { run, confirmCalls, replies } = setup({
+        retrievePayment: () => Promise.resolve(transportFailure()),
+      });
+      const outcome = await run();
+      expect(confirmCalls).toHaveLength(0);
+      expect(outcome).toMatchObject({ result: { error: { code: "network_timeout" } } });
+      expect(replies).toHaveLength(1);
+    });
+
+    it("gives the recheck a short deadline of its own", async () => {
+      const { run, confirmCalls, clock, replies } = setup({
+        retrievePayment: (...[, options]) => hangingUntilAborted(options),
+      });
+      const running = run();
+      await flush();
+      clock.advance(RECHECK_TIMEOUT_MS);
+      const outcome = await running;
+      expect(confirmCalls).toHaveLength(0);
+      expect(outcome).toMatchObject({ result: { status: "requires_payment_method" } });
+      expect(replies).toHaveLength(1);
+    });
+
+    it("sends nothing when the deadline passes while the recheck is answered ok", async () => {
+      const answer = deferred<Result<PaymentUpdate, ApiFailure>>();
+      const reached = deferred<boolean>();
+      const { run, confirmCalls, clock, replies } = setup({
+        retrievePayment: () => {
+          reached.resolve(true);
+          return answer.promise;
+        },
+      });
+      const running = run();
+      await reached.promise;
+      clock.advance(SHEET_DEADLINE_MS);
+      answer.resolve(ok(paymentUpdate()));
+      const outcome = await running;
+      expect(confirmCalls).toHaveLength(0);
+      expect(outcome).toMatchObject({ result: { status: "requires_payment_method" } });
+      expect(replies).toHaveLength(1);
+      expect(replies[0]).toMatchObject({ error: { message: "msg:network_timeout" } });
+    });
+
+    it("ends with nothing sent when the deadline passes before the request is built", async () => {
+      const gate = deferred<boolean>();
+      const { run, confirmCalls, clock, replies } = setup({
+        forms: (real) => ({
+          compile: async (...args) => {
+            await gate.promise;
+            return real.compile(...args);
+          },
+          dispose: () => undefined,
+        }),
+        retrievePayment: (...[, options]) =>
+          options?.signal?.aborted === true
+            ? Promise.resolve(transportFailure())
+            : Promise.resolve(ok(paymentUpdate())),
+      });
+      const running = run();
+      await flush();
+      clock.advance(SHEET_DEADLINE_MS);
+      // The sheet is answered at the deadline, not when the flow unwinds.
+      expect(replies).toEqual([
+        {
+          transactionState: "ERROR",
+          error: {
+            intent: "PAYMENT_AUTHORIZATION",
+            reason: "OTHER_ERROR",
+            message: "msg:network_timeout",
+          },
+        },
+      ]);
+      gate.resolve(true);
+      const outcome = await running;
+      expect(confirmCalls).toHaveLength(0);
+      expect(outcome).toMatchObject({ result: { status: "requires_payment_method" } });
+      expect(replies).toHaveLength(1);
+    });
+
+    it("ends with nothing sent when the link closes first", async () => {
+      const gate = deferred<boolean>();
+      const { run, confirmCalls, link } = setup({
+        forms: (real) => ({
+          compile: async (...args) => {
+            await gate.promise;
+            return real.compile(...args);
+          },
+          dispose: () => undefined,
+        }),
+        retrievePayment: (...[, options]) =>
+          options?.signal?.aborted === true
+            ? Promise.resolve(transportFailure())
+            : Promise.resolve(ok(paymentUpdate())),
+      });
+      const running = run();
+      await flush();
+      link.abort();
+      gate.resolve(true);
+      await running;
+      expect(confirmCalls).toHaveLength(0);
+    });
+  });
+
+  describe("an unknown outcome after the request", () => {
+    it("tells the sheet at the deadline, goes on, and reports the real result once", async () => {
+      const answer = deferred<Result<PaymentUpdate, ApiFailure>>();
+      const { run, clock, replies, flow } = setup({ confirmCard: () => answer.promise });
+      const running = run();
+      await flush();
+      clock.advance(SHEET_DEADLINE_MS);
+      expect(replies).toEqual([
+        {
+          transactionState: "ERROR",
+          error: {
+            intent: "PAYMENT_AUTHORIZATION",
+            reason: "OTHER_ERROR",
+            message: "msg:payment_outcome_unknown",
+          },
+        },
+      ]);
+      expect(flow).toEqual(["started"]);
+      answer.resolve(ok(SUCCEEDED));
+      const outcome = await running;
+      expect(outcome).toMatchObject({ kind: "result", result: { status: "succeeded" } });
+      expect(replies).toHaveLength(1);
+      expect(flow).toEqual(["started", "ended"]);
+    });
+
+    it("goes on to the result when the link closes after the request was sent", async () => {
+      const answer = deferred<Result<PaymentUpdate, ApiFailure>>();
+      const { run, link, replies } = setup({ confirmCard: () => answer.promise });
+      const running = run();
+      await flush();
+      link.abort();
+      expect(replies).toMatchObject([{ error: { message: "msg:payment_outcome_unknown" } }]);
+      answer.resolve(ok(SUCCEEDED));
+      expect(await running).toMatchObject({ result: { status: "succeeded" } });
+    });
+  });
+
+  describe("single flight and stale sheets", () => {
+    it.each([
+      { title: "a card confirm is running", over: { state: "busy" } },
+      { title: "a refresh is running", over: { isRefreshing: true } },
+    ] as const)("refuses while $title, without starting a flow", async ({ over }) => {
+      const { run, confirmCalls, flow, events, replies } = setup(over);
+      const outcome = await run();
+      expect(outcome).toMatchObject({ kind: "refused", error: { code: "wallet_unavailable" } });
+      expect(confirmCalls).toHaveLength(0);
+      expect(flow).toEqual([]);
+      expect(events).toEqual([]);
+      expect(replies).toHaveLength(1);
+    });
+
+    it.each([
+      ["expired", "session_expired"],
+      ["completed", "session_completed"],
+      ["destroyed", "wallet_unavailable"],
+    ] as const)("refuses an authorization for a %s session", async (state, code) => {
+      const { run, confirmCalls } = setup({ state });
+      expect(await run()).toMatchObject({ kind: "refused", error: { code } });
+      expect(confirmCalls).toHaveLength(0);
+    });
+
+    it("refuses an authorization for a sheet this session did not issue", async () => {
+      const { run, confirmCalls, replies } = setup();
+      const outcome = await run({ sheetId: "sheet-0" });
+      expect(outcome).toMatchObject({ kind: "refused", error: { code: "wallet_amount_mismatch" } });
+      expect(confirmCalls).toHaveLength(0);
+      expect(replies).toHaveLength(1);
+    });
+  });
+
+  it("ends the flow and answers the sheet when the confirm throws", async () => {
+    const { run, flow, replies, logs } = setup({
+      confirmCard: () => Promise.reject(new TypeError("boom for sentinel.jane@example.test")),
+    });
+    const outcome = await run();
+    expect(outcome).toMatchObject({ kind: "refused", error: { code: "payment_outcome_unknown" } });
+    expect(flow).toEqual(["started", "ended"]);
+    expect(replies).toHaveLength(1);
+    expectNoPii(logs, replies, outcome);
+  });
+});

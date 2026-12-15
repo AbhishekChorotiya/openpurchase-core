@@ -15,7 +15,12 @@ import type { NextActionPresenter } from "../ports/next-action-presenter.js";
 import type { SessionState } from "../public/payment-session.js";
 import { type Logger } from "../telemetry/logger.js";
 import { safe } from "../telemetry/safe-string.js";
-import { type ConfirmOptions, type ConfirmResult, runConfirm } from "./confirm.js";
+import {
+  type ConfirmDeps,
+  type ConfirmOptions,
+  type ConfirmResult,
+  runConfirm,
+} from "./confirm.js";
 import { createFormApi, type FormApi } from "./form-api.js";
 import { createFormsEngine } from "./forms-engine.js";
 import { createGateway, messagesEn as messages } from "./create-gateway.js";
@@ -27,6 +32,8 @@ import {
   startSessionMachine,
 } from "./session-machine.js";
 import { createSdkConfigSlot, type SdkConfigState } from "./sdk-config-slot.js";
+import { createWallets, type Wallets } from "./wallets/create-wallets.js";
+import { createSheetLock } from "./wallets/sheet-lock.js";
 import { createSnapshotStore, type ReadableStore } from "./snapshot-store.js";
 import type { SessionSnapshot } from "./snapshot.js";
 
@@ -54,6 +61,9 @@ export interface SessionEngineConfig {
   // Text of a form field's `field_required` / `field_invalid` confirm error (the form catalog's); read on every
   // failure, so a locale change after init is picked up. Absent: the engine's own message for the code.
   readonly formMessages?: ((code: "field_required" | "field_invalid") => string) | undefined;
+  // Set to `production` only by the production build: with a `pk_prd_` key Google Pay then runs in its production
+  // environment. Absent or `test`: Google's test environment, whatever the key.
+  readonly walletEnvironment?: "production" | "test";
 }
 
 export interface SessionEngine extends FormApi {
@@ -65,6 +75,8 @@ export interface SessionEngine extends FormApi {
   sdkConfig(): SdkConfigState;
   // Engine-internal: what the consent decision reads from the intent, for the payment frame (not in the snapshot).
   consentIntent(): { readonly hasMandate: boolean; readonly isGuest: boolean };
+  // Engine-internal: the express checkout wallets. Nothing is requested until `prepare` is called.
+  readonly wallets: Wallets;
   destroy(): void;
 }
 
@@ -136,6 +148,38 @@ export async function createSessionEngine(
     return state === "busy" || state === "refreshing";
   };
 
+  const sheetLock = createSheetLock(ports.clock);
+  const confirmDeps: ConfirmDeps = {
+    snapshot: store.readable,
+    send: (event) => {
+      actor.send(event);
+    },
+    gateway,
+    getList: () => actor.current().list,
+    isRefreshing: () => actor.current().state === "refreshing",
+    isSheetOpen: sheetLock.isOpen,
+    nextId: config.nextId,
+    secureInput: config.secureInput,
+    device: ports.device,
+    clock: ports.clock,
+    messages,
+    logger,
+    host: ports.host,
+    presenter: ports.presenter,
+    apiOrigin: originOf(config.apiBaseUrl),
+    signal: lifetime.signal,
+    allowLocalHttp: config.allowLocalHttp,
+    sdkOrigin: config.sdkOrigin,
+    forms,
+    formMessages: config.formMessages,
+  };
+  const wallets = createWallets({
+    confirm: confirmDeps,
+    lock: sheetLock,
+    publishableKey: config.publishableKey,
+    walletEnvironment: config.walletEnvironment ?? "test",
+  });
+
   return ok({
     snapshot: store.readable,
     async refresh(options = {}) {
@@ -182,6 +226,7 @@ export async function createSessionEngine(
           // The new list brings its own prefill; E2 is fetched again with it (doc 10).
           if (previous !== undefined && previous !== loadedAgain.value) previous.prefill.clear();
           if (!isSdkConfigSkipped) sdkConfig.start();
+          wallets.restart();
           return {};
         }
         const error = failureToOpError(loadedAgain.error, messages);
@@ -194,33 +239,8 @@ export async function createSessionEngine(
         if (actor.current().state === "refreshing") actor.send({ type: "refresh.end" });
       }
     },
-    confirm: (options) =>
-      runConfirm(
-        {
-          snapshot: store.readable,
-          send: (event) => {
-            actor.send(event);
-          },
-          gateway,
-          getList: () => actor.current().list,
-          isRefreshing: () => actor.current().state === "refreshing",
-          nextId: config.nextId,
-          secureInput: config.secureInput,
-          device: ports.device,
-          clock: ports.clock,
-          messages,
-          logger,
-          host: ports.host,
-          presenter: ports.presenter,
-          apiOrigin: originOf(config.apiBaseUrl),
-          signal: lifetime.signal,
-          allowLocalHttp: config.allowLocalHttp,
-          sdkOrigin: config.sdkOrigin,
-          forms,
-          formMessages: config.formMessages,
-        },
-        options,
-      ),
+    confirm: (options) => runConfirm(confirmDeps, options),
+    wallets,
     ...formApi,
     sdkConfig: () => sdkConfig.state(),
     consentIntent() {
@@ -234,6 +254,7 @@ export async function createSessionEngine(
       clearPrefill(actor.current());
       sdkConfig.dispose();
       forms.dispose();
+      wallets.dispose();
       lifetime.abort();
       actor.stop();
     },

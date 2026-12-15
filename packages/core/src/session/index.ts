@@ -44,3 +44,18 @@ export type { SdkConfigState } from "./sdk-config-slot.js";
 export type { ReadableStore } from "./snapshot-store.js";
 export type { SessionSnapshot } from "./snapshot.js";
 export { deriveSessionEvents, type SessionEvent } from "./session-events.js";
+export {
+  type SheetOptions,
+  type WalletSheet,
+  type WalletSheetResult,
+  type Wallets,
+  type WalletUnavailableReason,
+} from "./wallets/create-wallets.js";
+export type { GooglePayAuthorization } from "./wallets/google-authorization.js";
+export type { GooglePayCompletion } from "./wallets/google-completion.js";
+export type { CollectOptions, GooglePayRequest, SheetLabels } from "./wallets/google-request.js";
+export type {
+  WalletFlowInput,
+  WalletFlowOutcome,
+  WalletFlowPort,
+} from "./wallets/run-wallet-flow.js";

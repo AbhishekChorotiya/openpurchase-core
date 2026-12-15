@@ -1,0 +1,43 @@
+{
+  "payment_method": "wallet",
+  "return_url": "https://merchant.test/return",
+  "browser_info": {
+    "user_agent": "fake-agent",
+    "accept_header": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+    "language": "en",
+    "color_depth": 24,
+    "screen_height": 900,
+    "screen_width": 1440,
+    "time_zone": -60,
+    "java_enabled": false,
+    "java_script_enabled": true,
+    "accept_language": "de"
+  },
+  "payment_method_type": "google_pay",
+  "payment_method_data": {
+    "billing": {
+      "address": {
+        "first_name": "Jane",
+        "last_name": "Doe",
+        "line1": "1 Main St",
+        "country": "US"
+      },
+      "email": "jane@example.test"
+    },
+    "wallet": {
+      "google_pay": {
+        "type": "CARD",
+        "description": "Visa •••• 1111",
+        "info": {
+          "card_network": "VISA",
+          "card_details": "1111"
+        },
+        "tokenization_data": {
+          "type": "PAYMENT_GATEWAY",
+          "token": "tok_wallet"
+        }
+      }
+    }
+  },
+  "connector": ["stripe"]
+}
