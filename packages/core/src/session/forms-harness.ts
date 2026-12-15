@@ -8,7 +8,7 @@ import type { ClockPort } from "../ports/clock.js";
 import type { HttpRequest, HttpResponse } from "../ports/http.js";
 import type { Logger } from "../telemetry/logger.js";
 import { createSessionEngine, type SessionEngineConfig } from "./create-session-engine.js";
-import type { SecureParts } from "./providers/secure-input.js";
+import type { CardParts } from "./providers/secure-input.js";
 
 export const json = (status: number, body: unknown): HttpResponse => ({
   status,
@@ -65,7 +65,7 @@ export function e2Body(...connectors: string[]): unknown {
   };
 }
 
-const CARD = markSensitive<SecureParts>({
+const CARD = markSensitive<CardParts>({
   cardNumber: "4242424242424242", // gitleaks:allow
   cardExpiry: { month: "12", year: "30" },
   cardCvc: "123",

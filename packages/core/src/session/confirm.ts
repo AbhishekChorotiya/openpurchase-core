@@ -57,7 +57,7 @@ export interface ConfirmOptions {
     // Visible ids the customer emptied on purpose (ids only): the engine does not refill them from a default.
     readonly cleared?: readonly FieldId[] | undefined;
     // Called once, before the refusal returns, with every field error in schema order (ids, codes and rule ids; never
-    // values) when a new card's form check refuses. Not called for a saved card, a success or a secure-field failure.
+    // values) when a new card's form check refuses. Not called for a saved card, a success or a card-field failure.
     // Synchronous: the caller collects the errors and shows them after `confirm` resolves.
     readonly onRefused?: ((errors: readonly FormError[]) => void) | undefined;
   };
@@ -90,7 +90,7 @@ export interface ConfirmDeps {
   readonly sdkOrigin?: string | undefined;
   // Compiles the extra billing and contact fields a connector requires (doc 24).
   readonly forms: FormsEngine;
-  // Text of a form field's failure; the secure card name keeps the generic `messages` text of the same code.
+  // Text of a form field's failure; the card name keeps the generic `messages` text of the same code.
   readonly formMessages?: ((code: "field_required" | "field_invalid") => string) | undefined;
 }
 
@@ -169,7 +169,7 @@ export async function runConfirm(
 
   async function confirmCard(): Promise<ConfirmResult> {
     const list = deps.getList();
-    // SECURITY: the form is checked before the secure card fields are read, so a refusal never costs a card collect.
+    // SECURITY: the form is checked before the card fields are read, so a refusal never costs a card collect.
     const form = await compileForm(list);
     if (form.error !== undefined) {
       return { status: "requires_payment_method", payment, error: form.error };
@@ -293,7 +293,7 @@ export async function runConfirm(
   }
 
   function collectMethod(list: PaymentMethodList | undefined): ReturnType<typeof collectNewCard> {
-    // SECURITY: a registry method has no secure input, so no frame is asked for anything.
+    // SECURITY: a registry method has no card input, so no frame is asked for anything.
     if (chosen.kind === "method") return Promise.resolve(collectRegistryMethod(chosen.row));
     const flowId = deps.nextId();
     const context = { secureInput, messages };

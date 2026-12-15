@@ -25,7 +25,7 @@ import {
   type CollectRequest,
   type FieldErrors,
   type SecureInputProvider,
-  type SecureParts,
+  type CardParts,
   toSecureFieldRef,
 } from "./providers/secure-input.js";
 import type { SessionFlowEvent } from "./session-machine.js";
@@ -34,7 +34,7 @@ import type { SessionSnapshot } from "./snapshot.js";
 
 const messages = (code: string): string => `msg:${code}`;
 
-const CARD: Sensitive<SecureParts> = markSensitive({
+const CARD: Sensitive<CardParts> = markSensitive({
   cardNumber: "4242424242424242", // gitleaks:allow
   cardExpiry: { month: "12", year: "30" },
   cardCvc: "123",
@@ -74,7 +74,7 @@ function fakeSnapshot(
 }
 
 function fakeSecureInput(
-  result: Result<Sensitive<SecureParts>, FieldErrors | OpError>,
+  result: Result<Sensitive<CardParts>, FieldErrors | OpError>,
 ): SecureInputProvider {
   return { collect: () => Promise.resolve(result) };
 }
@@ -905,7 +905,7 @@ describe("runConfirm", () => {
   });
 
   describe("collect request", () => {
-    function recordingInput(result: Result<Sensitive<SecureParts>, FieldErrors | OpError>) {
+    function recordingInput(result: Result<Sensitive<CardParts>, FieldErrors | OpError>) {
       const requests: CollectRequest[] = [];
       const provider: SecureInputProvider = {
         collect: (request) => {
@@ -937,7 +937,7 @@ describe("runConfirm", () => {
     it("sends the cardholder name to the gateway when the name element answered", async () => {
       const { provider } = recordingInput(
         ok(
-          markSensitive<SecureParts>({
+          markSensitive<CardParts>({
             cardNumber: "4242424242424242", // gitleaks:allow
             cardExpiry: { month: "12", year: "30" },
             cardCvc: "123",
@@ -991,7 +991,7 @@ describe("runConfirm", () => {
     });
 
     it("returns an internal_error value when the provider omitted a required part", async () => {
-      const { provider } = recordingInput(ok(markSensitive<SecureParts>({ cardCvc: "123" })));
+      const { provider } = recordingInput(ok(markSensitive<CardParts>({ cardCvc: "123" })));
       const result = await runConfirm(
         confirmDeps({ gateway: uncalledGateway(), secureInput: provider }).deps,
       );
@@ -1036,7 +1036,7 @@ describe("runConfirm", () => {
     });
     const cvcField = toSecureFieldRef("cvc-ref");
     const select = { savedPaymentMethodId: "tok_1", cvc: cvcField };
-    const cvcParts = markSensitive<SecureParts>({ cardCvc: "456" });
+    const cvcParts = markSensitive<CardParts>({ cardCvc: "456" });
     const succeeded = (): ReturnType<typeof stubGateway> =>
       stubGateway({
         confirmCard: () =>

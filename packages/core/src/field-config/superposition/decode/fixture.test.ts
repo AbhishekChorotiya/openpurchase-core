@@ -34,7 +34,7 @@ describe("recorded config", () => {
     expect(ids).toContain("customer.document_details.document_number");
   });
 
-  it("never decodes the secure card render types", () => {
+  it("never decodes the card render types", () => {
     expect(result.fields.filter((f) => f.id.startsWith("card."))).toEqual([]);
   });
 

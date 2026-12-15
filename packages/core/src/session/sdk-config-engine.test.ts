@@ -7,7 +7,7 @@ import type { ClockPort } from "../ports/clock.js";
 import type { HttpRequest, HttpResponse } from "../ports/http.js";
 import type { Logger } from "../telemetry/logger.js";
 import { createSessionEngine, type SessionEngineConfig } from "./create-session-engine.js";
-import type { SecureParts } from "./providers/secure-input.js";
+import type { CardParts } from "./providers/secure-input.js";
 import { FAKE_CONNECTORS, FAKE_IDS, SDK_CONFIG_BODY } from "./sdk-config-fixture.js";
 
 const CLIENT_SECRET = "pay_123_secret_abc"; // gitleaks:allow
@@ -255,7 +255,7 @@ describe("E2 in the session engine", () => {
   });
 
   it("does not block confirm for longer than the E2 wait while E2 is pending", async () => {
-    const card = markSensitive<SecureParts>({
+    const card = markSensitive<CardParts>({
       cardNumber: "4242424242424242", // gitleaks:allow
       cardExpiry: { month: "12", year: "30" },
       cardCvc: "123",

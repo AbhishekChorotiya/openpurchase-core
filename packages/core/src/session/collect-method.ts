@@ -13,7 +13,7 @@ import type {
   FieldErrors,
   SecureFieldRef,
   SecureInputProvider,
-  SecureParts,
+  CardParts,
 } from "./providers/secure-input.js";
 
 export interface CollectContext {
@@ -79,7 +79,7 @@ function toCollectError(
 }
 
 // SECURITY: reveals the collected values only to assemble the typed shape the request builder takes; they are marked again at once.
-function toCardDetails(parts: Sensitive<SecureParts>): Sensitive<CardDetails> | undefined {
+function toCardDetails(parts: Sensitive<CardParts>): Sensitive<CardDetails> | undefined {
   const { cardNumber, cardExpiry, cardCvc, cardholderName } = revealSensitive(parts);
   if (cardNumber === undefined || cardExpiry === undefined || cardCvc === undefined)
     return undefined;
@@ -93,7 +93,7 @@ function toCardDetails(parts: Sensitive<SecureParts>): Sensitive<CardDetails> | 
 }
 
 // SECURITY: see toCardDetails.
-function toCvc(parts: Sensitive<SecureParts>): Sensitive<string> | undefined {
+function toCvc(parts: Sensitive<CardParts>): Sensitive<string> | undefined {
   const { cardCvc } = revealSensitive(parts);
   return cardCvc === undefined ? undefined : markSensitive(cardCvc);
 }

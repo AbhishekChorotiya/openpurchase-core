@@ -215,7 +215,7 @@ function conditionsOnCountry(cac: CompiledCac): boolean {
   return has(cac.always) || [...cac.byMethod.values()].some(has);
 }
 
-// Card number, expiry and cvc are secure fields; the form never offers them (FieldKind in the builder).
+// Card number, expiry and cvc are card fields; the form never offers them (FieldKind in the builder).
 function withoutCardBases(flat: ReturnType<typeof evaluateCac>): FlatFieldsView {
   return {
     bases: () => flat.bases().filter((base) => !base.startsWith("card.")),

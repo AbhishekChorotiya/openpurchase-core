@@ -12,8 +12,8 @@ export {
   type FieldErrors,
   type SecureFieldRef,
   type SecureInputProvider,
-  type SecureParts,
-  type SecurePart,
+  type CardParts,
+  type CardPart,
   toSecureFieldRef,
   type ValidationCode,
 } from "./providers/secure-input.js";

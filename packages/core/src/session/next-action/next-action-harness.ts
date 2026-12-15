@@ -26,7 +26,7 @@ import type {
 } from "../../ports/next-action-presenter.js";
 import type { Logger } from "../../telemetry/logger.js";
 import { type ConfirmDeps, type ConfirmOptions, runConfirm } from "../confirm.js";
-import type { SecureParts } from "../providers/secure-input.js";
+import type { CardParts } from "../providers/secure-input.js";
 import type { SessionFlowEvent } from "../session-machine.js";
 import type { SessionSnapshot } from "../snapshot.js";
 
@@ -43,7 +43,7 @@ export const PAYMENT: PaymentSummary = {
   returnUrl: RETURN_URL,
 };
 
-const CARD = markSensitive<SecureParts>({
+const CARD = markSensitive<CardParts>({
   cardNumber: "4242424242424242", // gitleaks:allow
   cardExpiry: { month: "12", year: "30" },
   cardCvc: "123",

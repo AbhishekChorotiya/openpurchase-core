@@ -8,7 +8,7 @@ import { ok } from "../lib/result.js";
 import type { HttpRequest, HttpResponse } from "../ports/http.js";
 import type { NextActionHost } from "../ports/next-action-host.js";
 import type { Logger } from "../telemetry/logger.js";
-import type { SecureParts } from "./providers/secure-input.js";
+import type { CardParts } from "./providers/secure-input.js";
 import { createSessionEngine, type SessionEngineConfig } from "./create-session-engine.js";
 
 const noopLogger: Logger = {
@@ -315,7 +315,7 @@ describe("createSessionEngine", () => {
   });
 
   describe("confirm with a next action", () => {
-    const card = markSensitive<SecureParts>({
+    const card = markSensitive<CardParts>({
       cardNumber: "4242424242424242", // gitleaks:allow
       cardExpiry: { month: "12", year: "30" },
       cardCvc: "123",

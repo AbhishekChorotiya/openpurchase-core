@@ -1,6 +1,6 @@
 import type { FieldKind } from "../../../forms/types.js";
 
-// Render types of the card fields the secure fields own. They never appear in a schema.
+// Render types of the card fields the card elements own. They never appear in a schema.
 const EXCLUDED = new Set([
   "CardNumber",
   "CardExpiryMonth",

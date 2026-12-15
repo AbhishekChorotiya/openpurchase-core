@@ -1,4 +1,4 @@
-// Card shape collected from the secure input fields.
+// Card shape collected from the card input fields.
 export interface CardDetails {
   readonly number: string;
   readonly expiryMonth: string;

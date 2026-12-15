@@ -11,7 +11,7 @@ import {
 } from "./create-session-engine.js";
 import { markSensitive } from "../lib/sensitive.js";
 import { ok } from "../lib/result.js";
-import type { SecureParts } from "./providers/secure-input.js";
+import type { CardParts } from "./providers/secure-input.js";
 
 const NOW = 1_700_000_000_000;
 const HOUR = 3_600_000;
@@ -195,7 +195,7 @@ describe("refresh", () => {
 
   it("makes a vanished saved id unknown for the next confirm", async () => {
     const secureInput = {
-      collect: () => Promise.resolve(ok(markSensitive<SecureParts>({ cardCvc: "123" }))),
+      collect: () => Promise.resolve(ok(markSensitive<CardParts>({ cardCvc: "123" }))),
     };
     const { engine } = await start(sequence(listBody([savedItem("tok_1")]), listBody([])), {
       secureInput,
@@ -439,7 +439,7 @@ describe("refresh", () => {
       collect: () =>
         Promise.resolve(
           ok(
-            markSensitive<SecureParts>({
+            markSensitive<CardParts>({
               cardNumber: "4242424242424242", // gitleaks:allow
               cardExpiry: { month: "12", year: "30" },
               cardCvc: "123",
