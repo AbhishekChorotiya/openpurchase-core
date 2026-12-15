@@ -147,7 +147,7 @@ export function createFormsEngine(deps: FormsEngineDeps): FormsEngine {
     const compiled = planForm({
       specs: result.specs,
       paymentMethodType: request.paymentMethod,
-      requiresSecureCardFields: isCard(request),
+      requiresCardFields: isCard(request),
       prefill,
       values: request.values,
       dependsOnCountry: COUNTRY_FIELD,
@@ -178,7 +178,7 @@ function emptyForm(request: FormRequest): CompiledForm {
   return planForm({
     specs: [],
     paymentMethodType: request.paymentMethod,
-    requiresSecureCardFields: isCard(request),
+    requiresCardFields: isCard(request),
     prefill: { get: () => undefined, has: () => false },
     intentHasEmail: false,
     diagnostics: zeroDiagnostics(),

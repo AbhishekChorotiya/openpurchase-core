@@ -119,7 +119,7 @@ export interface PaymentSession {
   /** The customer's saved payment methods, masked. Empty for a guest or a customer without any. */
   readonly savedPaymentMethods: readonly SavedPaymentMethod[];
   /**
-   * Creates the secure input elements (the card element and the split card fields) for this session.
+   * Creates the card elements (the card element and the split card fields) for this session.
    * Every call returns the same instance. With `options` it applies them like `elements.update(options)`;
    * without, it leaves the current appearance and locale alone.
    * @throws IntegrationError `invalid_option` when the options are malformed or too large
@@ -153,7 +153,7 @@ export interface PaymentSession {
   ): Promise<FormSchema>;
   /**
    * Checks `values` against the fields of `getFormSchema()` and returns every error by field id; empty means valid.
-   * Does not check the secure card fields, so no errors does not mean `confirm()` succeeds. With
+   * Does not check the card fields, so no errors does not mean `confirm()` succeeds. With
    * `savedPaymentMethodId` the errors are advisory.
    * @since 0.1.0
    * @throws IntegrationError `unknown_payment_method`, `session_destroyed` or `invalid_option`

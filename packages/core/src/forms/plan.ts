@@ -31,7 +31,7 @@ export interface PlanInput {
   /** Specs from a field-config provider. */
   readonly specs: readonly FieldSpec[];
   readonly paymentMethodType: string;
-  readonly requiresSecureCardFields: boolean;
+  readonly requiresCardFields: boolean;
   readonly prefill: PrefillSource;
   /** True when the intent already carries a root `email`: a root `email` target is then never written (C11). */
   readonly intentHasEmail: boolean;
@@ -141,7 +141,7 @@ export function planForm(input: PlanInput): CompiledForm {
   const schema: FormSchema = {
     version: 1,
     paymentMethodType: input.paymentMethodType,
-    requiresSecureCardFields: input.requiresSecureCardFields,
+    requiresCardFields: input.requiresCardFields,
     ...(dependsOnCountry !== undefined ? { dependsOnCountry } : {}),
     fields: visible.map((p) => p.field),
   };

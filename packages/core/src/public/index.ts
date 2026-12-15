@@ -52,8 +52,8 @@ export type {
   PaymentElementChangeEvent,
   PaymentElementOptions,
   PaymentElementUpdateOptions,
-  SecureFieldElement,
-  SecureFieldType,
+  FrameElement,
+  CardFieldType,
   WalletType,
 } from "./elements.js";
 export type {

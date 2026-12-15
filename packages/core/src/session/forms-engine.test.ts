@@ -467,7 +467,7 @@ describe("createFormsEngine for a registry method", () => {
     ]);
     expect(compiled.schema).toMatchObject({
       paymentMethodType: "ideal",
-      requiresSecureCardFields: false,
+      requiresCardFields: false,
     });
   });
 
@@ -484,7 +484,7 @@ describe("createFormsEngine for a registry method", () => {
     const compiled = await unknown.engine.compile(
       request({ paymentMethod: "blik", category: "bank_redirect" }),
     );
-    expect(compiled.schema.requiresSecureCardFields).toBe(false);
+    expect(compiled.schema.requiresCardFields).toBe(false);
     // Another category's row of the same type name is not the method either.
     await unlisted.engine.compile(request({ paymentMethod: "ideal", category: "wallet" }));
     expect([...unlisted.requests, ...unknown.requests]).toEqual([]);

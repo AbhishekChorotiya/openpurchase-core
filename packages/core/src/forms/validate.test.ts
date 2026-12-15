@@ -101,7 +101,7 @@ describe("validateForm", () => {
   const schema: FormSchema = {
     version: 1,
     paymentMethodType: "card",
-    requiresSecureCardFields: true,
+    requiresCardFields: true,
     fields: [
       field({ id: "a" }),
       field({ id: "b", kind: "email", maxLength: 100, rules: [{ rule: "email" }] }),

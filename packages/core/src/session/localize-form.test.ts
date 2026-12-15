@@ -8,7 +8,7 @@ import { type FormLabels, localizeFormSchema, localizeProjectionSchema } from ".
 const schema: InternalFormSchema = {
   version: 1,
   paymentMethodType: "card",
-  requiresSecureCardFields: true,
+  requiresCardFields: true,
   complete: true,
   dependsOnCountry: "billing.address.country",
   fields: [

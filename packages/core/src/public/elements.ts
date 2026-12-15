@@ -1,4 +1,4 @@
-// Public types for secure input elements (the card element and the split card fields) and their factory.
+// Public types for card elements (the card element and the split card fields) and their factory.
 import type { OpErrorCode } from "../errors/codes.js";
 import type { ElementsOptions } from "./appearance.js";
 import type { CardBrand } from "./card-brand.js";
@@ -93,10 +93,10 @@ export type CardNumberUpdateOptions = ElementUpdateOptions<CardNumberOptions>;
 export type CardElementUpdateOptions = ElementUpdateOptions<CardElementOptions>;
 
 /**
- * A secure input rendered in an SDK-origin iframe.
+ * A field rendered in an SDK-origin iframe.
  * @since 0.1.0
  */
-export interface SecureFieldElement<TChange, TUpdate = CardFieldUpdateOptions> {
+export interface FrameElement<TChange, TUpdate = CardFieldUpdateOptions> {
   /**
    * Shows the element inside `target`.
    * @param target - a CSS selector or an element
@@ -249,22 +249,19 @@ export type PaymentElementUpdateOptions = ElementUpdateOptions<
 >;
 
 /** One of the split card fields: `cardNumber`, `cardExpiry`, `cardCvc` or `cardholderName`. */
-export type CardFieldElement = SecureFieldElement<CardFieldChangeEvent>;
+export type CardFieldElement = FrameElement<CardFieldChangeEvent>;
 
 /** The `cardNumber` field. */
-export type CardNumberElement = SecureFieldElement<CardFieldChangeEvent, CardNumberUpdateOptions>;
+export type CardNumberElement = FrameElement<CardFieldChangeEvent, CardNumberUpdateOptions>;
 
 /** The combined card number, expiry and security code field. */
-export type CardElement = SecureFieldElement<CardElementChangeEvent, CardElementUpdateOptions>;
+export type CardElement = FrameElement<CardElementChangeEvent, CardElementUpdateOptions>;
 
 /** The billing address element, rendered by the SDK in its own iframe. */
-export type AddressElement = SecureFieldElement<
-  AddressElementChangeEvent,
-  AddressElementUpdateOptions
->;
+export type AddressElement = FrameElement<AddressElementChangeEvent, AddressElementUpdateOptions>;
 
 /** The payment element: the payment's methods, saved cards and each method's fields, rendered by the SDK in its own iframe. */
-export interface PaymentElement extends SecureFieldElement<
+export interface PaymentElement extends FrameElement<
   PaymentElementChangeEvent,
   PaymentElementUpdateOptions
 > {
@@ -346,12 +343,12 @@ export interface ExpressCheckoutElement {
 }
 
 /** Card element types a session can create. */
-export type SecureFieldType = "card" | "cardNumber" | "cardExpiry" | "cardCvc" | "cardholderName";
+export type CardFieldType = "card" | "cardNumber" | "cardExpiry" | "cardCvc" | "cardholderName";
 
 /** Every element type a session can create. */
-export type ElementType = SecureFieldType | "address" | "payment" | "expressCheckout";
+export type ElementType = CardFieldType | "address" | "payment" | "expressCheckout";
 
-/** Creates the secure input elements of one session. */
+/** Creates the card elements of one session. */
 export interface Elements {
   /**
    * Changes how the session's elements look or which language they use. An omitted key stays as it is,

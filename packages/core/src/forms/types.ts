@@ -68,7 +68,7 @@ export interface FormSchema {
   readonly version: 1;
   /** SDK payment method type, e.g. `card`. */
   readonly paymentMethodType: string;
-  readonly requiresSecureCardFields: boolean;
+  readonly requiresCardFields: boolean;
   /** Set when the form has a visible country field or the provider reports that country changes its result. */
   readonly dependsOnCountry?: FieldId;
   readonly fields: readonly FormField[];

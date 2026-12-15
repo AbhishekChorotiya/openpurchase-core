@@ -310,7 +310,7 @@ function emptySchema(paymentMethodType: string): InternalFormSchema {
   return {
     version: 1,
     paymentMethodType,
-    requiresSecureCardFields: paymentMethodType === "card",
+    requiresCardFields: paymentMethodType === "card",
     complete: true,
     fields: [],
   };

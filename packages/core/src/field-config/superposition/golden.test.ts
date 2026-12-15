@@ -79,7 +79,7 @@ function compile(
   return planForm({
     specs: merged.specs,
     paymentMethodType: "card",
-    requiresSecureCardFields: true,
+    requiresCardFields: true,
     prefill: prefillOf(prefill),
     intentHasEmail: Object.hasOwn(prefill, "email"),
     values: values === undefined ? undefined : sensitiveRecord(values),

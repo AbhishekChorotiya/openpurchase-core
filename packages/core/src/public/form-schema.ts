@@ -69,8 +69,8 @@ export interface FormField {
 export interface FormSchema {
   readonly version: 1;
   readonly paymentMethodType: PaymentMethodType;
-  /** True for `card`: card data is collected only by the secure card elements, never by these fields. */
-  readonly requiresSecureCardFields: boolean;
+  /** True for `card`: card data is collected only by the card elements, never by these fields. */
+  readonly requiresCardFields: boolean;
   /**
    * False when the field configuration was unavailable or still loading when the schema was built.
    * Show a retry and call `getFormSchema` again; `confirm()` may still refuse with `field_required`.

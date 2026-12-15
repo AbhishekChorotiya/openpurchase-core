@@ -10,7 +10,7 @@ function compile(specs: FieldSpec[], prefill: Record<string, string> = {}): Comp
   return planForm({
     specs,
     paymentMethodType: "card",
-    requiresSecureCardFields: true,
+    requiresCardFields: true,
     prefill: prefillOf(prefill),
     intentHasEmail: Object.hasOwn(prefill, "email"),
     diagnostics: ZERO_DIAGNOSTICS,

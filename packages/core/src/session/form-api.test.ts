@@ -32,7 +32,7 @@ describe("formSchema", () => {
     expect(schema).toMatchObject({
       version: 1,
       paymentMethodType: "card",
-      requiresSecureCardFields: true,
+      requiresCardFields: true,
       complete: true,
       dependsOnCountry: "billing.address.country",
     });
@@ -243,7 +243,7 @@ describe("formProjection of a method", () => {
     const { schema } = await engine.formProjection(method("ideal", "bank_redirect"));
     expect(schema).toMatchObject({
       paymentMethodType: "ideal",
-      requiresSecureCardFields: false,
+      requiresCardFields: false,
       complete: true,
       fields: [],
     });
@@ -430,7 +430,7 @@ describe("non-card methods", () => {
       });
       expect(schema).toMatchObject({
         paymentMethodType: type,
-        requiresSecureCardFields: false,
+        requiresCardFields: false,
         complete: true,
       });
       expect(ids(schema)).toEqual(ids(projected));

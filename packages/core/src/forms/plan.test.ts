@@ -13,7 +13,7 @@ function plan(
   return planForm({
     specs,
     paymentMethodType: "card",
-    requiresSecureCardFields: true,
+    requiresCardFields: true,
     prefill: prefillOf(prefill),
     intentHasEmail: Object.hasOwn(prefill, "email"),
     diagnostics: ZERO_DIAGNOSTICS,

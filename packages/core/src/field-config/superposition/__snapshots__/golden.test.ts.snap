@@ -1007,7 +1007,7 @@ exports[`golden schemas (recorded config) > bankofamerica collects the root emai
     },
   ],
   "paymentMethodType": "card",
-  "requiresSecureCardFields": true,
+  "requiresCardFields": true,
   "version": 1,
 }
 `;
@@ -2022,7 +2022,7 @@ exports[`golden schemas (recorded config) > cybersource in the US 1`] = `
     },
   ],
   "paymentMethodType": "card",
-  "requiresSecureCardFields": true,
+  "requiresCardFields": true,
   "version": 1,
 }
 `;
@@ -2098,7 +2098,7 @@ exports[`golden schemas (recorded config) > stripe only asks for the two name fi
     },
   ],
   "paymentMethodType": "card",
-  "requiresSecureCardFields": true,
+  "requiresCardFields": true,
   "version": 1,
 }
 `;
@@ -3143,7 +3143,7 @@ exports[`golden schemas (recorded config) > the full union in the US has the ema
     },
   ],
   "paymentMethodType": "card",
-  "requiresSecureCardFields": true,
+  "requiresCardFields": true,
   "version": 1,
 }
 `;
