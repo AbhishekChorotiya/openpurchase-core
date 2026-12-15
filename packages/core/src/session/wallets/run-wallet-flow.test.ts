@@ -134,6 +134,17 @@ describe("runWalletFlow", () => {
     ]);
   });
 
+  it("keeps the sheet's hold after a decline that leaves the sheet open, and ends it at a final answer", async () => {
+    const declined = paymentUpdate({ status: "requires_payment_method", declineMessage: "x" });
+    const { run, replies, closes, confirmCalls } = setup({
+      confirmCard: () => Promise.resolve(ok(declined)),
+    });
+    await run();
+    expect(replies).toMatchObject([{ error: { reason: "PAYMENT_DATA_INVALID" } }]);
+    expect(closes()).toBe(0);
+    expect(confirmCalls).toHaveLength(1);
+  });
+
   it("closes the sheet with SUCCESS before a next action runs, then reports the real result", async () => {
     const needsAction: PaymentUpdate = {
       ...paymentUpdate({ status: "requires_customer_action" }),

@@ -92,7 +92,7 @@ export interface ConfirmDeps {
   // The loaded list, for what the public snapshot hides (wire types, mandate and guest flags).
   readonly getList: () => PaymentMethodList | undefined;
   readonly isRefreshing: () => boolean;
-  // A wallet sheet is open: a merchant confirm waits for it, like for any running flow.
+  // A wallet sheet is open: a merchant confirm waits for it, like for any running flow. The sheet's own payment is not a merchant confirm.
   readonly isSheetOpen?: (() => boolean) | undefined;
   readonly nextId: () => string;
   readonly secureInput: SecureInputProvider | undefined;
@@ -135,7 +135,7 @@ export async function runConfirm(
 ): Promise<ConfirmResult> {
   const { snapshot, send, gateway, secureInput, device, clock, messages, logger, host } = deps;
   const { state, payment, paymentMethods, savedPaymentMethods } = snapshot.getState();
-  const isBlocked = deps.isRefreshing() || deps.isSheetOpen?.() === true;
+  const isBlocked = deps.isRefreshing() || (wallet === undefined && deps.isSheetOpen?.() === true);
   const earlyResult = checkConfirmState(state, isBlocked, payment, messages);
   if (earlyResult !== undefined) return earlyResult;
   // Checked before `flow.start`, against the current snapshot, so a bad choice never flickers `busy`.

@@ -6,7 +6,7 @@ import { markSensitive } from "../../lib/sensitive.js";
 import { spec } from "../../forms/test-helpers.js";
 import type { GooglePayAuthorization } from "./google-authorization.js";
 import { createWallets, type SheetOptions, type Wallets } from "./create-wallets.js";
-import { createSheetLock } from "./sheet-lock.js";
+import { createSheetLock, MAX_SHEET_HOLD_MS } from "./sheet-lock.js";
 import {
   createConfirmFixture,
   deferred,
@@ -81,6 +81,28 @@ describe("createWallets", () => {
     await flush();
     expect(e3Calls).toBe(1);
     expect(await sheetOf(wallets)).toMatchObject({ status: "ready" });
+  });
+
+  it("asks E3 only for the wallets the caller enabled, and for none when the list is empty", async () => {
+    const requested: (readonly string[])[] = [];
+    const fixture = createConfirmFixture({
+      loadSessionTokens: (input) => {
+        requested.push(input.wallets);
+        return Promise.resolve(ok(tokensOf(googleEntryBody)));
+      },
+    });
+    const wallets = createWallets({
+      confirm: fixture.confirm,
+      lock: createSheetLock(fixture.clock),
+      publishableKey: "pk_snd_123",
+      walletEnvironment: "test",
+    });
+    wallets.prepare([]);
+    await flush();
+    expect(requested).toEqual([]);
+    wallets.prepare(["paypal"]);
+    await flush();
+    expect(requested).toEqual([["paypal"]]);
   });
 
   it("builds the sheet from the charge total and tells which contacts it collects", async () => {
@@ -278,6 +300,37 @@ describe("createWallets", () => {
         { reply: () => undefined, signal: new AbortController().signal, flow: () => undefined },
       ),
     ).toMatchObject({ kind: "refused", error: { code: "wallet_amount_mismatch" } });
+  });
+
+  it("keeps a merchant confirm refused while a declined sheet stays open, until its cancel or the hold cap", async () => {
+    const declined = paymentUpdate({ status: "requires_payment_method", declineMessage: "x" });
+    const { wallets, lock, clock } = await ready({
+      confirmCard: () => Promise.resolve(ok(declined)),
+    });
+    const issued = await sheetOf(wallets);
+    if (issued.status !== "ready") throw new Error("expected a sheet");
+    const port = {
+      reply: () => undefined,
+      signal: new AbortController().signal,
+      flow: () => undefined,
+    };
+    const input = {
+      wallet: "google_pay" as const,
+      sheetId: issued.sheet.id,
+      authorization: markSensitive(AUTHORIZATION),
+    };
+    wallets.openSheet("google_pay");
+    await wallets.authorize(input, port);
+    expect(lock.isOpen()).toBe(true);
+    // The retry in the same sheet is not blocked by the hold it belongs to.
+    expect(await wallets.authorize(input, port)).toMatchObject({ kind: "result" });
+    expect(lock.isOpen()).toBe(true);
+    wallets.closeSheet("google_pay", "cancelled");
+    expect(lock.isOpen()).toBe(false);
+    wallets.openSheet("google_pay");
+    await wallets.authorize(input, port);
+    clock.advance(MAX_SHEET_HOLD_MS);
+    expect(lock.isOpen()).toBe(false);
   });
 
   it("logs counts and enums only: never a connector name", async () => {

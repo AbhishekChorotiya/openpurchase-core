@@ -196,7 +196,11 @@ export function createWallets(deps: {
     },
     authorize: (input, port) =>
       runWalletFlow(
-        { confirm, issued: (sheetId) => issued.get(sheetId), closeSheet: lock.close },
+        {
+          confirm,
+          issued: (sheetId) => issued.get(sheetId),
+          closeSheet: lock.close,
+        },
         input,
         port,
       ),

@@ -65,6 +65,13 @@ test("catalogs name every supported method and the consent and mandate messages"
   assert.ok(en["payment.merchant.fallback"]);
 });
 
+test("catalogs carry the wallet sheet's labels, with no arguments", () => {
+  for (const line of ["total", "subtotal", "shipping", "tax", "failed", "unknown"]) {
+    const key = `payment.wallet.sheet.${line}`;
+    for (const catalog of [en, ar]) assert.deepEqual(argumentsOf(catalog[key]), [], key);
+  }
+});
+
 test("bank labels cover every listed bank code, with lower snake_case codes and non-empty names", () => {
   for (const code of LISTED_BANKS) assert.ok(banks[code], code);
   for (const [code, name] of Object.entries(banks)) {

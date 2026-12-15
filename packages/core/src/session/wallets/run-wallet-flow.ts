@@ -58,7 +58,7 @@ export interface IssuedSheet {
 export interface WalletFlowDeps {
   readonly confirm: ConfirmDeps;
   readonly issued: (sheetId: string) => IssuedSheet | undefined;
-  // The authorization ends the sheet's hold; from here the session is `busy`.
+  // Ends the sheet's hold. Called with the sheet's final answer; a decline that keeps the sheet open keeps the hold.
   readonly closeSheet: () => void;
 }
 
@@ -74,13 +74,17 @@ export async function runWalletFlow(
     if (isReplied) return;
     isReplied = true;
     port.reply(completion);
+    // Google keeps the sheet open after PAYMENT_DATA_INVALID so the customer can retry, and a merchant confirm must
+    // stay refused meanwhile; the sheet's cancel, the link closing or the hold cap end that hold.
+    const isRetry =
+      completion.transactionState === "ERROR" && completion.error.reason === "PAYMENT_DATA_INVALID";
+    if (!isRetry) deps.closeSheet();
   };
   const refuse = (code: OpErrorCode, isRetryable = true): WalletFlowOutcome => {
     reply(googleError(code, messages));
     return { kind: "refused", error: toOpError(code, messages, { isRetryable }) };
   };
 
-  deps.closeSheet();
   const { state, payment } = snapshot.getState();
   if (state === "destroyed") return refuse("wallet_unavailable", false);
   if (state === "expired") return refuse("session_expired", false);

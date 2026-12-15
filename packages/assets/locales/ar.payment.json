@@ -29,5 +29,11 @@
   "payment.consent.save.method": "حفظ {method} لمدفوعات مستقبلية إلى {merchant}",
   "payment.consent.save.partial": "حفظ {method} لمدفوعات مستقبلية إلى {merchant}، حيثما كان ذلك مدعومًا",
   "payment.mandate.card": "بإتمام الدفع، تفوّض {merchant} بخصم المبلغ من هذه البطاقة الآن وبحفظها للمدفوعات المستقبلية التي توافق عليها.",
-  "payment.mandate.method": "بإتمام الدفع، تفوّض {merchant} بخصم المبلغ عبر {method} الآن وبحفظها للمدفوعات المستقبلية التي توافق عليها."
+  "payment.mandate.method": "بإتمام الدفع، تفوّض {merchant} بخصم المبلغ عبر {method} الآن وبحفظها للمدفوعات المستقبلية التي توافق عليها.",
+  "payment.wallet.sheet.total": "الإجمالي",
+  "payment.wallet.sheet.subtotal": "المجموع الفرعي",
+  "payment.wallet.sheet.shipping": "الشحن",
+  "payment.wallet.sheet.tax": "الضريبة",
+  "payment.wallet.sheet.failed": "فشلت عملية الدفع. حاول مرة أخرى.",
+  "payment.wallet.sheet.unknown": "تعذر التأكد مما إذا تمت عملية الدفع. تحقق من طلبك قبل أن تدفع مرة أخرى."
 }
