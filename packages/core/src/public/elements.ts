@@ -277,11 +277,79 @@ export interface PaymentElement extends SecureFieldElement<
   collapse(): void;
 }
 
+/** Wallets the express checkout element can offer. */
+export type WalletType = "google_pay" | "apple_pay" | "paypal";
+
+/**
+ * Options of `elements.create('expressCheckout')`.
+ * @since 0.1.0
+ */
+export interface ExpressCheckoutElementOptions {
+  /** `'hide'` removes a wallet's button. A wallet that is not listed is shown when it is available. */
+  readonly wallets?: Partial<Record<WalletType, "show" | "hide">>;
+  /** Shows these wallets first, in this order. */
+  readonly order?: readonly WalletType[];
+  /** How the wallet buttons look. */
+  readonly buttons?: {
+    /** Button height in pixels, 40 to 55. */
+    readonly height?: number;
+    /** Label of the button. Defaults to `'plain'`. */
+    readonly type?: "plain" | "buy" | "pay" | "checkout";
+    /** Defaults to `'auto'`, which follows the page's color scheme. */
+    readonly theme?: "auto" | "dark" | "light";
+  };
+}
+
+/**
+ * Payload of the express checkout element's `ready` event.
+ * @since 0.1.0
+ */
+export interface ExpressCheckoutReadyEvent {
+  /** The wallets that can pay here and now, in display order. Empty when none can. */
+  readonly wallets: readonly WalletType[];
+}
+
+/**
+ * Options of `update()` on the express checkout element, each optional.
+ * @since 0.1.0
+ */
+export type ExpressCheckoutUpdateOptions = ElementUpdateOptions<ExpressCheckoutElementOptions>;
+
+/**
+ * Wallet buttons rendered on your page inside a closed shadow root. The wallet scripts run in your page's realm, so
+ * your Content Security Policy must allow them; see the integration guide.
+ * @since 0.1.0
+ */
+export interface ExpressCheckoutElement {
+  /**
+   * Shows the element inside `target`.
+   * @param target - a CSS selector or an element
+   * @throws IntegrationError `mount_target_not_found` or `element_destroyed`
+   */
+  mount(target: string | MountTarget): void;
+  /** Removes the element from the page. `mount()` shows it again. */
+  unmount(): void;
+  /** Removes the element for good, so the session can create another. */
+  destroy(): void;
+  /**
+   * Changes the options without recreating the element. An omitted key stays as it is, a key set to `undefined`
+   * goes back to its default, and `{}` does nothing.
+   * @throws IntegrationError `invalid_option` for an unknown key or a wrong type, `element_destroyed` after `destroy()`
+   */
+  update(options: ExpressCheckoutUpdateOptions): void;
+  /** Moves focus to the first wallet button. */
+  focus(): void;
+  /** Removes focus from the element. */
+  blur(): void;
+  /** Fires once the wallets are known, with the ones that can pay. Returns a function that removes the listener. */
+  on(type: "ready", listener: (event: ExpressCheckoutReadyEvent) => void): () => void;
+}
+
 /** Card element types a session can create. */
 export type SecureFieldType = "card" | "cardNumber" | "cardExpiry" | "cardCvc" | "cardholderName";
 
 /** Every element type a session can create. */
-export type ElementType = SecureFieldType | "address" | "payment";
+export type ElementType = SecureFieldType | "address" | "payment" | "expressCheckout";
 
 /** Creates the secure input elements of one session. */
 export interface Elements {
@@ -338,4 +406,12 @@ export interface Elements {
    * @since 0.1.0
    */
   create(type: "payment", options?: PaymentElementOptions): PaymentElement;
+  /**
+   * Creates the express checkout element: one-tap wallet buttons (Google Pay) that confirm the payment themselves.
+   * A session has at most one, and it can be combined with every other element.
+   * @throws IntegrationError `element_conflict` when the session already has an express checkout element,
+   * `invalid_option` for an unknown key or a value of the wrong kind
+   * @since 0.1.0
+   */
+  create(type: "expressCheckout", options?: ExpressCheckoutElementOptions): ExpressCheckoutElement;
 }

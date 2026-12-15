@@ -42,6 +42,10 @@ export type {
   CardNumberUpdateOptions,
   Elements,
   ElementType,
+  ExpressCheckoutElement,
+  ExpressCheckoutElementOptions,
+  ExpressCheckoutReadyEvent,
+  ExpressCheckoutUpdateOptions,
   ElementUpdateOptions,
   MountTarget,
   PaymentElement,
@@ -50,6 +54,7 @@ export type {
   PaymentElementUpdateOptions,
   SecureFieldElement,
   SecureFieldType,
+  WalletType,
 } from "./elements.js";
 export type {
   FieldId,
