@@ -5,7 +5,9 @@ import { ok } from "../../lib/result.js";
 import { markSensitive } from "../../lib/sensitive.js";
 import { spec } from "../../forms/test-helpers.js";
 import type { GooglePayAuthorization } from "./google-authorization.js";
+import { runConfirm } from "../confirm.js";
 import { createWallets, type SheetOptions, type Wallets } from "./create-wallets.js";
+import { HOLD_MS } from "./run-wallet-flow.js";
 import { createSheetLock, MAX_SHEET_HOLD_MS } from "./sheet-lock.js";
 import {
   createConfirmFixture,
@@ -45,15 +47,16 @@ async function ready(
       (() => Promise.resolve(ok(tokensOf({ ...googleEntryBody, ...over.entry })))),
   });
   const lock = createSheetLock(fixture.clock);
+  const confirm = { ...fixture.confirm, isSheetOpen: lock.isOpen };
   const wallets = createWallets({
-    confirm: { ...fixture.confirm, isSheetOpen: lock.isOpen },
+    confirm,
     lock,
     publishableKey: over.publishableKey ?? "pk_snd_123",
     walletEnvironment: over.walletEnvironment ?? "test",
   });
   wallets.prepare(["google_pay"]);
   await flush();
-  return { ...fixture, wallets, lock };
+  return { ...fixture, confirm, wallets, lock };
 }
 
 const sheetOf = async (wallets: Wallets, wallet = "google_pay" as const) =>
@@ -269,6 +272,7 @@ describe("createWallets", () => {
       reply: () => undefined,
       signal: new AbortController().signal,
       flow: () => undefined,
+      held: () => undefined,
     };
     const authorization = markSensitive(AUTHORIZATION);
     expect(
@@ -297,7 +301,12 @@ describe("createWallets", () => {
           sheetId: old.sheet.id,
           authorization: markSensitive(AUTHORIZATION),
         },
-        { reply: () => undefined, signal: new AbortController().signal, flow: () => undefined },
+        {
+          reply: () => undefined,
+          signal: new AbortController().signal,
+          flow: () => undefined,
+          held: () => undefined,
+        },
       ),
     ).toMatchObject({ kind: "refused", error: { code: "wallet_amount_mismatch" } });
   });
@@ -313,6 +322,7 @@ describe("createWallets", () => {
       reply: () => undefined,
       signal: new AbortController().signal,
       flow: () => undefined,
+      held: () => undefined,
     };
     const input = {
       wallet: "google_pay" as const,
@@ -376,5 +386,110 @@ describe("createWallets", () => {
     });
     wallets.prepare(["google_pay"]);
     expect(e3Calls).toBe(0);
+  });
+
+  describe("manual confirmation", () => {
+    const manualOptions: SheetOptions = { ...OPTIONS, confirmation: "manual" };
+
+    async function held() {
+      const harness = await ready();
+      const issued = await harness.wallets.sheet("google_pay", manualOptions);
+      if (issued.status !== "ready") throw new Error("expected a sheet");
+      harness.wallets.openSheet("google_pay");
+      const authorized: string[] = [];
+      let holdId = "";
+      const running = harness.wallets.authorize(
+        {
+          wallet: "google_pay",
+          sheetId: issued.sheet.id,
+          authorization: markSensitive(AUTHORIZATION),
+        },
+        {
+          reply: () => undefined,
+          signal: new AbortController().signal,
+          flow: () => undefined,
+          held: (id) => {
+            authorized.push("held");
+            holdId = id;
+          },
+        },
+      );
+      await flush();
+      return { ...harness, issued: issued.sheet, running, authorized, holdId: () => holdId };
+    }
+
+    it("builds a sheet with no callback intent, and the auto sheet keeps its intent", async () => {
+      const { wallets } = await ready();
+      const manual = await wallets.sheet("google_pay", manualOptions);
+      const auto = await wallets.sheet("google_pay", OPTIONS);
+      expect(manual).toMatchObject({
+        status: "ready",
+        sheet: { request: { callbackIntents: [] } },
+      });
+      expect(auto).toMatchObject({
+        status: "ready",
+        sheet: { request: { callbackIntents: ["PAYMENT_AUTHORIZATION"] } },
+      });
+    });
+
+    it("refuses a plain confirm while held, and resumes only on the explicit call", async () => {
+      const { wallets, confirm, running, authorized, confirmCalls, lock, holdId } = await held();
+      expect(authorized).toEqual(["held"]);
+      expect(lock.isOpen()).toBe(true);
+      await expect(runConfirm(confirm)).rejects.toMatchObject({ code: "flow_in_progress" });
+      expect(confirmCalls).toHaveLength(0);
+      expect(await wallets.resume("hold_other", {})).toMatchObject({
+        status: "requires_payment_method",
+      });
+      expect(lock.isOpen()).toBe(true);
+      const resumed = wallets.resume(holdId(), {});
+      expect(await resumed).toMatchObject({ status: "succeeded" });
+      expect(await running).toMatchObject({ kind: "result", isResumed: true });
+      expect(confirmCalls).toHaveLength(1);
+      expect(lock.isOpen()).toBe(false);
+    });
+
+    it("returns a retryable value, not a throw, for a resume without a hold", async () => {
+      const { wallets } = await ready();
+      expect(await wallets.resume("hold_1", {})).toMatchObject({
+        status: "requires_payment_method",
+        error: { code: "wallet_cancelled", isRetryable: true },
+      });
+    });
+
+    it("does not let a refused second click's cancel release the held lock", async () => {
+      const { wallets, lock, running, holdId } = await held();
+      wallets.closeSheet("google_pay", "cancelled");
+      expect(lock.isOpen()).toBe(true);
+      await wallets.resume(holdId(), {});
+      await running;
+    });
+
+    it("ends the hold at expiry, nothing charged, and a later resume gets the value", async () => {
+      const { wallets, clock, running, confirmCalls, lock, holdId } = await held();
+      clock.advance(HOLD_MS);
+      expect(await running).toEqual({ kind: "expired" });
+      expect(lock.isOpen()).toBe(false);
+      expect(await wallets.resume(holdId(), {})).toMatchObject({
+        status: "requires_payment_method",
+        error: { isRetryable: true },
+      });
+      expect(confirmCalls).toHaveLength(0);
+    });
+
+    it("ends the hold when the session's wallets are disposed", async () => {
+      const { wallets, running, confirmCalls, lock, holdId } = await held();
+      wallets.dispose();
+      expect(await running).toMatchObject({ kind: "refused" });
+      expect(lock.isOpen()).toBe(false);
+      expect(await wallets.resume(holdId(), {})).toMatchObject({
+        status: "requires_payment_method",
+      });
+      expect(confirmCalls).toHaveLength(0);
+    });
+
+    it("keeps the hold below the sheet lock's cap", () => {
+      expect(HOLD_MS).toBeLessThan(MAX_SHEET_HOLD_MS);
+    });
   });
 });

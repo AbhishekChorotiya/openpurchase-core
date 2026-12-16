@@ -80,6 +80,19 @@ const BILLING: FormWrite[] = [
   w(["payment_method_data", "billing", "email"], "jane@example.test"),
 ];
 
+// What `collect` writes for a Google Pay sheet: the email, the billing address and the shipping address, with names.
+const COLLECTED: FormWrite[] = [
+  w(["email"], "jane@example.test"),
+  w(["payment_method_data", "billing", "address", "first_name"], "Jane"),
+  w(["payment_method_data", "billing", "address", "last_name"], "Doe"),
+  w(["payment_method_data", "billing", "address", "line1"], "1 Main St"),
+  w(["payment_method_data", "billing", "address", "country"], "us"),
+  w(["shipping", "address", "first_name"], "Jo"),
+  w(["shipping", "address", "last_name"], "Ship"),
+  w(["shipping", "address", "line1"], "2 Ship Rd"),
+  w(["shipping", "address", "country"], "de"),
+];
+
 const OUTSIDE_BILLING: FormWrite[] = [
   w(["shipping", "address", "city"], "Berlin"),
   w(["shipping", "phone", "number"], "123456"),
@@ -154,6 +167,11 @@ const CASES: Case[] = [
   ],
   ["google pay", { method: GOOGLE_PAY }],
   ["google pay with billing", { method: GOOGLE_PAY, form: BILLING }],
+  ["google pay with collected contacts", { method: GOOGLE_PAY, form: COLLECTED }],
+  [
+    "google pay with collected contacts and an intent email",
+    { method: GOOGLE_PAY, form: COLLECTED, intent: { ...PLAIN, hasEmail: true } },
+  ],
   ["guest, setup mandate", { intent: { ...PLAIN, paymentType: "setup_mandate", isGuest: true } }],
   ["recurring mandate", { intent: { ...PLAIN, paymentType: "recurring_mandate" } }],
   [

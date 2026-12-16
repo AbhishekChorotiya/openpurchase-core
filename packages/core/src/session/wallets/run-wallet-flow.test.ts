@@ -8,8 +8,11 @@ import { ok, type Result } from "../../lib/result.js";
 import { spec } from "../../forms/test-helpers.js";
 import { markSensitive } from "../../lib/sensitive.js";
 import type { GooglePayAuthorization } from "./google-authorization.js";
+import type { CollectOptions, Confirmation } from "./google-request.js";
+import { createWalletHolds, type ResumeInput } from "./wallet-hold.js";
 import type { GooglePayCompletion } from "./google-completion.js";
 import {
+  HOLD_MS,
   RECHECK_TIMEOUT_MS,
   runWalletFlow,
   SHEET_DEADLINE_MS,
@@ -55,7 +58,13 @@ const hangingUntilAborted = (
     });
   });
 
-function setup(over: FixtureOptions & { sheetId?: string } = {}) {
+function setup(
+  over: FixtureOptions & {
+    sheetId?: string;
+    confirmation?: Confirmation;
+    collect?: CollectOptions;
+  } = {},
+) {
   const { confirm, ...fixture } = createConfirmFixture(over);
   const { sheet } = googleEntry();
   const issued = {
@@ -63,7 +72,12 @@ function setup(over: FixtureOptions & { sheetId?: string } = {}) {
     connector: "stripe",
     sheet,
     charge: { minor: 6540, amount: 6540, shipping: 0, tax: 0, exponent: 2 as const },
+    confirmation: over.confirmation ?? "auto",
+    collect: over.collect ?? {},
   };
+  const holds = createWalletHolds();
+  let heldCalls = 0;
+  let holdId = "";
   const link = new AbortController();
   const replies: GooglePayCompletion[] = [];
   const flow: string[] = [];
@@ -76,6 +90,7 @@ function setup(over: FixtureOptions & { sheetId?: string } = {}) {
         closeSheet: () => {
           sheetCloses += 1;
         },
+        holds,
       },
       {
         wallet: "google_pay",
@@ -87,9 +102,24 @@ function setup(over: FixtureOptions & { sheetId?: string } = {}) {
         reply: (completion) => replies.push(completion),
         signal: link.signal,
         flow: (state) => flow.push(state),
+        held: (id) => {
+          heldCalls += 1;
+          holdId = id;
+        },
       },
     );
-  return { ...fixture, link, replies, flow, run, closes: () => sheetCloses };
+  return {
+    ...fixture,
+    link,
+    replies,
+    flow,
+    run,
+    holds,
+    closes: () => sheetCloses,
+    held: () => heldCalls,
+    resumeHold: (resume: ResumeInput = {}) => holds.resume(holdId, resume),
+    holdId: () => holdId,
+  };
 }
 
 const expectNoPii = (...values: unknown[]): void => {
@@ -395,5 +425,228 @@ describe("runWalletFlow", () => {
     expect(flow).toEqual(["started", "ended"]);
     expect(replies).toHaveLength(1);
     expectNoPii(logs, replies, outcome);
+  });
+
+  describe("manual confirmation", () => {
+    it("returns a failure after the resume as the merchant confirm's result, not as a refusal", async () => {
+      const { run, resumeHold } = setup({
+        confirmation: "manual",
+        confirmCard: () => Promise.reject(new TypeError("boom")),
+      });
+      const running = run();
+      await flush();
+      void resumeHold({});
+      expect(await running).toMatchObject({
+        kind: "result",
+        isResumed: true,
+        result: { status: "unknown", error: { code: "payment_outcome_unknown" } },
+      });
+    });
+
+    // The sheet reply and the lock of a held authorization: the page's host is answered at once, the lock stays.
+    it("holds the token before any request, answers the host, and keeps the lock", async () => {
+      const { run, holds, resumeHold, replies, flow, held, closes, confirmCalls } = setup({
+        confirmation: "manual",
+      });
+      const running = run();
+      await flush();
+      expect(holds.isHeld()).toBe(true);
+      expect(held()).toBe(1);
+      expect(replies).toEqual([{ transactionState: "SUCCESS" }]);
+      expect(confirmCalls).toHaveLength(0);
+      expect(flow).toEqual([]);
+      expect(closes()).toBe(0);
+      const resumed = resumeHold({});
+      expect(await running).toMatchObject({
+        kind: "result",
+        isResumed: true,
+        result: { status: "succeeded" },
+      });
+      expect(await resumed).toMatchObject({ status: "succeeded" });
+      expect(confirmCalls).toHaveLength(1);
+      expect(flow).toEqual(["started", "ended"]);
+      expect(closes()).toBe(1);
+      expect(replies).toHaveLength(1);
+      expect(holds.isHeld()).toBe(false);
+    });
+
+    it("ends the hold at HOLD_MS with nothing sent, and a late resume finds none", async () => {
+      const { run, holds, resumeHold, clock, closes, confirmCalls, flow, logs } = setup({
+        confirmation: "manual",
+      });
+      const running = run();
+      await flush();
+      clock.advance(HOLD_MS - 1);
+      expect(holds.isHeld()).toBe(true);
+      expect(closes()).toBe(0);
+      clock.advance(1);
+      expect(await running).toEqual({ kind: "expired" });
+      expect(holds.isHeld()).toBe(false);
+      expect(resumeHold({})).toBeUndefined();
+      expect(closes()).toBe(1);
+      expect(confirmCalls).toHaveLength(0);
+      expect(flow).toEqual([]);
+      expect(logs.map((log) => log.name)).toContain("wallet.hold.expired");
+      expectNoPii(logs);
+    });
+
+    it("starts the sheet deadline at the resume, not at the authorization", async () => {
+      const { run, resumeHold, clock, confirmCalls } = setup({ confirmation: "manual" });
+      const running = run();
+      await flush();
+      clock.advance(HOLD_MS - 1_000);
+      void resumeHold({});
+      expect(await running).toMatchObject({ kind: "result", result: { status: "succeeded" } });
+      expect(confirmCalls).toHaveLength(1);
+    });
+
+    it("refuses a second authorization during the hold and keeps the first hold and lock", async () => {
+      const { run, holds, resumeHold, replies, closes, held } = setup({ confirmation: "manual" });
+      const first = run();
+      await flush();
+      expect(await run()).toMatchObject({
+        kind: "refused",
+        error: { code: "wallet_unavailable", isRetryable: true },
+      });
+      expect(replies).toHaveLength(2);
+      expect(held()).toBe(1);
+      expect(closes()).toBe(0);
+      expect(holds.isHeld()).toBe(true);
+      void resumeHold({});
+      expect(await first).toMatchObject({ kind: "result" });
+    });
+
+    it("drops the hold when the link closes, without an expiry", async () => {
+      const { run, resumeHold, link, closes, confirmCalls } = setup({
+        confirmation: "manual",
+      });
+      const running = run();
+      await flush();
+      link.abort();
+      expect(await running).toMatchObject({ kind: "refused", error: { code: "wallet_cancelled" } });
+      expect(resumeHold({})).toBeUndefined();
+      expect(closes()).toBe(1);
+      expect(confirmCalls).toHaveLength(0);
+    });
+
+    it("lets the resume win when it comes in the same turn as the expiry", async () => {
+      const { run, resumeHold, clock } = setup({ confirmation: "manual" });
+      const running = run();
+      await flush();
+      void resumeHold({});
+      clock.advance(HOLD_MS);
+      expect(await running).toMatchObject({ kind: "result", result: { status: "succeeded" } });
+    });
+
+    it("resumes only the hold whose id the event carried", async () => {
+      const { run, holds, holdId, resumeHold } = setup({ confirmation: "manual" });
+      const running = run();
+      await flush();
+      expect(holds.resume("hold_other", {})).toBeUndefined();
+      expect(holdId()).toMatch(/^hold_/);
+      expect(resumeHold()).toBeDefined();
+      await running;
+    });
+
+    it("takes the resume only once", async () => {
+      const { run, resumeHold } = setup({ confirmation: "manual" });
+      const running = run();
+      await flush();
+      expect(resumeHold({})).toBeDefined();
+      expect(resumeHold({})).toBeUndefined();
+      await running;
+    });
+
+    it("sends the merchant's return url and lets its fields win over the sheet's contacts", async () => {
+      const { run, resumeHold, confirmCalls } = setup({
+        confirmation: "manual",
+        fieldSpecs: [spec("billing.address.line1")],
+      });
+      const running = run();
+      await flush();
+      void resumeHold({
+        returnUrl: "https://merchant.test/back",
+        fields: markSensitive({ "billing.address.line1": "2 Merchant Way" }),
+      });
+      await running;
+      expect(confirmCalls[0]?.returnUrl).toBe("https://merchant.test/back");
+      expect(
+        (confirmCalls[0]?.form ?? []).map(({ path, value }) => [path.join("."), value.reveal()]),
+      ).toEqual([["payment_method_data.billing.address.line1", "2 Merchant Way"]]);
+    });
+
+    it("gives the resuming confirm a retryable value when the flow fails before the request", async () => {
+      const { run, resumeHold } = setup({
+        confirmation: "manual",
+        retrievePayment: () => Promise.resolve(transportFailure()),
+      });
+      const running = run();
+      await flush();
+      const resumed = resumeHold({});
+      expect(await resumed).toMatchObject({
+        status: "requires_payment_method",
+        error: { isRetryable: true },
+      });
+      expect(await running).toMatchObject({ kind: "result", isResumed: true });
+    });
+
+    it("never logs or replies a customer value", async () => {
+      const { run, resumeHold, logs, replies } = setup({ confirmation: "manual" });
+      const running = run();
+      await flush();
+      void resumeHold({});
+      const outcome = await running;
+      expectNoPii(logs, replies, outcome);
+      expect(logs.map((log) => log.name)).toEqual(
+        expect.arrayContaining(["wallet.hold.started", "wallet.hold.resumed"]),
+      );
+    });
+  });
+
+  describe("collect", () => {
+    const paths = (form: readonly { path: readonly (string | number)[] }[] | undefined) =>
+      (form ?? []).map(({ path }) => path.join(".")).sort();
+
+    it("writes the collected email and addresses even where the form lists nothing", async () => {
+      const { run, confirmCalls } = setup({
+        collect: { email: true, billingAddress: true, shippingAddress: true },
+      });
+      await run();
+      expect(paths(confirmCalls[0]?.form)).toEqual(
+        [
+          "email",
+          "payment_method_data.billing.address.country",
+          "payment_method_data.billing.address.first_name",
+          "payment_method_data.billing.address.last_name",
+          "payment_method_data.billing.address.line1",
+        ].sort(),
+      );
+    });
+
+    it("writes nothing that was not collected, and never a customer id", async () => {
+      const { run, confirmCalls } = setup({ collect: { email: true } });
+      await run();
+      expect(paths(confirmCalls[0]?.form)).toEqual(["email"]);
+      expect(JSON.stringify(paths(confirmCalls[0]?.form))).not.toContain("customer");
+    });
+
+    it("leaves a target the form writes to the form", async () => {
+      const { run, confirmCalls } = setup({
+        collect: { billingAddress: true },
+        fieldSpecs: [spec("billing.address.line1")],
+      });
+      await run();
+      const writes = confirmCalls[0]?.form ?? [];
+      expect(
+        writes.filter(({ path }) => path.join(".").endsWith("billing.address.line1")),
+      ).toHaveLength(1);
+      expect(paths(writes)).toContain("payment_method_data.billing.address.first_name");
+    });
+
+    it("writes nothing without collect", async () => {
+      const { run, confirmCalls } = setup();
+      await run();
+      expect(confirmCalls[0]?.form).toBeUndefined();
+    });
   });
 });

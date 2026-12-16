@@ -10,7 +10,7 @@ import { classifyPaymentStatus, isTerminalPaymentStatus } from "../domain/paymen
 import { type PaymentSummary } from "../domain/payment.js";
 import { type OpErrorCode } from "../errors/codes.js";
 import { IntegrationError } from "../errors/integration-error.js";
-import { type FieldId, type FormError } from "../forms/types.js";
+import { type FieldId, type FormError, type FormWrite } from "../forms/types.js";
 import { toFormWrites } from "../forms/patch.js";
 import { validateForm } from "../forms/validate.js";
 import { type Backoff, retry, pausableTimeoutSignal } from "../lib/async.js";
@@ -83,6 +83,8 @@ export interface WalletConfirm {
   readonly beforeSend: () => Promise<ConfirmResult | undefined>;
   // The payment needs a next action (3DS): the sheet can close and the flow goes on without it.
   readonly onActionRequired: () => void;
+  // Writes the merchant's `collect` adds to the form's (`written`); a target the form wrote is not written again.
+  readonly collected: (written: readonly FormWrite[]) => readonly FormWrite[];
 }
 
 export interface ConfirmDeps {
@@ -210,6 +212,7 @@ export async function runConfirm(
 
     const refusal = await wallet?.beforeSend();
     if (refusal !== undefined) return refusal;
+    const writes = [...form.writes, ...(wallet?.collected(form.writes) ?? [])];
     let response = await gateway.confirmCard(
       {
         method: collected.value,
@@ -219,7 +222,7 @@ export async function runConfirm(
           ...(list?.intent ?? DEFAULT_INTENT),
           hasEmail: list?.hasEmail ?? false,
         },
-        ...(form.writes.length > 0 && { form: form.writes }),
+        ...(writes.length > 0 && { form: writes }),
         // Without the tick (the headless default) a saved card is only requested through mandate terms (doc 10 §4.3).
         saveConsent: {
           isChecked: options.saveConsent?.isChecked ?? false,

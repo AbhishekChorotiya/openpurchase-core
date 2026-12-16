@@ -13,12 +13,17 @@ export interface SheetContacts {
   readonly shippingPhone: boolean;
 }
 
-// The merchant's `collect` option of the express element.
+// The merchant's `collect` option of the express element. There is no phone key: the backend's phone format is not
+// verified, so a phone is asked for only where the server's flags or the form need it.
 export interface CollectOptions {
   readonly email?: boolean;
-  readonly phone?: boolean;
   readonly billingAddress?: boolean;
+  readonly shippingAddress?: boolean;
 }
+
+// Whether the sheet pays at once (`auto`, the authorization callback answers inside the sheet) or closes and leaves the
+// token to the merchant's confirm (`manual`).
+export type Confirmation = "auto" | "manual";
 
 // Customer-facing texts of the sheet, in the session locale (the controller's catalog).
 export interface SheetLabels {
@@ -36,10 +41,12 @@ export function sheetContacts(
   const methods = sheet.allowed_payment_methods.map((method) => method.parameters);
   const hasBillingPhone =
     needs.has("billingPhone") ||
-    collect.phone === true ||
     methods.some((parameters) => parameters.billing_address_parameters?.phone_number_required);
   const hasShipping =
-    needs.has("shippingPhone") || needs.has("shipping") || sheet.shipping_address_required;
+    needs.has("shippingPhone") ||
+    needs.has("shipping") ||
+    collect.shippingAddress === true ||
+    sheet.shipping_address_required;
   return {
     email: needs.has("email") || collect.email === true || sheet.email_required,
     // A phone number is a part of the billing address in Google's sheet.
@@ -74,8 +81,9 @@ export interface GooglePayRequest {
       readonly status: "FINAL";
     }[];
   };
-  // Exactly this: with no `onPaymentDataChanged` callback, Google never asks for a live repricing (fixed shipping only).
-  readonly callbackIntents: readonly ["PAYMENT_AUTHORIZATION"];
+  // With no `onPaymentDataChanged` callback, Google never asks for a live repricing (fixed shipping only). Manual
+  // confirmation has no intent at all: the sheet closes when the customer approves, and no callback keeps it open.
+  readonly callbackIntents: readonly ["PAYMENT_AUTHORIZATION"] | readonly [];
   readonly emailRequired?: boolean;
   readonly shippingAddressRequired?: boolean;
   readonly shippingAddressParameters?: { readonly phoneNumberRequired: boolean };
@@ -126,8 +134,9 @@ export function buildGoogleRequest(input: {
   readonly charge: ChargeTotal;
   readonly contacts: SheetContacts;
   readonly labels: SheetLabels;
+  readonly confirmation: Confirmation;
 }): GooglePayRequest {
-  const { sheet, charge, contacts, labels } = input;
+  const { sheet, charge, contacts, labels, confirmation } = input;
   const item = (label: string, type: DisplayItem["type"], minor: number): DisplayItem => ({
     label,
     type,
@@ -157,7 +166,7 @@ export function buildGoogleRequest(input: {
         ...(charge.tax > 0 ? [item(labels.tax, "TAX", charge.tax)] : []),
       ],
     },
-    callbackIntents: ["PAYMENT_AUTHORIZATION"],
+    callbackIntents: confirmation === "manual" ? [] : ["PAYMENT_AUTHORIZATION"],
     ...(contacts.email && { emailRequired: true }),
     ...(contacts.shipping && {
       shippingAddressRequired: true,

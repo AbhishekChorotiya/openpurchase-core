@@ -8,7 +8,13 @@ import { googleEntry, INTENT_AMOUNT, paymentUpdate } from "./wallets-harness.js"
 const LABELS = { total: "Total", subtotal: "Subtotal", shipping: "Shipping", tax: "Tax" };
 
 function request(
-  over: { update?: object; entry?: object; needs?: string[]; collect?: object } = {},
+  over: {
+    update?: object;
+    entry?: object;
+    needs?: string[];
+    collect?: object;
+    confirmation?: "auto" | "manual";
+  } = {},
 ) {
   const { sheet } = googleEntry(over.entry);
   const charge = chargeTotal(paymentUpdate(over.update), sheet.transaction_info, INTENT_AMOUNT);
@@ -16,7 +22,13 @@ function request(
   const needs = new Set(over.needs as never[] | undefined);
   const contacts = sheetContacts(sheet, needs, over.collect ?? {});
   return {
-    request: buildGoogleRequest({ sheet, charge: charge.value, contacts, labels: LABELS }),
+    request: buildGoogleRequest({
+      sheet,
+      charge: charge.value,
+      contacts,
+      labels: LABELS,
+      confirmation: over.confirmation ?? "auto",
+    }),
     contacts,
   };
 }
@@ -80,6 +92,10 @@ describe("buildGoogleRequest", () => {
     expect(built.callbackIntents).toEqual(["PAYMENT_AUTHORIZATION"]);
     expect(built).not.toHaveProperty("paymentDataCallbacks");
     expect(built).not.toHaveProperty("shippingOptionParameters");
+  });
+
+  it("asks for no callback intent in manual confirmation", () => {
+    expect(request({ confirmation: "manual" }).request.callbackIntents).toEqual([]);
   });
 
   it("drops the nulls the backend sends for absent optionals", () => {
@@ -149,6 +165,27 @@ describe("sheetContacts", () => {
       shipping: false,
       shippingPhone: false,
     });
+  });
+});
+
+describe("sheetContacts collect", () => {
+  it("asks for a shipping address, with its phone only where the server or the form needs it", () => {
+    const { contacts } = request({ collect: { shippingAddress: true } });
+    expect(contacts).toMatchObject({ shipping: true, shippingPhone: false });
+    const withPhone = request({
+      collect: { shippingAddress: true },
+      entry: { shipping_address_parameters: { phone_number_required: true } },
+    });
+    expect(withPhone.contacts.shippingPhone).toBe(true);
+    expect(withPhone.request).toMatchObject({
+      shippingAddressRequired: true,
+      shippingAddressParameters: { phoneNumberRequired: true },
+    });
+  });
+
+  it("never asks for a phone because of collect", () => {
+    const { contacts } = request({ collect: { email: true, billingAddress: true } });
+    expect(contacts).toMatchObject({ billingPhone: false, shippingPhone: false });
   });
 });
 

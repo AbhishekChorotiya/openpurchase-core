@@ -134,6 +134,7 @@ interface GooglePayWalletDataWire {
       readonly card_holder_authenticated: boolean;
       readonly account_verified: boolean;
     };
+    readonly card_funding_source?: "CREDIT" | "DEBIT" | "PREPAID" | "UNKNOWN";
   };
   readonly tokenization_data: { readonly type: string; readonly token: string };
 }

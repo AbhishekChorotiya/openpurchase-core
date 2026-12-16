@@ -11,7 +11,7 @@ export const walletBodyContributor: ConfirmContributor = {
     if (method.kind !== "wallet") return undefined;
     // SECURITY: the wallet token leaves the SDK here, in the confirm body sent to the API.
     const { type, description, info, tokenizationData } = revealSensitive(method.payment);
-    const { assuranceDetails } = info;
+    const { assuranceDetails, cardFundingSource } = info;
     return {
       connector: [method.connector],
       payment_method_data: {
@@ -28,6 +28,7 @@ export const walletBodyContributor: ConfirmContributor = {
                   account_verified: assuranceDetails.accountVerified,
                 },
               }),
+              ...(cardFundingSource && { card_funding_source: cardFundingSource }),
             },
             tokenization_data: { type: tokenizationData.type, token: tokenizationData.token },
           },

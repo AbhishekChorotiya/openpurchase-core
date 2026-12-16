@@ -84,6 +84,15 @@ export interface PaymentMethodsChange {
 }
 
 /**
+ * What the `error` event delivers: a failure that no call of yours returns, as a value.
+ * @since 0.1.0
+ */
+export interface PaymentSessionErrorEvent {
+  /** Its `message` is the SDK's own text for the code, never a customer value or a wallet's text. */
+  readonly error: OpError;
+}
+
+/**
  * What `statuschange` delivers.
  * @since 0.1.0
  */
@@ -207,6 +216,21 @@ export interface PaymentSession {
    * @since 0.1.0
    */
   on(type: "expire", listener: () => void): () => void;
+  /**
+   * Fires with the result of a payment that no `confirm()` call of yours carries, such as an express wallet payment
+   * with `confirmation: 'auto'`; it is the same `ConfirmResult` `confirm()` returns. It does not fire for a payment
+   * you confirmed, including a manual wallet payment you finished with the express `approve` event's `confirm()`: that
+   * call's promise carries the result. Returns a function that removes the listener.
+   * @since 0.1.0
+   */
+  on(type: "confirmresult", listener: (result: ConfirmResult) => void): () => void;
+  /**
+   * Fires when something fails in the background and no call of yours can report it, such as a wallet that could not
+   * start or a payment that was refused before it began. Carries a code and the SDK's text, never a customer value.
+   * Returns a function that removes the listener.
+   * @since 0.1.0
+   */
+  on(type: "error", listener: (event: PaymentSessionErrorEvent) => void): () => void;
   /** Ends the session and removes every frame it created. Safe to call more than once. */
   destroy(): void;
 }

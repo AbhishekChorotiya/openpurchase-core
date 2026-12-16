@@ -238,6 +238,7 @@ describe("a session engine's wallets", () => {
         reply: (completion) => replies.push(completion),
         signal: new AbortController().signal,
         flow: () => undefined,
+        held: () => undefined,
       },
     );
     expect(outcome).toMatchObject({ kind: "result", result: { status: "succeeded" } });

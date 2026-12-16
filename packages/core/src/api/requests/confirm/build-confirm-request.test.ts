@@ -500,6 +500,22 @@ describe("walletBody contributor", () => {
     });
   });
 
+  it("forwards the funding source Google gave, and only then", () => {
+    const withFunding: ConfirmMethodInput = {
+      ...GOOGLE_PAY,
+      payment: markSensitive({
+        type: "CARD",
+        description: "Visa •••• 1111",
+        info: { cardNetwork: "VISA", cardDetails: "1111", cardFundingSource: "DEBIT" },
+        tokenizationData: { type: "PAYMENT_GATEWAY", token: "tok_wallet" },
+      }),
+    };
+    expect(build({ method: withFunding }).payment_method_data?.wallet).toMatchObject({
+      google_pay: { info: { card_funding_source: "DEBIT" } },
+    });
+    expect(JSON.stringify(build({ method: GOOGLE_PAY }))).not.toContain("card_funding_source");
+  });
+
   it("merges billing next to the token, and drops a form write into the wallet token", () => {
     const body = build({
       method: GOOGLE_PAY,

@@ -17,6 +17,7 @@ export interface GooglePayPaymentData {
       readonly cardHolderAuthenticated: boolean;
       readonly accountVerified: boolean;
     };
+    readonly cardFundingSource?: "CREDIT" | "DEBIT" | "PREPAID" | "UNKNOWN";
   };
   readonly tokenizationData: { readonly type: string; readonly token: string };
 }

@@ -4,7 +4,9 @@ import type {
   SessionTokenUnavailableReason,
   SessionTokenWallet,
 } from "../../api/readers/session-tokens.js";
+import { toOpError } from "../../api/map-api-failure.js";
 import { GOOGLE_PAY_ROW } from "../../api/requests/confirm/methods/wallet-registry.js";
+import type { ConfirmResult } from "../../public/payment-session.js";
 import { type ConfirmDeps } from "../confirm.js";
 import { mandateOf } from "../forms-engine.js";
 import { safe } from "../../telemetry/safe-string.js";
@@ -13,6 +15,7 @@ import { contactNeeds } from "./google-authorization.js";
 import {
   buildGoogleRequest,
   type CollectOptions,
+  type Confirmation,
   type GooglePayRequest,
   googleEnvironment,
   type SheetLabels,
@@ -27,6 +30,7 @@ import {
   type WalletFlowOutcome,
   type WalletFlowPort,
 } from "./run-wallet-flow.js";
+import { createWalletHolds, type ResumeInput } from "./wallet-hold.js";
 import { createWalletTokensSlot, type WalletTokensSlot } from "./wallet-tokens-slot.js";
 
 // Why a wallet cannot be shown. A value, logged as an enum; never an error.
@@ -43,6 +47,8 @@ export type WalletUnavailableReason =
 
 export interface SheetOptions {
   readonly collect?: CollectOptions;
+  // Defaults to `auto`. `manual` closes the sheet at the customer's approval and holds the token for `resume`.
+  readonly confirmation?: Confirmation;
   readonly labels: SheetLabels;
 }
 
@@ -77,6 +83,10 @@ export interface Wallets {
   openSheet(wallet: SupportedWallet): void;
   closeSheet(wallet: SupportedWallet, reason: "cancelled" | "failed"): void;
   authorize(input: WalletFlowInput, port: WalletFlowPort): Promise<WalletFlowOutcome>;
+  // The merchant's explicit confirm of the held authorization `holdId` (from `port.held`). A value in every case:
+  // without that live hold (expired, session destroyed, already resumed) it is `requires_payment_method` with a
+  // retryable error.
+  resume(holdId: string, input: ResumeInput): Promise<ConfirmResult>;
   // The session's payment list was refreshed: E3 and E5 are read again, only if a wallet asked.
   restart(): void;
   dispose(): void;
@@ -94,6 +104,7 @@ export function createWallets(deps: {
   const slot: WalletTokensSlot = createWalletTokensSlot({ gateway: confirm.gateway, logger });
   // By sheet id: every wallet host builds its own sheet. A refresh of the payment data forgets them all.
   const issued = new Map<string, IssuedSheet>();
+  const holds = createWalletHolds();
 
   const unavailable = (wallet: string, reason: WalletUnavailableReason): WalletSheetResult => {
     logger.log("wallet.availability", {
@@ -148,7 +159,15 @@ export function createWallets(deps: {
     if (needs === undefined) return unavailable(wallet, "contact_not_collectable");
     const contacts = sheetContacts(entry.sheet, needs, options.collect ?? {});
     const id = nextId();
-    issued.set(id, { id, connector: entry.connector, sheet: entry.sheet, charge: total.value });
+    const confirmation = options.confirmation ?? "auto";
+    issued.set(id, {
+      id,
+      connector: entry.connector,
+      sheet: entry.sheet,
+      charge: total.value,
+      confirmation,
+      collect: options.collect ?? {},
+    });
     logger.log("wallet.availability", {
       "openpurchase.wallet.type": safe(wallet),
       available: true,
@@ -164,6 +183,7 @@ export function createWallets(deps: {
           charge: total.value,
           contacts,
           labels: options.labels,
+          confirmation,
         }),
         contacts: {
           email: contacts.email,
@@ -189,6 +209,8 @@ export function createWallets(deps: {
       logger.log("wallet.sheet.opened", { "openpurchase.wallet.type": safe(wallet) });
     },
     closeSheet(wallet, reason) {
+      // A second click during a hold is refused; its cancel must not release the held authorization's lock.
+      if (holds.isHeld()) return;
       lock.close();
       if (reason === "cancelled") {
         logger.log("wallet.sheet.cancelled", { "openpurchase.wallet.type": safe(wallet) });
@@ -199,16 +221,30 @@ export function createWallets(deps: {
         {
           confirm,
           issued: (sheetId) => issued.get(sheetId),
-          closeSheet: lock.close,
+          // Another authorization's refusal must not release the lock of a held one.
+          closeSheet: () => {
+            if (!holds.isHeld()) lock.close();
+          },
+          holds,
         },
         input,
         port,
       ),
+    async resume(holdId, input) {
+      return (
+        (await holds.resume(holdId, input)) ?? {
+          status: "requires_payment_method",
+          payment: snapshot.getState().payment,
+          error: toOpError("wallet_cancelled", confirm.messages, { isRetryable: true }),
+        }
+      );
+    },
     restart() {
       issued.clear();
       slot.restart();
     },
     dispose() {
+      holds.drop();
       lock.close();
       slot.dispose();
       issued.clear();

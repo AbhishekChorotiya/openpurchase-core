@@ -9,7 +9,14 @@ import type {
   CardFieldElement,
   CardNumberElement,
   ConfirmParams,
+  ConfirmResult,
   Elements,
+  ExpressCheckoutApproveEvent,
+  ExpressCheckoutCancelEvent,
+  ExpressCheckoutClickEvent,
+  ExpressCheckoutElement,
+  ExpressCheckoutElementOptions,
+  ExpressCheckoutUpdateOptions,
   FormErrors,
   FormField,
   FormFieldError,
@@ -24,6 +31,7 @@ import type {
   PaymentElementUpdateOptions,
   PaymentMethodInput,
   PaymentSession,
+  PaymentSessionErrorEvent,
   PaymentSessionSnapshot,
   PaymentStatus,
   PaymentStatusChange,
@@ -45,8 +53,14 @@ describe("public session types", () => {
         expectTypeOf(change).toEqualTypeOf<PaymentStatusChange>();
       });
       session.on("expire", () => undefined);
-      // @ts-expect-error `error` is not an event
-      session.on("error", () => undefined);
+      session.on("confirmresult", (result) => {
+        expectTypeOf(result).toEqualTypeOf<ConfirmResult>();
+      });
+      session.on("error", (event) => {
+        expectTypeOf(event).toEqualTypeOf<PaymentSessionErrorEvent>();
+      });
+      // @ts-expect-error `nextaction` is not built
+      session.on("nextaction", () => undefined);
     };
     expectTypeOf(check).toBeFunction();
   });
@@ -168,5 +182,49 @@ describe("public payment element types", () => {
       readonly type: string;
       readonly save?: boolean;
     }>();
+  });
+});
+
+describe("public express checkout types", () => {
+  it("types the events without a customer value, and fixes `confirmation` at creation", () => {
+    expectTypeOf<ExpressCheckoutClickEvent>().toEqualTypeOf<{
+      readonly wallet: "google_pay" | "apple_pay" | "paypal";
+    }>();
+    expectTypeOf<ExpressCheckoutCancelEvent["reason"]>().toEqualTypeOf<"expired" | undefined>();
+    expectTypeOf<keyof ExpressCheckoutApproveEvent>().toEqualTypeOf<
+      "wallet" | "requested" | "confirm"
+    >();
+    expectTypeOf<ExpressCheckoutApproveEvent["confirm"]>().toEqualTypeOf<
+      () => Promise<ConfirmResult>
+    >();
+    expectTypeOf<ExpressCheckoutApproveEvent["requested"]>().toEqualTypeOf<{
+      readonly email: boolean;
+      readonly phone: boolean;
+      readonly billingAddress: boolean;
+      readonly shippingAddress: boolean;
+    }>();
+    expectTypeOf<NonNullable<ExpressCheckoutElementOptions["collect"]>>().toEqualTypeOf<{
+      readonly email?: boolean;
+      readonly billingAddress?: boolean;
+      readonly shippingAddress?: boolean;
+    }>();
+    const check = (element: ExpressCheckoutElement): void => {
+      element.on("click", (event) => {
+        expectTypeOf(event).toEqualTypeOf<ExpressCheckoutClickEvent>();
+      });
+      element.on("cancel", (event) => {
+        expectTypeOf(event).toEqualTypeOf<ExpressCheckoutCancelEvent>();
+      });
+      element.on("approve", (event) => {
+        expectTypeOf(event).toEqualTypeOf<ExpressCheckoutApproveEvent>();
+      });
+      element.update({ collect: { email: true }, wallets: undefined });
+      // @ts-expect-error `confirmation` is fixed at creation
+      element.update({ confirmation: "manual" });
+    };
+    expectTypeOf(check).toBeFunction();
+    expectTypeOf<keyof ExpressCheckoutUpdateOptions>().toEqualTypeOf<
+      Exclude<keyof ExpressCheckoutElementOptions, "confirmation">
+    >();
   });
 });

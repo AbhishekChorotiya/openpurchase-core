@@ -2,6 +2,7 @@
 import type { OpErrorCode } from "../errors/codes.js";
 import type { ElementsOptions } from "./appearance.js";
 import type { CardBrand } from "./card-brand.js";
+import type { ConfirmResult } from "./payment-session.js";
 import type { FieldId, FormValues } from "./form-schema.js";
 import type { PaymentMethodType } from "./saved-payment-method.js";
 
@@ -295,6 +296,25 @@ export interface ExpressCheckoutElementOptions {
     /** Defaults to `'auto'`, which follows the page's color scheme. */
     readonly theme?: "auto" | "dark" | "light";
   };
+  /**
+   * What the wallet sheet collects from the customer and sends with the payment, never to your page. Each key asks
+   * the sheet for that value and writes it into the confirm request: `email` as the customer's email,
+   * `billingAddress` and `shippingAddress` as the payment's billing and shipping address, with the name. A value
+   * your payment already has is not overwritten. Nothing here replaces the fields a connector requires, and no phone
+   * number is collected. `update()` changes it for the next sheet.
+   */
+  readonly collect?: {
+    readonly email?: boolean;
+    readonly billingAddress?: boolean;
+    readonly shippingAddress?: boolean;
+  };
+  /**
+   * `'auto'` (the default) pays when the customer approves in the wallet sheet. `'manual'` closes the sheet at the
+   * approval and fires the `approve` event; you then call that event's `confirm()` within 60 seconds to charge it, or
+   * nothing is charged and `cancel` fires with `reason: 'expired'`. A manual
+   * payment shows a decline in your page, not in the wallet sheet. Fixed at creation: `update()` does not accept it.
+   */
+  readonly confirmation?: "auto" | "manual";
 }
 
 /**
@@ -307,14 +327,60 @@ export interface ExpressCheckoutReadyEvent {
 }
 
 /**
- * Options of `update()` on the express checkout element, each optional.
+ * Payload of the express checkout element's `click` event. A notification: it cannot change or block the sheet.
  * @since 0.1.0
  */
-export type ExpressCheckoutUpdateOptions = ElementUpdateOptions<ExpressCheckoutElementOptions>;
+export interface ExpressCheckoutClickEvent {
+  /** The wallet whose button was clicked. */
+  readonly wallet: WalletType;
+}
 
 /**
- * Wallet buttons rendered on your page inside a closed shadow root. The wallet scripts run in your page's realm, so
- * your Content Security Policy must allow them; see the integration guide.
+ * Payload of the express checkout element's `cancel` event.
+ * @since 0.1.0
+ */
+export interface ExpressCheckoutCancelEvent {
+  /** The wallet whose sheet closed without a payment. */
+  readonly wallet: WalletType;
+  /** `'expired'`: with `confirmation: 'manual'`, you did not confirm within 60 seconds and nothing was charged. Absent when the customer closed the sheet. */
+  readonly reason?: "expired";
+}
+
+/**
+ * Payload of the express checkout element's `approve` event (`confirmation: 'manual'` only). It carries no customer
+ * value: the wallet's token and contacts stay in the SDK until you confirm.
+ * @since 0.1.0
+ */
+export interface ExpressCheckoutApproveEvent {
+  /** The wallet that was approved. */
+  readonly wallet: WalletType;
+  /** What the sheet asked the customer for: not whether the customer has the value, and never the value. */
+  readonly requested: {
+    readonly email: boolean;
+    readonly phone: boolean;
+    readonly billingAddress: boolean;
+    readonly shippingAddress: boolean;
+  };
+  /**
+   * Charges exactly this approval, like finishing a browser `PaymentResponse`. Never throws: when the approval is no
+   * longer held (60 seconds passed, the element or session was destroyed, or you already called it) it resolves
+   * `requires_payment_method` with a retryable error. While it is held, a plain `session.confirm()` is refused with
+   * `flow_in_progress`, so a card click never becomes a wallet charge.
+   */
+  confirm(): Promise<ConfirmResult>;
+}
+
+/**
+ * Options of `update()` on the express checkout element, each optional. `confirmation` is fixed at creation.
+ * @since 0.1.0
+ */
+export type ExpressCheckoutUpdateOptions = ElementUpdateOptions<
+  Omit<ExpressCheckoutElementOptions, "confirmation">
+>;
+
+/**
+ * Wallet buttons in an iframe the SDK renders on your page. The wallet's script and the customer's wallet data live
+ * on the SDK's wallet origin and never reach your page; your Content Security Policy needs only the SDK origin.
  * @since 0.1.0
  */
 export interface ExpressCheckoutElement {
@@ -338,8 +404,31 @@ export interface ExpressCheckoutElement {
   focus(): void;
   /** Removes focus from the element. */
   blur(): void;
-  /** Fires once the wallets are known, with the ones that can pay. Returns a function that removes the listener. */
+  /**
+   * Fires once the wallets are known, with the ones that can pay. Returns a function that removes the listener.
+   * A listener that throws does not stop the others or the payment.
+   */
   on(type: "ready", listener: (event: ExpressCheckoutReadyEvent) => void): () => void;
+  /**
+   * Fires when the customer clicks a wallet button. Does not wait for you, and does not promise an order relative to
+   * `approve`. Returns a function that removes the listener.
+   * @since 0.1.0
+   */
+  on(type: "click", listener: (event: ExpressCheckoutClickEvent) => void): () => void;
+  /**
+   * Fires when a sheet closed without a payment: the customer closed it, the wallet failed, or a manual confirmation
+   * expired (`reason: 'expired'`). Returns a function that removes the listener.
+   * @since 0.1.0
+   */
+  on(type: "cancel", listener: (event: ExpressCheckoutCancelEvent) => void): () => void;
+  /**
+   * With `confirmation: 'manual'`, fires when the customer approved the sheet and the payment waits for you. Call the
+   * event's `confirm()` within 60 seconds; `session.confirm()` is refused with `flow_in_progress` meanwhile. The
+   * event's `confirm()` is not `session.confirm()` and not the `confirmresult` event. Returns a
+   * function that removes the listener.
+   * @since 0.1.0
+   */
+  on(type: "approve", listener: (event: ExpressCheckoutApproveEvent) => void): () => void;
 }
 
 /** Card element types a session can create. */

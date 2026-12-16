@@ -116,6 +116,10 @@ export interface TelemetryCatalog {
   "wallet.sheet.cancelled": WalletAttributes;
   "wallet.sheet.authorized": WalletAttributes;
   "wallet.script.load_failed": WalletAttributes;
+  // A manual-confirmation authorization waits for the merchant's confirm; counts and a duration only.
+  "wallet.hold.started": WalletAttributes;
+  "wallet.hold.resumed": WalletAttributes & { duration_ms: number };
+  "wallet.hold.expired": WalletAttributes;
   "forms.schema_compiled": {
     "openpurchase.payment_method.type": string;
     field_count: number;
