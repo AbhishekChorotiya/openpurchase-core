@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import recorded from "../fixtures/sdk-config.card.json" with { type: "json" };
+import recorded from "../sdk-config-card.fixtures.json" with { type: "json" };
 import { decodeFields, type FlatFieldsView } from "./decode.js";
 
 // Decodes the recorded Superposition defaults with every field forced to required, so each recorded attribute shape

@@ -4,8 +4,8 @@ import { describe, expect, it } from "vitest";
 import type { HttpRequest, HttpResponse } from "../ports/http.js";
 import { parseCredential } from "./credential.js";
 import { createV1Gateway, type PaymentsGateway } from "./payments-gateway.js";
-import sessionTokensSample from "./readers/fixtures/session-tokens.sample.json" with { type: "json" };
-import type { ContractIssue } from "./readers/tolerant.js";
+import sessionTokensSample from "./readers/session-tokens.fixtures.json" with { type: "json" };
+import type { ContractIssue } from "./tolerant.js";
 
 const CLIENT_SECRET = "pay_123_secret_abc"; // gitleaks:allow
 
@@ -265,9 +265,9 @@ describe("abort signal", () => {
   ][] = [
     ["loadPaymentMethodList", (gateway, signal) => gateway.loadPaymentMethodList({ signal })],
     [
-      "confirmCard",
+      "confirmPayment",
       (gateway, signal) =>
-        gateway.confirmCard(
+        gateway.confirmPayment(
           {
             method: {
               kind: "savedCard",

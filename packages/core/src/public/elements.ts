@@ -1,7 +1,7 @@
 // Public types for card elements (the card element and the split card fields) and their factory.
 import type { OpErrorCode } from "../errors/codes.js";
 import type { ElementsOptions } from "./appearance.js";
-import type { CardBrand } from "./card-brand.js";
+import type { CardBrand } from "../domain/card/card-brand.js";
 import type { ConfirmResult } from "./payment-session.js";
 import type { FieldId, FormValues } from "./form-schema.js";
 import type { PaymentMethodType } from "./saved-payment-method.js";

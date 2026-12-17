@@ -11,8 +11,8 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "knip": "knip",
-    "contract": "node scripts/contract-manifest.js",
-    "contract:check": "node scripts/contract-manifest.js --check"
+    "contract": "node packages/wire/scripts/contract-manifest.js",
+    "contract:check": "node packages/wire/scripts/contract-manifest.js --check"
   },
   "devDependencies": {
     "@commitlint/cli": "catalog:",

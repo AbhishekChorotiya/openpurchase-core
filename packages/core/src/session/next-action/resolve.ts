@@ -1,5 +1,5 @@
 // Pure resolvers: turn a next_action payload into the one step the engine takes (doc 11 §3).
-import { type NextActionType } from "../../domain/next-action-type.js";
+import { type NextActionType } from "../../domain/payment.js";
 import { type PaymentUpdate } from "../../api/readers/payment.js";
 import {
   readHiddenIframeInvoke,

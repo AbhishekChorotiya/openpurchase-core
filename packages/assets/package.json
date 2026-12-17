@@ -45,7 +45,7 @@
   },
   "scripts": {
     "build": "node scripts/build-tokens.js",
-    "test": "node scripts/build-tokens.js && node --test scripts/"
+    "test": "node scripts/build-tokens.js && node --test scripts/ locales/"
   },
   "devDependencies": {
     "style-dictionary": "catalog:"

@@ -15,7 +15,7 @@ import type {
   PaypalSessionTokenWire,
   SdkNextActionWire,
 } from "../wire/session-tokens.js";
-import { type ContractReporter, readEnum, reportSchemaMismatch } from "./tolerant.js";
+import { type ContractReporter, readEnum, reportSchemaMismatch } from "../tolerant.js";
 
 // A profile has a handful of connectors; the cap bounds a hostile or broken response.
 export const MAX_SESSION_TOKEN_ENTRIES = 32;

@@ -6,7 +6,10 @@ const REQUIRED = "dynamic_fields.billing.address.city._is_required";
 
 function source(conditions: Record<string, unknown>[]): SuperpositionConfigSource {
   return {
-    profile: { alwaysCollectBillingFromWallet: false, alwaysCollectShippingFromWallet: false },
+    profile: {
+      shouldAlwaysCollectBillingFromWallet: false,
+      shouldAlwaysCollectShippingFromWallet: false,
+    },
     paymentMethods: [
       {
         paymentMethod: "card",
@@ -48,8 +51,8 @@ describe("createSuperpositionFieldConfig", () => {
       source([{ payment_method: "card", country: "US" }]),
     );
     const without = createSuperpositionFieldConfig(source([{ payment_method: "card" }]));
-    expect(withCountry.fieldsFor(request).dependsOnCountry).toBe(true);
-    expect(without.fieldsFor(request).dependsOnCountry).toBe(false);
+    expect(withCountry.fieldsFor(request).isCountrySensitive).toBe(true);
+    expect(without.fieldsFor(request).isCountrySensitive).toBe(false);
   });
 
   it("reports its own counts through the neutral providerCounts record", () => {
@@ -94,7 +97,10 @@ describe("createSuperpositionFieldConfig for a registry method", () => {
 
   function epsSource(): SuperpositionConfigSource {
     return {
-      profile: { alwaysCollectBillingFromWallet: false, alwaysCollectShippingFromWallet: false },
+      profile: {
+        shouldAlwaysCollectBillingFromWallet: false,
+        shouldAlwaysCollectShippingFromWallet: false,
+      },
       paymentMethods: [
         {
           paymentMethod: "bank_redirect",

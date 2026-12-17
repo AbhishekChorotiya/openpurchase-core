@@ -9,7 +9,7 @@ export interface RawAttributes {
   readonly order: number;
   readonly options: readonly string[];
   readonly extendedOptions: readonly string[];
-  readonly renderWhenPrefilled: boolean;
+  readonly shouldRenderWhenPrefilled: boolean;
   readonly ruleType?: string;
   readonly regexPattern?: string;
   readonly maxLength: number;
@@ -50,7 +50,7 @@ export function readAttributes(get: (attribute: string) => unknown): RawAttribut
     order: asOrder(get("field_display_order")),
     options: asList(get("dropdown_options")),
     extendedOptions: asList(get("extended_dropdown_options")),
-    renderWhenPrefilled: get("render_when_prefilled") === true,
+    shouldRenderWhenPrefilled: get("render_when_prefilled") === true,
     maxLength: asPositiveInt(get("max_input_length"), DEFAULT_MAX_LENGTH),
   };
   const optional: [keyof RawAttributes, string][] = [

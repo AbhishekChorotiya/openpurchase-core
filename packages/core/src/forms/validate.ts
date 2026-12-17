@@ -3,13 +3,13 @@
 import { markSensitive, revealSensitive, type Sensitive } from "../lib/sensitive.js";
 import { compileSafeRegex } from "./regex-guard.js";
 import type { SealedValues } from "./sealed.js";
-import type { FieldId, FieldKind, FormError, FormField, RuleRef } from "./types.js";
+import type { PlannedFieldId, FieldKind, FormError, PlannedField, RuleRef } from "./types.js";
 
 export type { FormError };
 
 /** The part of a field that validation reads: the engine's field and the public one both fit. */
 export type ValidatableField = Pick<
-  FormField,
+  PlannedField,
   "id" | "kind" | "required" | "maxLength" | "rules" | "options"
 >;
 
@@ -51,8 +51,8 @@ export function isBlank(value: Sensitive<string> | undefined): boolean {
 
 /** Own-property lookup in a sensitive record (never reads `__proto__` or inherited keys). */
 export function lookupValue(
-  values: Sensitive<Readonly<Record<FieldId, string>>> | undefined,
-  id: FieldId,
+  values: Sensitive<Readonly<Record<PlannedFieldId, string>>> | undefined,
+  id: PlannedFieldId,
 ): Sensitive<string> | undefined {
   if (values === undefined) return undefined;
   const record = revealSensitive(values);
@@ -60,7 +60,7 @@ export function lookupValue(
   return value === undefined ? undefined : markSensitive(value);
 }
 
-function invalid(field: FieldId, rule: string): FormError {
+function invalid(field: PlannedFieldId, rule: string): FormError {
   return { field, code: "field_invalid", rule };
 }
 
@@ -122,9 +122,9 @@ function matchesPattern(pattern: string, value: string): boolean {
  */
 export function validateForm(
   schema: { readonly fields: readonly ValidatableField[] },
-  values: Sensitive<Readonly<Record<FieldId, string>>>,
+  values: Sensitive<Readonly<Record<PlannedFieldId, string>>>,
   defaults?: SealedValues,
-  cleared?: ReadonlySet<FieldId>,
+  cleared?: ReadonlySet<PlannedFieldId>,
 ): readonly FormError[] {
   const errors: FormError[] = [];
   for (const field of schema.fields) {

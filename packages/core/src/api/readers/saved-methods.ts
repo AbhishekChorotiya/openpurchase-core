@@ -3,11 +3,11 @@ import * as z from "zod/mini";
 
 import { brandFromNetworkName } from "../../domain/card/brands.js";
 import { isExpiryPast } from "../../domain/card/card-expiry.js";
-import type { CardBrand } from "../../public/card-brand.js";
+import type { CardBrand } from "../../domain/card/card-brand.js";
 import type { SavedPaymentMethod } from "../../public/saved-payment-method.js";
 import type { CustomerPaymentMethodForClientWire } from "../wire/client-payment-methods-list.js";
-import { readTimestamp } from "./timestamp.js";
-import { type ContractReporter, reportSchemaMismatch } from "./tolerant.js";
+import { readTimestamp } from "../timestamp.js";
+import { type ContractReporter, reportSchemaMismatch } from "../tolerant.js";
 
 // Doc 07 §5.1; the snapshot schema of the web SDK repeats these caps.
 export const MAX_SAVED_METHODS = 200;

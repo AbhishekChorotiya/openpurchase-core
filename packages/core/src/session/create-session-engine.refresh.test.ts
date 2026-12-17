@@ -11,7 +11,7 @@ import {
 } from "./create-session-engine.js";
 import { markSensitive } from "../lib/sensitive.js";
 import { ok } from "../lib/result.js";
-import type { CardParts } from "./providers/secure-input.js";
+import type { CardParts } from "../ports/secure-input.js";
 
 const NOW = 1_700_000_000_000;
 const HOUR = 3_600_000;

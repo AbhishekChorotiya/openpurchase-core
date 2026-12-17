@@ -16,8 +16,8 @@ export {
 export { isExpiryPast, validateExpiry, type ValidExpiry } from "./card/card-expiry.js";
 export { maskCardNumber } from "./card/mask-card-number.js";
 export { maskExpiry } from "./card/mask-expiry.js";
-export { type MaskResult } from "./card/mask.js";
-export { validateCardholderName } from "./card/card-holder-name.js";
+export { type MaskResult } from "./card/input-mask.js";
+export { validateCardholderName } from "./card/cardholder-name.js";
 export { validateCvc } from "./card/card-cvc.js";
 export {
   acceptanceToSend,

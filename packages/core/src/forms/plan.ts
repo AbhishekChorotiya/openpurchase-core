@@ -15,13 +15,13 @@ import {
 } from "./semantics.js";
 import type {
   CompiledForm,
-  FieldId,
+  PlannedFieldId,
   FieldKind,
   FieldSpec,
   FieldTarget,
   FormDiagnostics,
-  FormField,
-  FormSchema,
+  PlannedField,
+  CompiledFormSchema,
   PrefillSource,
   RuleRef,
 } from "./types.js";
@@ -36,23 +36,23 @@ export interface PlanInput {
   /** True when the intent already carries a root `email`: a root `email` target is then never written (C11). */
   readonly intentHasEmail: boolean;
   /** Typed values by field id; decides `missing` only. */
-  readonly values?: Sensitive<Readonly<Record<FieldId, string>>> | undefined;
+  readonly values?: Sensitive<Readonly<Record<PlannedFieldId, string>>> | undefined;
   /** Id of the country field; the schema carries it when the form shows a country field or `countryChangesResult`. */
-  readonly dependsOnCountry?: FieldId | undefined;
-  /** The provider reports that the country changes its answer (`FieldConfigResult.dependsOnCountry`). */
+  readonly dependsOnCountry?: PlannedFieldId | undefined;
+  /** The provider reports that the country changes its answer (`FieldConfigResult.isCountrySensitive`). */
   readonly countryChangesResult?: boolean | undefined;
   /** Counts from CAC evaluation and decode; the plan adds `optionsConflicts`. */
   readonly diagnostics: FormDiagnostics;
   readonly optionsConflicts?: number | undefined;
   /** Reserved for the later address policy; not read in step 1. */
-  readonly forceBillingAddress?: boolean | undefined;
+  readonly shouldForceBillingAddress?: boolean | undefined;
 }
 
 interface Planned {
   readonly input: InputSpec;
-  readonly field: FormField;
+  readonly field: PlannedField;
   readonly implicit: Sensitive<string> | undefined;
-  readonly rendersPrefilled: boolean;
+  readonly shouldRenderWhenPrefilled: boolean;
 }
 
 /**
@@ -71,7 +71,7 @@ export function planForm(input: PlanInput): CompiledForm {
   // SECURITY: a spec whose every target the write-path policy refuses is dropped (and counted); a partly refused one
   // keeps only its allowed targets.
   let rejectedTargets = 0;
-  const rejectedIds: FieldId[] = [];
+  const rejectedIds: PlannedFieldId[] = [];
   const allowed: InputSpec[] = [];
   for (const spec of toInputSpecs(guarded)) {
     const members = spec.members.filter((m) =>
@@ -91,17 +91,17 @@ export function planForm(input: PlanInput): CompiledForm {
   const planned = allowed.map((spec) => planField(spec, input.prefill));
 
   const visibleGroups = new Set<string>();
-  const hidden = (p: Planned): boolean => p.implicit !== undefined && !p.rendersPrefilled;
+  const hidden = (p: Planned): boolean => p.implicit !== undefined && !p.shouldRenderWhenPrefilled;
   for (const p of planned) {
     const group = groupOf(p.field.id);
     if (group !== undefined && !hidden(p)) visibleGroups.add(group);
   }
 
   const visible: Planned[] = [];
-  const implicit: (readonly [FieldId, string])[] = [];
-  const defaults: (readonly [FieldId, string])[] = [];
-  const targets = new Map<FieldId, readonly FieldTarget[]>();
-  const kinds = new Map<FieldId, FieldKind>();
+  const implicit: (readonly [PlannedFieldId, string])[] = [];
+  const defaults: (readonly [PlannedFieldId, string])[] = [];
+  const targets = new Map<PlannedFieldId, readonly FieldTarget[]>();
+  const kinds = new Map<PlannedFieldId, FieldKind>();
   for (const p of planned) {
     const group = groupOf(p.field.id);
     kinds.set(p.field.id, p.input.kind);
@@ -138,7 +138,7 @@ export function planForm(input: PlanInput): CompiledForm {
       ? countryId
       : undefined;
 
-  const schema: FormSchema = {
+  const schema: CompiledFormSchema = {
     version: 1,
     paymentMethodType: input.paymentMethodType,
     requiresCardFields: input.requiresCardFields,
@@ -181,10 +181,15 @@ function planField(spec: InputSpec, prefill: PrefillSource): Planned {
     candidate !== undefined && validateValue(field, candidate) === undefined
       ? candidate
       : undefined;
-  return { input: spec, field, implicit: usable, rendersPrefilled: spec.renderWhenPrefilled };
+  return {
+    input: spec,
+    field,
+    implicit: usable,
+    shouldRenderWhenPrefilled: spec.shouldRenderWhenPrefilled,
+  };
 }
 
-function toField(spec: InputSpec): FormField {
+function toField(spec: InputSpec): PlannedField {
   const maxLength = spec.maxLength;
   const seen = new Set<string>();
   const rules: RuleRef[] = [];

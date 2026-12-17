@@ -2,7 +2,7 @@
 
 import type {
   FieldGroup,
-  FieldId,
+  PlannedFieldId,
   FieldScope,
   FieldSpec,
   FieldKind,
@@ -11,12 +11,12 @@ import type {
 } from "./types.js";
 
 /** Canonical input id of the billing-contact email fan-out. */
-export const EMAIL_INPUT_ID: FieldId = "email";
-const BILLING_EMAIL_ID: FieldId = "billing.email";
-const SHIPPING_EMAIL_ID: FieldId = "shipping.email";
+export const EMAIL_INPUT_ID: PlannedFieldId = "email";
+const BILLING_EMAIL_ID: PlannedFieldId = "billing.email";
+const SHIPPING_EMAIL_ID: PlannedFieldId = "shipping.email";
 
 /** Atomic group of a field id: any visible member shows the whole group. Name stays two fields. */
-export function groupOf(id: FieldId): FieldGroup | undefined {
+export function groupOf(id: PlannedFieldId): FieldGroup | undefined {
   if (id === "billing.address.first_name" || id === "billing.address.last_name") return "name";
   if (id.startsWith("billing.address.")) return "address";
   if (id.startsWith("billing.phone.")) return "phone";
@@ -26,7 +26,7 @@ export function groupOf(id: FieldId): FieldGroup | undefined {
 }
 
 /** Whose data an input collects, from the group table plus the two email inputs; everything else is `other` (customer fields, description). */
-export function scopeOf(id: FieldId): FieldScope {
+export function scopeOf(id: PlannedFieldId): FieldScope {
   const group = groupOf(id);
   if (group === "shipping_address" || group === "shipping_phone" || id === SHIPPING_EMAIL_ID) {
     return "shipping";
@@ -45,25 +45,28 @@ export function defaultRules(kind: FieldKind): readonly RuleRef[] {
 }
 
 interface FieldMember {
-  readonly id: FieldId;
+  readonly id: PlannedFieldId;
   readonly target: FieldTarget;
   readonly prefillFrom?: string | undefined;
 }
 
 /** One input of the form: a spec plus every field id that receives its value. */
 export type InputSpec = Omit<FieldSpec, "target" | "prefillFrom" | "id"> & {
-  readonly id: FieldId;
+  readonly id: PlannedFieldId;
   readonly members: readonly FieldMember[];
 };
 
 /** Root `email` and `billing.email` share the one input `email`; `shipping.email` stays separate (C13). */
-export function inputIdOf(id: FieldId): FieldId {
+export function inputIdOf(id: PlannedFieldId): PlannedFieldId {
   return id === BILLING_EMAIL_ID ? EMAIL_INPUT_ID : id;
 }
 
 /** Collapses fan-out members into inputs. Members keep merge order, billing email first for prefill precedence. */
 export function toInputSpecs(specs: readonly FieldSpec[]): readonly InputSpec[] {
-  const inputs = new Map<FieldId, { first: FieldSpec; members: FieldMember[]; all: FieldSpec[] }>();
+  const inputs = new Map<
+    PlannedFieldId,
+    { first: FieldSpec; members: FieldMember[]; all: FieldSpec[] }
+  >();
   for (const spec of specs) {
     const id = inputIdOf(spec.id);
     const member: FieldMember = { id: spec.id, target: spec.target, prefillFrom: spec.prefillFrom };
@@ -85,7 +88,7 @@ export function toInputSpecs(specs: readonly FieldSpec[]): readonly InputSpec[] 
       id,
       kind: first.kind,
       order: Math.min(...all.map((s) => s.order)),
-      renderWhenPrefilled: all.some((s) => s.renderWhenPrefilled),
+      shouldRenderWhenPrefilled: all.some((s) => s.shouldRenderWhenPrefilled),
       label: first.label,
       rules: first.rules,
       maxLength: first.maxLength,

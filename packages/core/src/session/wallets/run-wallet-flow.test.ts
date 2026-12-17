@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import type { ApiFailure } from "../../api/map-api-failure.js";
 import type { PaymentUpdate } from "../../api/readers/payment.js";
 import { ok, type Result } from "../../lib/result.js";
-import { spec } from "../../forms/test-helpers.js";
+import { spec } from "../../forms/forms.fixtures.js";
 import { markSensitive, revealSensitive } from "../../lib/sensitive.js";
 import type { ApplePayAuthorization } from "./apple-authorization.js";
 import type { GooglePayAuthorization } from "./google-authorization.js";
@@ -29,7 +29,7 @@ import {
   googleEntry,
   paymentUpdate,
   transportFailure,
-} from "./wallets-harness.js";
+} from "./wallets.fixtures.js";
 
 // Customer data the flow must never log or hand to the sheet's reply.
 const SENTINELS = ["tok_SENTINEL", "sentinel.jane@example.test", "1 Sentinel Way", "Sentinel Jane"];
@@ -174,7 +174,7 @@ describe("runWalletFlow", () => {
 
   it("tells the sheet to stay open for a declined card", async () => {
     const declined = paymentUpdate({ status: "failed", declineMessage: "backend text" });
-    const { run, replies } = setup({ confirmCard: () => Promise.resolve(ok(declined)) });
+    const { run, replies } = setup({ confirmPayment: () => Promise.resolve(ok(declined)) });
     const outcome = await run();
     expect(outcome).toMatchObject({ kind: "result", result: { status: "failed" } });
     expect(replies).toEqual([
@@ -192,7 +192,7 @@ describe("runWalletFlow", () => {
   it("keeps the sheet's hold after a decline that leaves the sheet open, and ends it at a final answer", async () => {
     const declined = paymentUpdate({ status: "requires_payment_method", declineMessage: "x" });
     const { run, replies, closes, confirmCalls } = setup({
-      confirmCard: () => Promise.resolve(ok(declined)),
+      confirmPayment: () => Promise.resolve(ok(declined)),
     });
     await run();
     expect(replies).toMatchObject([{ error: { reason: "PAYMENT_DATA_INVALID" } }]);
@@ -205,7 +205,7 @@ describe("runWalletFlow", () => {
       ...paymentUpdate({ status: "requires_customer_action" }),
       nextAction: { type: "qr_code_information" },
     };
-    const { run, replies } = setup({ confirmCard: () => Promise.resolve(ok(needsAction)) });
+    const { run, replies } = setup({ confirmPayment: () => Promise.resolve(ok(needsAction)) });
     const outcome = await run();
     expect(replies).toEqual([{ transactionState: "SUCCESS" }]);
     expect(outcome).toMatchObject({
@@ -374,7 +374,7 @@ describe("runWalletFlow", () => {
   describe("an unknown outcome after the request", () => {
     it("tells the sheet at the deadline, goes on, and reports the real result once", async () => {
       const answer = deferred<Result<PaymentUpdate, ApiFailure>>();
-      const { run, clock, replies, flow } = setup({ confirmCard: () => answer.promise });
+      const { run, clock, replies, flow } = setup({ confirmPayment: () => answer.promise });
       const running = run();
       await flush();
       clock.advance(SHEET_DEADLINE_MS);
@@ -398,7 +398,7 @@ describe("runWalletFlow", () => {
 
     it("goes on to the result when the link closes after the request was sent", async () => {
       const answer = deferred<Result<PaymentUpdate, ApiFailure>>();
-      const { run, link, replies } = setup({ confirmCard: () => answer.promise });
+      const { run, link, replies } = setup({ confirmPayment: () => answer.promise });
       const running = run();
       await flush();
       link.abort();
@@ -443,7 +443,7 @@ describe("runWalletFlow", () => {
 
   it("ends the flow and answers the sheet when the confirm throws", async () => {
     const { run, flow, replies, logs } = setup({
-      confirmCard: () => Promise.reject(new TypeError("boom for sentinel.jane@example.test")),
+      confirmPayment: () => Promise.reject(new TypeError("boom for sentinel.jane@example.test")),
     });
     const outcome = await run();
     expect(outcome).toMatchObject({ kind: "refused", error: { code: "payment_outcome_unknown" } });
@@ -456,7 +456,7 @@ describe("runWalletFlow", () => {
     it("returns a failure after the resume as the merchant confirm's result, not as a refusal", async () => {
       const { run, resumeHold } = setup({
         confirmation: "manual",
-        confirmCard: () => Promise.reject(new TypeError("boom")),
+        confirmPayment: () => Promise.reject(new TypeError("boom")),
       });
       const running = run();
       await flush();
@@ -712,7 +712,7 @@ describe("runWalletFlow with a sheet that stays open (Apple Pay)", () => {
     const declined = paymentUpdate({ status: "failed", declineMessage: "backend text" });
     const { run, replies, closes } = setup({
       ...opened,
-      confirmCard: () => Promise.resolve(ok(declined)),
+      confirmPayment: () => Promise.resolve(ok(declined)),
     });
     expect(await run()).toMatchObject({ kind: "result", result: { status: "failed" } });
     expect(replies).toEqual([
@@ -728,7 +728,7 @@ describe("runWalletFlow with a sheet that stays open (Apple Pay)", () => {
     };
     const { run, replies } = setup({
       ...opened,
-      confirmCard: () => Promise.resolve(ok(needsAction)),
+      confirmPayment: () => Promise.resolve(ok(needsAction)),
     });
     const outcome = await run();
     expect(replies).toEqual([{ status: "success" }]);
@@ -737,7 +737,7 @@ describe("runWalletFlow with a sheet that stays open (Apple Pay)", () => {
 
   it("runs the whole flow on the one budget from the authorization", async () => {
     const answer = deferred<Result<PaymentUpdate, ApiFailure>>();
-    const { run, clock, replies } = setup({ ...opened, confirmCard: () => answer.promise });
+    const { run, clock, replies } = setup({ ...opened, confirmPayment: () => answer.promise });
     const running = run();
     await flush();
     clock.advance(SHEET_BUDGET_MS - 1);
@@ -799,7 +799,7 @@ describe("runWalletFlow with a sheet that stays open (Apple Pay)", () => {
       const { run, resumeHold, clock, replies, confirmCalls } = setup({
         ...opened,
         confirmation: "manual",
-        confirmCard: () => answer.promise,
+        confirmPayment: () => answer.promise,
       });
       const running = run();
       await flush();

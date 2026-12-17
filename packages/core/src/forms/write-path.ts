@@ -1,6 +1,6 @@
 // Write-path policy of the builder (docs 24 and 10): which confirm-body paths a collected value may reach.
 // The config decides where a value goes (denylist); the builder only refuses paths that could harm the payment.
-import type { FieldId, FieldTarget } from "./types.js";
+import type { PlannedFieldId, FieldTarget } from "./types.js";
 
 const FORBIDDEN_SEGMENTS = new Set(["__proto__", "constructor", "prototype"]);
 
@@ -95,7 +95,7 @@ export function isAllowedWritePath(
 }
 
 /** Stable field id of a target: the write path, without the `payment_method_data.` prefix of billing (a root `billing.*` path gets a `root.` prefix so the two never collide). */
-export function fieldIdOfTarget(target: FieldTarget): FieldId {
+export function fieldIdOfTarget(target: FieldTarget): PlannedFieldId {
   if (target.path[0] === "payment_method_data") return target.path.slice(1).join(".");
   // A root `billing.*` path is a different body location from `payment_method_data.billing.*`: its id stays distinct.
   if (target.path[0] === "billing") return `root.${target.path.join(".")}`;

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { planForm, type PlanInput } from "./plan.js";
-import { prefillOf, revealAll, sensitiveRecord, spec, ZERO_DIAGNOSTICS } from "./test-helpers.js";
+import { prefillOf, revealAll, sensitiveRecord, spec, ZERO_DIAGNOSTICS } from "./forms.fixtures.js";
 import type { FieldSpec } from "./types.js";
 
 const SENTINEL = "SENTINEL-VALUE-123";
@@ -67,7 +67,7 @@ describe("planForm visibility", () => {
   });
 
   it("shows a prefilled field that renders when prefilled, without making it implicit", () => {
-    const c = plan([spec("billing.address.line1", { renderWhenPrefilled: true })], {
+    const c = plan([spec("billing.address.line1", { shouldRenderWhenPrefilled: true })], {
       "billing.address.line1": "1 Main",
     });
     expect(ids(c)).toEqual(["billing.address.line1"]);
@@ -310,7 +310,7 @@ describe("missing, schema and diagnostics", () => {
   });
 
   it("holds visible prefilled values as redacting defaults", () => {
-    const c = plan([spec("billing.address.line1", { renderWhenPrefilled: true })], {
+    const c = plan([spec("billing.address.line1", { shouldRenderWhenPrefilled: true })], {
       "billing.address.line1": SENTINEL,
     });
     expect(JSON.stringify(c.defaults)).not.toContain(SENTINEL);
@@ -346,7 +346,7 @@ describe("missing, schema and diagnostics", () => {
   });
 
   it("never puts a prefilled value in the schema or diagnostics", () => {
-    const c = plan([...NAME, spec("billing.address.line1", { renderWhenPrefilled: true })], {
+    const c = plan([...NAME, spec("billing.address.line1", { shouldRenderWhenPrefilled: true })], {
       "billing.address.first_name": SENTINEL,
       "billing.address.last_name": SENTINEL,
       "billing.address.line1": SENTINEL,

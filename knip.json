@@ -1,12 +1,12 @@
 {
   "$schema": "https://unpkg.com/knip@6/schema.json",
   "workspaces": {
+    "packages/core": {
+      "entry": ["scripts/*.js"]
+    },
     "packages/wire": {
       "entry": ["scripts/*.js", "src/checks/*.ts"],
       "ignore": ["src/generated/**"]
-    },
-    ".": {
-      "entry": ["scripts/*.{js,mjs}"]
     }
   }
 }

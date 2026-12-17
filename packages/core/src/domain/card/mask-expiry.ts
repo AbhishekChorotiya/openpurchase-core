@@ -1,5 +1,5 @@
 // Expiry display masking: `MM / YY`.
-import { extractDigits, type MaskResult } from "./mask.js";
+import { extractDigits, type MaskResult } from "./input-mask.js";
 
 const SEPARATOR = " / ";
 const MONTH_DIGITS = 2;

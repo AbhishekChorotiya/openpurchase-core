@@ -1,5 +1,5 @@
 // Public types for a customer's saved payment methods.
-import type { CardBrand } from "./card-brand.js";
+import type { CardBrand } from "../domain/card/card-brand.js";
 
 /** A backend `payment_method_type` value, such as `card`, `apple_pay` or `ideal`. */
 export type PaymentMethodType = string;

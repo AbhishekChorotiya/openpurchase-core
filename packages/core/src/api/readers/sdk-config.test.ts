@@ -1,9 +1,9 @@
 // Tests for the E2 reader, over a trimmed copy of a recorded response with fake ids.
 import { describe, expect, it } from "vitest";
 
-import sample from "./fixtures/sdk-config.sample.json" with { type: "json" };
+import sample from "./sdk-config.fixtures.json" with { type: "json" };
 import { readSdkConfig } from "./sdk-config.js";
-import type { ContractIssue } from "./tolerant.js";
+import type { ContractIssue } from "../tolerant.js";
 
 const base = { raw_configs: { contexts: [], overrides: {}, default_configs: {} } };
 
@@ -25,8 +25,8 @@ describe("readSdkConfig", () => {
       profile: {
         collectShippingFromWallet: false,
         collectBillingFromWallet: false,
-        alwaysCollectBillingFromWallet: false,
-        alwaysCollectShippingFromWallet: false,
+        shouldAlwaysCollectBillingFromWallet: false,
+        shouldAlwaysCollectShippingFromWallet: false,
       },
       connectors: sample.context_used.connector,
       counts: {
@@ -115,8 +115,8 @@ describe("readSdkConfig", () => {
     expect(config?.profile).toEqual({
       collectShippingFromWallet: true,
       collectBillingFromWallet: false,
-      alwaysCollectBillingFromWallet: true,
-      alwaysCollectShippingFromWallet: false,
+      shouldAlwaysCollectBillingFromWallet: true,
+      shouldAlwaysCollectShippingFromWallet: false,
     });
   });
 

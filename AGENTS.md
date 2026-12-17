@@ -7,12 +7,12 @@ AI assistants: load the `pragmatic-implementation` skill before any coding work.
 
 ## Commands
 
-| Command         | What it does                                              |
-| --------------- | --------------------------------------------------------- |
-| `pnpm install`  | Install (Node 26, pnpm 12; both pinned in `package.json`) |
-| `pnpm check`    | Typecheck, lint, tests and the backend spec check         |
-| `pnpm format`   | Prettier                                                  |
-| `pnpm contract` | Regenerate `packages/wire/contract-manifest.json`         |
+| Command         | What it does                                                    |
+| --------------- | --------------------------------------------------------------- |
+| `pnpm install`  | Install (Node 26, pnpm 12; both pinned in `package.json`)       |
+| `pnpm check`    | Typecheck, lint, tests and the backend spec check               |
+| `pnpm format`   | Prettier                                                        |
+| `pnpm contract` | Regenerate `packages/wire/src/generated/contract-manifest.json` |
 
 There is no build: core is TypeScript source that each SDK compiles (doc 29 §3.2).
 
@@ -32,18 +32,24 @@ There is no build: core is TypeScript source that each SDK compiles (doc 29 §3.
 ## Layout
 
 ```
-packages/core/src/
-  public/   merchant-facing types (re-exported by @openpurchase/js)
-  errors/   OpError, IntegrationError, codes
-  ports/    platform interfaces (http, clock, random, device, telemetry transport)
-  domain/   payment summary, payment methods, status classification
-  lib/      result, async (sleep, timeout, retry), ids
+packages/core/src/            a layer imports only the layers listed (lint: packages/core/eslint.config.js)
+  errors/   OpError, IntegrationError, codes, English messages; imports nothing
+  lib/      result, async (sleep, timeout, retry), ids, sensitive, url-policy, base64
+  ports/    platform interfaces: http, clock, random, device, telemetry transport, next-action host and presenter, secure input
+  domain/   payment summary, status classification, consent rules, card rules (card/: brands, detection, validation, masks, CardBrand)
+  public/   merchant-facing types (re-exported by @openpurchase/js); imports errors and domain
   forms/    form builder, provider-neutral: FieldSpec and FieldConfigProvider, plan, patch, validate, regex and write-path guards
   field-config/ pluggable field-config providers; superposition/ holds CAC, decode, merge (the only code that knows E2)
-  api/      HTTP client, wire types, readers, gateway, contract
-  session/  session machine (XState), snapshot store (Zustand), engine
+  api/      HTTP client, wire types (wire/), readers, request builder (requests/confirm), method registries (methods/), gateway, contract
   telemetry/ catalog, redaction, logger
-packages/wire/ private: checks api/wire against the pinned backend spec (doc 28 §3.1)
-scripts/    contract-manifest.js
-tooling/    shared tsconfig, ESLint and Vite presets
+  session/  engine: machine (XState), snapshot store (Zustand), confirm, forms-engine and form-api, next-action/, wallets/
+packages/assets/              design tokens, locales (+ catalog tests), subdivisions, dial codes, banks, icons; scripts/build-tokens.js
+packages/wire/                private: checks api/wire against the pinned backend spec (doc 28 §3.1); src/generated/ holds generated files
+  scripts/                    generate.js (spec types), contract-manifest.js (`pnpm contract`)
+packages/core/scripts/        trim-sdk-config-fixture.js: trims a recorded E2 capture (you pass its path) into a `*.fixtures.json` file
+tooling/                      shared tsconfig, ESLint (config and plugin) and Vite presets; the web repo uses them too
 ```
+
+Entries (`package.json` `exports`, each an `index.ts`): `@openpurchase/core/{public,domain,ports,lib,api,session,forms,telemetry}`, plus `@openpurchase/core/api/wire/*` for `@openpurchase/hyperswitch-wire`. Each symbol is exported from one entry only (`public` re-exports `domain` types).
+
+Test data lives in files named `*.fixtures.*` (`sdk-config.fixtures.ts`, `session-tokens.fixtures.json`). Only `*.test.*`, `*.stories.*` and other `*.fixtures.*` files may import them; lint enforces it (`openpurchase/no-fixture-import`). A test that covers two modules is `<module>.<feature>.test.ts`.

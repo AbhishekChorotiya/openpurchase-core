@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { SensitiveIntentPrefill } from "../api/readers/intent-prefill.js";
 import type { FormError } from "../forms/types.js";
 import { markSensitive } from "../lib/sensitive.js";
-import { confirmBodies, e1Body, e2Body, json, startEngine } from "./forms-harness.js";
+import { confirmBodies, e1Body, e2Body, json, startEngine } from "./forms.fixtures.js";
 
 const US_ADDRESS = {
   "billing.address.first_name": " Ada ",

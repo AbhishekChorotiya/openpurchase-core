@@ -7,8 +7,8 @@ import type { ClockPort } from "../ports/clock.js";
 import type { HttpRequest, HttpResponse } from "../ports/http.js";
 import type { Logger } from "../telemetry/logger.js";
 import { createSessionEngine, type SessionEngineConfig } from "./create-session-engine.js";
-import type { CardParts } from "./providers/secure-input.js";
-import { FAKE_CONNECTORS, FAKE_IDS, SDK_CONFIG_BODY } from "./sdk-config-fixture.js";
+import type { CardParts } from "../ports/secure-input.js";
+import { FAKE_CONNECTORS, FAKE_IDS, SDK_CONFIG_BODY } from "./sdk-config.fixtures.js";
 
 const CLIENT_SECRET = "pay_123_secret_abc"; // gitleaks:allow
 // Same payment id as CLIENT_SECRET; the token carries `payment_id`, `client_secret`, `profile_id`, `publishable_key`.

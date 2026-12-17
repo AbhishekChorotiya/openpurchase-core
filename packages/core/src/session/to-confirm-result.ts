@@ -7,7 +7,7 @@ import type { OpError } from "../errors/op-error.js";
 import type { OpErrorCode } from "../errors/codes.js";
 import type { ConfirmResult } from "../public/payment-session.js";
 
-export function toResult(
+export function toConfirmResult(
   payment: PaymentSummary,
   update: PaymentUpdate | undefined,
   messages: (code: OpErrorCode) => string,

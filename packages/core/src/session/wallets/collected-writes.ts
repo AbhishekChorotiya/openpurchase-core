@@ -3,11 +3,11 @@
 // only when the merchant asked for it, even where the payment's form does not list the field. Never a phone (its
 // format is unverified) and never a customer id. A target the form already writes is left to the form.
 import { SealedValue } from "../../forms/sealed.js";
-import type { FieldId, FormWrite } from "../../forms/types.js";
+import type { PlannedFieldId, FormWrite } from "../../forms/types.js";
 import { revealSensitive, type Sensitive } from "../../lib/sensitive.js";
 import type { CollectOptions } from "./google-request.js";
 
-function targetOf(id: FieldId, collect: CollectOptions): readonly string[] | undefined {
+function targetOf(id: PlannedFieldId, collect: CollectOptions): readonly string[] | undefined {
   if (id === "email") return collect.email === true ? ["email"] : undefined;
   if (id.startsWith("billing.address.")) {
     return collect.billingAddress === true ? ["payment_method_data", ...id.split(".")] : undefined;
@@ -20,7 +20,7 @@ function targetOf(id: FieldId, collect: CollectOptions): readonly string[] | und
 
 // `values` are the sheet's contacts by field id (`contactValues`); `written` are the form engine's writes.
 export function collectedWrites(
-  values: Sensitive<Readonly<Record<FieldId, string>>>,
+  values: Sensitive<Readonly<Record<PlannedFieldId, string>>>,
   collect: CollectOptions,
   written: readonly FormWrite[],
 ): readonly FormWrite[] {

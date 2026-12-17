@@ -22,7 +22,7 @@ export type {
   PartState,
   PartStyle,
 } from "./appearance.js";
-export type { CardBrand } from "./card-brand.js";
+export type { CardBrand } from "../domain/card/card-brand.js";
 export type {
   AddressElement,
   AddressElementChangeEvent,

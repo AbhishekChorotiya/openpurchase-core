@@ -34,7 +34,7 @@ function readQuantifier(pattern: string, index: number): Quantifier | undefined 
 
 interface BodyAtom {
   readonly source: string;
-  readonly quantified: boolean;
+  readonly isQuantified: boolean;
 }
 
 interface Frame {
@@ -91,7 +91,7 @@ function isDelimiterBody(frame: Frame): boolean {
   if (first === undefined || second === undefined) return false;
   const [literal, cls] = first.source.startsWith("[") ? [second, first] : [first, second];
   return (
-    !literal.quantified &&
+    !literal.isQuantified &&
     isLiteralDelimiter(literal.source) &&
     cls.source.startsWith("[") &&
     !atomsOverlap(literal.source, cls.source)
@@ -156,7 +156,7 @@ function isSafeSubset(pattern: string): boolean {
     const isOverlapping =
       frame.pendingIsUnbounded && previous !== undefined && atomsOverlap(previous, atom);
     frame.previousUnbounded = frame.pendingIsUnbounded ? atom : undefined;
-    frame.atoms.push({ source: atom, quantified: frame.pendingIsQuantified });
+    frame.atoms.push({ source: atom, isQuantified: frame.pendingIsQuantified });
     frame.pending = undefined;
     frame.pendingIsQuantified = false;
     frame.pendingIsUnbounded = false;

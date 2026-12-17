@@ -125,7 +125,7 @@ export function decodeFields(flat: FlatFieldsView): DecodeResult {
       kind,
       order: attrs.order,
       ...(normalized.options.length > 0 ? { options: normalized.options } : {}),
-      renderWhenPrefilled: attrs.renderWhenPrefilled,
+      shouldRenderWhenPrefilled: attrs.shouldRenderWhenPrefilled,
       rules,
       maxLength: attrs.maxLength,
       ...(attrs.autocomplete === undefined ? {} : { autocomplete: attrs.autocomplete }),

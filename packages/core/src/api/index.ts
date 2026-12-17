@@ -1,13 +1,7 @@
-// Barrel: re-exports the api folder's types and functions, used by session and @openpurchase/hyperswitch-wire.
-export { ENDPOINTS } from "./http/endpoints.js";
-export type { EndpointsNotInSpec } from "./http/endpoints.js";
+// Package entry for `@openpurchase/core/api`: the contract, gateway and readers the session and the SDKs use. The raw wire types are not here: `@openpurchase/hyperswitch-wire` imports them from `@openpurchase/core/api/wire/*`.
+export { ENDPOINTS } from "./endpoints.js";
+export type { EndpointsNotInSpec } from "./endpoints.js";
 export { CONTRACT } from "./contract.js";
-// For the spec check in `@openpurchase/hyperswitch-wire` only; nothing outside `src/api` reads wire types.
-export type * from "./wire/client-payment-methods-list.js";
-export type * from "./wire/error-response.js";
-export type * from "./wire/payments.js";
-export type * from "./wire/sdk-config.js";
-export type * from "./wire/session-tokens.js";
 export { type Credential, type CredentialInput, parseCredential } from "./credential.js";
 export { createV1Gateway, type PaymentsGateway } from "./payments-gateway.js";
 export type { PaymentUpdate } from "./readers/payment.js";
@@ -35,7 +29,7 @@ export {
 } from "./readers/three-ds.js";
 export type { ClientInfo } from "./http/api-client.js";
 export { type ApiFailure, toOpError } from "./map-api-failure.js";
-export type { ContractIssue } from "./readers/tolerant.js";
+export type { ContractIssue } from "./tolerant.js";
 export {
   readSdkConfig,
   type SdkConfig,
@@ -46,7 +40,7 @@ export {
 } from "./readers/sdk-config.js";
 export { readIntentPrefill, SensitiveIntentPrefill } from "./readers/intent-prefill.js";
 export type { PaymentMethodList } from "./readers/payment-method-list.js";
-export { findMethodRow, METHOD_ROWS, type MethodRow } from "./requests/confirm/methods/registry.js";
+export { findMethodRow, METHOD_ROWS, type MethodRow } from "./methods/registry.js";
 export type {
   ConfirmIntentInput,
   ConfirmMethodInput,

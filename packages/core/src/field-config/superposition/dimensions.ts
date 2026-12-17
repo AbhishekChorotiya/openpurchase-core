@@ -52,9 +52,9 @@ export function buildEvaluationContext(input: EvaluationContextInput): CacContex
     connector: pair.connector.toLowerCase(),
     mandate_type: mandate,
     always_collect_billing_details_from_wallet_connector:
-      rules.profile.alwaysCollectBillingFromWallet,
+      rules.profile.shouldAlwaysCollectBillingFromWallet,
     always_collect_shipping_details_from_wallet_connector:
-      rules.profile.alwaysCollectShippingFromWallet,
+      rules.profile.shouldAlwaysCollectShippingFromWallet,
   };
   if (pair.paymentMethodType !== undefined) context["payment_method_type"] = pair.paymentMethodType;
   if (country) context["country"] = country;

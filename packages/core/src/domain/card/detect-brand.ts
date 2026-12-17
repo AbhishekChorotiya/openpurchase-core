@@ -1,7 +1,7 @@
 // Brand detection from a card number prefix.
 import creditCardType from "credit-card-type";
 
-import type { CardBrand } from "../../public/card-brand.js";
+import type { CardBrand } from "./card-brand.js";
 import { brandFromLibraryType } from "./brands.js";
 
 export interface BrandMatch {

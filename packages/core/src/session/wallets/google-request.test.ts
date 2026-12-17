@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 
 import { chargeTotal } from "./charge-total.js";
 import { buildGoogleRequest, googleEnvironment, sheetContacts } from "./google-request.js";
-import { googleEntry, INTENT_AMOUNT, paymentUpdate } from "./wallets-harness.js";
+import { googleEntry, INTENT_AMOUNT, paymentUpdate } from "./wallets.fixtures.js";
 
 const LABELS = { total: "Total", subtotal: "Subtotal", shipping: "Shipping", tax: "Tax" };
 

@@ -1,13 +1,13 @@
 // Tests for the E3 and E9 readers, over a recorded sandbox response (placeholder values) and hand-built variants.
 import { describe, expect, it } from "vitest";
 
-import sample from "./fixtures/session-tokens.sample.json" with { type: "json" };
+import sample from "./session-tokens.fixtures.json" with { type: "json" };
 import {
   MAX_SESSION_TOKEN_ENTRIES,
   readPostSessionTokens,
   readSessionTokens,
 } from "./session-tokens.js";
-import type { ContractIssue } from "./tolerant.js";
+import type { ContractIssue } from "../tolerant.js";
 
 function read(body: unknown) {
   const issues: ContractIssue[] = [];

@@ -1,14 +1,14 @@
 // Tests for createSessionEngine's load and error paths.
 import { describe, expect, it, vi } from "vitest";
 
-import { SDK_CONFIG_BODY } from "./sdk-config-fixture.js";
+import { SDK_CONFIG_BODY } from "./sdk-config.fixtures.js";
 import { IntegrationError } from "../errors/integration-error.js";
 import { markSensitive } from "../lib/sensitive.js";
 import { ok } from "../lib/result.js";
 import type { HttpRequest, HttpResponse } from "../ports/http.js";
 import type { NextActionHost } from "../ports/next-action-host.js";
 import type { Logger } from "../telemetry/logger.js";
-import type { CardParts } from "./providers/secure-input.js";
+import type { CardParts } from "../ports/secure-input.js";
 import { createSessionEngine, type SessionEngineConfig } from "./create-session-engine.js";
 
 const noopLogger: Logger = {

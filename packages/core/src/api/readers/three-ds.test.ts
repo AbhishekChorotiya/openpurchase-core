@@ -7,7 +7,7 @@ import {
   readPollStatus,
   readThreeDsInvoke,
 } from "./three-ds.js";
-import type { ContractIssue } from "./tolerant.js";
+import type { ContractIssue } from "../tolerant.js";
 
 const issues: ContractIssue[] = [];
 const report = (issue: ContractIssue): void => {

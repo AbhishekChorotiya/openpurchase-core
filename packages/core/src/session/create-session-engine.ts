@@ -12,19 +12,14 @@ import type { DevicePort } from "../ports/device.js";
 import type { HttpPort } from "../ports/http.js";
 import type { NextActionHost } from "../ports/next-action-host.js";
 import type { NextActionPresenter } from "../ports/next-action-presenter.js";
-import type { SessionState } from "../public/payment-session.js";
+import type { ConfirmResult, SessionState } from "../public/payment-session.js";
 import { type Logger } from "../telemetry/logger.js";
 import { safe } from "../telemetry/safe-string.js";
-import {
-  type ConfirmDeps,
-  type ConfirmOptions,
-  type ConfirmResult,
-  runConfirm,
-} from "./confirm.js";
+import { type ConfirmDeps, type ConfirmOptions, runConfirm } from "./confirm.js";
 import { createFormApi, type FormApi } from "./form-api.js";
 import { createFormsEngine } from "./forms-engine.js";
 import { createGateway, messagesEn as messages } from "./create-gateway.js";
-import type { SecureInputProvider } from "./providers/secure-input.js";
+import type { SecureInputProvider } from "../ports/secure-input.js";
 import { failureToOpError } from "./api-failure.js";
 import {
   type SessionActor,
@@ -52,7 +47,7 @@ export interface SessionEngineConfig {
     readonly presenter?: NextActionPresenter;
   };
   // Dev builds only: lets backend URLs on http://localhost through.
-  readonly allowLocalHttp?: boolean;
+  readonly canUseLocalHttp?: boolean;
   // The SDK's own origin: backend URLs on it are rejected.
   readonly sdkOrigin?: string;
   readonly nextId: () => string;
@@ -168,7 +163,7 @@ export async function createSessionEngine(
     presenter: ports.presenter,
     apiOrigin: originOf(config.apiBaseUrl),
     signal: lifetime.signal,
-    allowLocalHttp: config.allowLocalHttp,
+    canUseLocalHttp: config.canUseLocalHttp,
     sdkOrigin: config.sdkOrigin,
     forms,
     formMessages: config.formMessages,

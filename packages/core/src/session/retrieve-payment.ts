@@ -8,7 +8,7 @@ import type { RetrievePaymentResult } from "../public/open-purchase.js";
 import type { Logger } from "../telemetry/logger.js";
 import { failureToOpError } from "./api-failure.js";
 import { createGateway, messagesEn } from "./create-gateway.js";
-import { toResult } from "./to-confirm-result.js";
+import { toConfirmResult } from "./to-confirm-result.js";
 
 export interface RetrievePaymentConfig {
   readonly publishableKey: string;
@@ -36,5 +36,5 @@ export async function retrievePayment(
   const { status, amount, currency } = response.value;
   // No E1 here, so only what E5 returns is known.
   const payment = { id: credential.paymentId, status, amount, currency, kind: "payment" } as const;
-  return toResult(payment, response.value, messagesEn);
+  return toConfirmResult(payment, response.value, messagesEn);
 }

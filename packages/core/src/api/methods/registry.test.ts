@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import type { PaymentsConfirmRequestWire } from "../../../wire/payments.js";
+import type { PaymentsConfirmRequestWire } from "../wire/payments.js";
 import { METHOD_ROWS, type MethodRow } from "./registry.js";
 
 type Data = NonNullable<PaymentsConfirmRequestWire["payment_method_data"]>;

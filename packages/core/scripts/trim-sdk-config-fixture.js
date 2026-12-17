@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // Trims a recorded E2 (Superposition SDK config) response to the card slice the form engine tests use.
-// Usage: node scripts/trim-sdk-config-fixture.js [input.json] [output.json]
-// Default input: ../apps/playground/server/fixtures/sdk-config-1.json (a recorded `{ status, body }` capture).
-// Default output: packages/core/src/field-config/superposition/fixtures/sdk-config.card.json
+// Usage: node packages/core/scripts/trim-sdk-config-fixture.js <input.json> [output.json]
+// Input (required): a recorded `{ status, body }` capture; the web SDK repo keeps them in apps/playground/server/fixtures.
+// Default output: src/field-config/superposition/sdk-config-card.fixtures.json
 // Keeps: contexts whose payment method is absent or `Card` (type absent, Credit or Debit); `dynamic_fields.*` defaults for
 // billing, shipping, email, customer, description and card; the overrides those contexts reference (keys trimmed to the
 // kept defaults); the `country` and `mandate_type` dimensions; the `card` entry of `payment_methods`; `context_used`
@@ -12,13 +12,14 @@ import { dirname, resolve } from "node:path";
 
 import { format, resolveConfig } from "prettier";
 
-const root = resolve(import.meta.dirname, "..");
-const input = resolve(
-  process.argv[2] ?? resolve(root, "../apps/playground/server/fixtures/sdk-config-1.json"),
-);
+if (process.argv[2] === undefined) {
+  console.error("Usage: node trim-sdk-config-fixture.js <input.json> [output.json]");
+  process.exit(1);
+}
+const input = resolve(process.argv[2]);
 const output = resolve(
   process.argv[3] ??
-    resolve(root, "packages/core/src/field-config/superposition/fixtures/sdk-config.card.json"),
+    resolve(import.meta.dirname, "../src/field-config/superposition/sdk-config-card.fixtures.json"),
 );
 
 const recorded = JSON.parse(readFileSync(input, "utf8"));

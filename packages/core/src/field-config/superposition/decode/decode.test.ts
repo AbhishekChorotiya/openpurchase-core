@@ -44,7 +44,7 @@ describe("decodeFields", () => {
         prefillFrom: "billing.address.line1",
         kind: "text",
         order: 470,
-        renderWhenPrefilled: true,
+        shouldRenderWhenPrefilled: true,
         rules: [{ rule: "required" }, { rule: "max_length", value: 100 }],
         maxLength: 100,
         autocomplete: "billing address-line1",
@@ -62,7 +62,11 @@ describe("decodeFields", () => {
     });
     const { fields } = decodeFields(flat);
     expect(fields).toHaveLength(1);
-    expect(fields[0]).toMatchObject({ order: 1000, maxLength: 255, renderWhenPrefilled: false });
+    expect(fields[0]).toMatchObject({
+      order: 1000,
+      maxLength: 255,
+      shouldRenderWhenPrefilled: false,
+    });
     expect(fields[0]?.label.text).toBe("billing.address.line1");
   });
 

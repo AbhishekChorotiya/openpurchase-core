@@ -1,12 +1,15 @@
 // Per-method contract tests of the confirm builder: each registry row's body, typed against the wire types.
 import { describe, expect, it } from "vitest";
 
-import { SealedValue } from "../../../../forms/sealed.js";
-import type { FormWrite } from "../../../../forms/types.js";
-import type { PaymentMethodDataWire, PaymentsConfirmRequestWire } from "../../../wire/payments.js";
-import { buildConfirmRequest, CONFIRM_CONTRIBUTORS } from "../build-confirm-request.js";
-import type { ConfirmContributor } from "../contributors/contributor.js";
-import type { ConfirmRequestInput } from "../confirm-request-input.js";
+import { SealedValue } from "../../forms/sealed.js";
+import type { FormWrite } from "../../forms/types.js";
+import type { PaymentMethodDataWire, PaymentsConfirmRequestWire } from "../wire/payments.js";
+import {
+  buildConfirmRequest,
+  CONFIRM_CONTRIBUTORS,
+} from "../requests/confirm/build-confirm-request.js";
+import type { ConfirmContributor } from "../requests/confirm/contributors/contributor.js";
+import type { ConfirmRequestInput } from "../requests/confirm/confirm-request-input.js";
 import { findMethodRow, METHOD_ROWS, type MethodRow } from "./registry.js";
 
 // 2026-12-15T00:00:00Z

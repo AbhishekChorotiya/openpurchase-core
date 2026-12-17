@@ -6,7 +6,7 @@ import type {
   SdkContextUsedWire,
   SdkPaymentMethodWire,
 } from "../wire/sdk-config.js";
-import { type ContractReporter, readEnum, reportSchemaMismatch } from "./tolerant.js";
+import { type ContractReporter, readEnum, reportSchemaMismatch } from "../tolerant.js";
 
 // Shallow on purpose: the body is about 640 KB, and the form builder validates the keys it uses (M2).
 const rawConfigsSchema = z.object({
@@ -124,8 +124,8 @@ export interface SdkConfig {
   readonly profile: {
     readonly collectShippingFromWallet: boolean;
     readonly collectBillingFromWallet: boolean;
-    readonly alwaysCollectBillingFromWallet: boolean;
-    readonly alwaysCollectShippingFromWallet: boolean;
+    readonly shouldAlwaysCollectBillingFromWallet: boolean;
+    readonly shouldAlwaysCollectShippingFromWallet: boolean;
   };
   readonly connectors: readonly string[];
   readonly paymentMethods: readonly SdkConfigPaymentMethod[];
@@ -157,9 +157,9 @@ export function readSdkConfig(body: unknown, report: ContractReporter): SdkConfi
     profile: {
       collectShippingFromWallet: profile?.collect_shipping_details_from_wallet_connector === true,
       collectBillingFromWallet: profile?.collect_billing_details_from_wallet_connector === true,
-      alwaysCollectBillingFromWallet:
+      shouldAlwaysCollectBillingFromWallet:
         profile?.always_collect_billing_details_from_wallet_connector === true,
-      alwaysCollectShippingFromWallet:
+      shouldAlwaysCollectShippingFromWallet:
         profile?.always_collect_shipping_details_from_wallet_connector === true,
     },
     connectors: used?.connector ?? [],

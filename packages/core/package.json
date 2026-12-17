@@ -17,8 +17,9 @@
     "./ports": "./src/ports/index.ts",
     "./lib": "./src/lib/index.ts",
     "./api": "./src/api/index.ts",
+    "./api/wire/*": "./src/api/wire/*.ts",
     "./session": "./src/session/index.ts",
-    "./forms": "./src/forms/validate.ts",
+    "./forms": "./src/forms/index.ts",
     "./telemetry": "./src/telemetry/index.ts",
     "./package.json": "./package.json"
   },

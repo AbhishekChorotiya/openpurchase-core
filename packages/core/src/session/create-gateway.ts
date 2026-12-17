@@ -1,6 +1,6 @@
 // Builds the v1 gateway the session engine and `retrievePayment` share.
 import { type ClientInfo } from "../api/http/api-client.js";
-import { type ContractIssue } from "../api/readers/tolerant.js";
+import { type ContractIssue } from "../api/tolerant.js";
 import { createV1Gateway, type PaymentsGateway } from "../api/payments-gateway.js";
 import { type Credential } from "../api/credential.js";
 import { ERROR_MESSAGES_EN } from "../errors/messages-en.js";

@@ -3,8 +3,8 @@ import type { CardDetails } from "../../../domain/card/card-details.js";
 import type { FormWrite } from "../../../forms/types.js";
 import type { Sensitive } from "../../../lib/sensitive.js";
 import type { BrowserInfo } from "../../../ports/device.js";
-import type { MethodRow } from "./methods/registry.js";
-import type { WalletRow } from "./methods/wallet-registry.js";
+import type { MethodRow } from "../../methods/registry.js";
+import type { WalletRow } from "../../methods/wallet-registry.js";
 
 // What Google Pay hands over for the payment itself (its `paymentMethodData` without the contacts), as Google names it.
 export interface GooglePayPaymentData {

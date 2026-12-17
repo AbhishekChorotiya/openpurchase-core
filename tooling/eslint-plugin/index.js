@@ -3,6 +3,7 @@ import { messageListenerRequiresHelper } from "./rules/message-listener-requires
 import { navigationOnlyInLoader } from "./rules/navigation-only-in-loader.js";
 import { noDoubleAssertion } from "./rules/no-double-assertion.js";
 import { noEslintDirectives } from "./rules/no-eslint-directives.js";
+import { noFixtureImport } from "./rules/no-fixture-import.js";
 import { noHtmlSinks } from "./rules/no-html-sinks.js";
 import { noRelativeIndexImport } from "./rules/no-relative-index-import.js";
 import { noWildcardTargetOrigin } from "./rules/no-wildcard-target-origin.js";
@@ -16,6 +17,7 @@ export const rules = {
   "navigation-only-in-loader": navigationOnlyInLoader,
   "no-relative-index-import": noRelativeIndexImport,
   "no-eslint-directives": noEslintDirectives,
+  "no-fixture-import": noFixtureImport,
   "no-double-assertion": noDoubleAssertion,
 };
 
@@ -37,6 +39,7 @@ export const configs = {
       "openpurchase/workaround-requires-docs": "error",
       "openpurchase/no-relative-index-import": "error",
       "openpurchase/no-eslint-directives": "error",
+      "openpurchase/no-fixture-import": "error",
       "openpurchase/no-double-assertion": "error",
     },
   },

@@ -1,7 +1,7 @@
 // The wallets the SDK confirms from a sheet, keyed like the method rows. Kept apart from `METHOD_ROWS`: that table is the list
 // of methods the payment frame confirms without a sheet, so a row here never shows as a form-less tab there.
-import type { MethodDimensions } from "../../../../forms/types.js";
-import type { PaymentExperienceWire } from "../../../wire/payments.js";
+import type { MethodDimensions } from "../../forms/types.js";
+import type { PaymentExperienceWire } from "../wire/payments.js";
 
 export interface WalletRow {
   /** Backend `payment_method`. */

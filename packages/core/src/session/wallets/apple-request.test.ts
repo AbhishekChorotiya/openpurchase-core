@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import type { ApplePaySessionTokenEntry } from "../../api/readers/session-tokens.js";
 import { appleSheetContacts, buildAppleRequest } from "./apple-request.js";
 import type { ChargeTotal } from "./charge-total.js";
-import { appleEntry } from "./wallets-harness.js";
+import { appleEntry } from "./wallets.fixtures.js";
 
 const LABELS = { total: "Total", subtotal: "Subtotal", shipping: "Shipping", tax: "Tax" };
 const CHARGE: ChargeTotal = { minor: 7160, amount: 6540, shipping: 500, tax: 120, exponent: 2 };

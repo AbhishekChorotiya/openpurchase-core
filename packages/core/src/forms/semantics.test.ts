@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { defaultRules, groupOf, inputIdOf, scopeOf, toInputSpecs } from "./semantics.js";
-import { spec } from "./test-helpers.js";
+import { spec } from "./forms.fixtures.js";
 
 describe("groupOf", () => {
   it.each([
@@ -45,12 +45,12 @@ describe("email fan-out", () => {
   it("collapses root and billing email into one input, billing member first", () => {
     const inputs = toInputSpecs([
       spec("email", { kind: "email", order: 300 }),
-      spec("billing.email", { kind: "email", order: 200, renderWhenPrefilled: true }),
+      spec("billing.email", { kind: "email", order: 200, shouldRenderWhenPrefilled: true }),
       spec("shipping.email", { kind: "email" }),
     ]);
     expect(inputs.map((i) => i.id)).toEqual(["email", "shipping.email"]);
     expect(inputs[0]?.members.map((m) => m.id)).toEqual(["billing.email", "email"]);
-    expect(inputs[0]).toMatchObject({ order: 200, renderWhenPrefilled: true });
+    expect(inputs[0]).toMatchObject({ order: 200, shouldRenderWhenPrefilled: true });
   });
 
   it("a lone billing.email still becomes the input `email`", () => {

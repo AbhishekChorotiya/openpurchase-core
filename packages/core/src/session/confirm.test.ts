@@ -8,7 +8,7 @@ import { type PaymentUpdate } from "../api/readers/payment.js";
 import { SensitiveIntentPrefill } from "../api/readers/intent-prefill.js";
 import { readSdkConfig } from "../api/readers/sdk-config.js";
 // The recorded fixture is test data of the forms layer, not part of its public surface.
-import fixture from "../field-config/superposition/fixtures/sdk-config.card.json" with { type: "json" };
+import fixture from "../field-config/superposition/sdk-config-card.fixtures.json" with { type: "json" };
 import type { PaymentSummary } from "../domain/payment.js";
 import { IntegrationError } from "../errors/integration-error.js";
 import { type OpError } from "../errors/op-error.js";
@@ -27,7 +27,7 @@ import {
   type SecureInputProvider,
   type CardParts,
   toSecureFieldRef,
-} from "./providers/secure-input.js";
+} from "../ports/secure-input.js";
 import type { SessionFlowEvent } from "./session-machine.js";
 import type { ReadableStore } from "./snapshot-store.js";
 import type { SessionSnapshot } from "./snapshot.js";
@@ -114,8 +114,8 @@ function uncalledGateway(): PaymentsGateway {
     loadPaymentMethodList: () => {
       throw new Error("loadPaymentMethodList must not be called by confirm");
     },
-    confirmCard: () => {
-      throw new Error("confirmCard must not be called");
+    confirmPayment: () => {
+      throw new Error("confirmPayment must not be called");
     },
     retrievePayment: () => {
       throw new Error("retrievePayment must not be called");
@@ -142,15 +142,15 @@ function uncalledGateway(): PaymentsGateway {
 }
 
 function stubGateway(overrides: {
-  readonly confirmCard?: PaymentsGateway["confirmCard"];
+  readonly confirmPayment?: PaymentsGateway["confirmPayment"];
   readonly retrievePayment?: PaymentsGateway["retrievePayment"];
 }): {
   gateway: PaymentsGateway;
-  confirmCalls: Parameters<PaymentsGateway["confirmCard"]>[0][];
+  confirmCalls: Parameters<PaymentsGateway["confirmPayment"]>[0][];
   retrieveCalls: Parameters<PaymentsGateway["retrievePayment"]>[0][];
   retrieveSignals: (AbortSignal | undefined)[];
 } {
-  const confirmCalls: Parameters<PaymentsGateway["confirmCard"]>[0][] = [];
+  const confirmCalls: Parameters<PaymentsGateway["confirmPayment"]>[0][] = [];
   const retrieveCalls: Parameters<PaymentsGateway["retrievePayment"]>[0][] = [];
   const retrieveSignals: (AbortSignal | undefined)[] = [];
   return {
@@ -158,9 +158,9 @@ function stubGateway(overrides: {
       loadPaymentMethodList: () => {
         throw new Error("loadPaymentMethodList must not be called by confirm");
       },
-      confirmCard: (input) => {
+      confirmPayment: (input) => {
         confirmCalls.push(input);
-        return overrides.confirmCard?.(input) ?? Promise.reject(new Error("not stubbed"));
+        return overrides.confirmPayment?.(input) ?? Promise.reject(new Error("not stubbed"));
       },
       retrievePayment: (options, callOptions) => {
         retrieveCalls.push(options);
@@ -393,7 +393,7 @@ describe("runConfirm", () => {
     };
 
     it("logs payment.confirm.failed at WARN with the error code and no completion", async () => {
-      const { gateway } = stubGateway({ confirmCard: () => Promise.resolve(err(failure)) });
+      const { gateway } = stubGateway({ confirmPayment: () => Promise.resolve(err(failure)) });
       const { deps } = confirmDeps({ gateway, secureInput: fakeSecureInput(ok(CARD)) });
       const calls: { name: string; fields: unknown; level: unknown }[] = [];
       const logged: ConfirmDeps = {
@@ -427,7 +427,7 @@ describe("runConfirm", () => {
           isRetryable: false,
         },
       };
-      const { gateway } = stubGateway({ confirmCard: () => Promise.resolve(err(expired)) });
+      const { gateway } = stubGateway({ confirmPayment: () => Promise.resolve(err(expired)) });
       const terminal: PaymentSummary = { ...BASE_PAYMENT, status: "succeeded" };
       const { deps, events } = confirmDeps({
         gateway,
@@ -443,7 +443,7 @@ describe("runConfirm", () => {
 
     it("maps a reconcile failure to unknown + payment_outcome_unknown", async () => {
       const { gateway } = stubGateway({
-        confirmCard: () => Promise.resolve(err({ kind: "reconcile", backendCode: "IR_14" })),
+        confirmPayment: () => Promise.resolve(err({ kind: "reconcile", backendCode: "IR_14" })),
         retrievePayment: () => Promise.resolve(err({ kind: "reconcile", backendCode: "IR_14" })),
       });
       const { deps } = confirmDeps({ gateway, secureInput: fakeSecureInput(ok(CARD)) });
@@ -459,7 +459,7 @@ describe("runConfirm", () => {
     it("confirms with the collected card, the override return url and the device's browser info", async () => {
       const update: PaymentUpdate = { status: "succeeded", amount: 1000, currency: "usd" };
       const { gateway, confirmCalls } = stubGateway({
-        confirmCard: () => Promise.resolve(ok(update)),
+        confirmPayment: () => Promise.resolve(ok(update)),
       });
       const { deps } = confirmDeps({ gateway, secureInput: fakeSecureInput(ok(CARD)) });
 
@@ -492,7 +492,7 @@ describe("runConfirm", () => {
     it("falls back to payment.returnUrl when options.returnUrl is not given", async () => {
       const update: PaymentUpdate = { status: "succeeded", amount: 1000, currency: "usd" };
       const { gateway, confirmCalls } = stubGateway({
-        confirmCard: () => Promise.resolve(ok(update)),
+        confirmPayment: () => Promise.resolve(ok(update)),
       });
       const { deps } = confirmDeps({ gateway, secureInput: fakeSecureInput(ok(CARD)) });
 
@@ -503,7 +503,7 @@ describe("runConfirm", () => {
 
     it("maps a succeeded status to succeeded", async () => {
       const update: PaymentUpdate = { status: "succeeded", amount: 1000, currency: "usd" };
-      const { gateway } = stubGateway({ confirmCard: () => Promise.resolve(ok(update)) });
+      const { gateway } = stubGateway({ confirmPayment: () => Promise.resolve(ok(update)) });
       const { deps } = confirmDeps({ gateway, secureInput: fakeSecureInput(ok(CARD)) });
 
       const result = await runConfirm(deps);
@@ -516,7 +516,7 @@ describe("runConfirm", () => {
 
     it("maps a requires_capture status to requires_capture", async () => {
       const update: PaymentUpdate = { status: "requires_capture", amount: 1000, currency: "usd" };
-      const { gateway } = stubGateway({ confirmCard: () => Promise.resolve(ok(update)) });
+      const { gateway } = stubGateway({ confirmPayment: () => Promise.resolve(ok(update)) });
       const { deps } = confirmDeps({ gateway, secureInput: fakeSecureInput(ok(CARD)) });
 
       const result = await runConfirm(deps);
@@ -527,7 +527,7 @@ describe("runConfirm", () => {
 
     it("maps a processing status to processing", async () => {
       const update: PaymentUpdate = { status: "processing", amount: 1000, currency: "usd" };
-      const { gateway } = stubGateway({ confirmCard: () => Promise.resolve(ok(update)) });
+      const { gateway } = stubGateway({ confirmPayment: () => Promise.resolve(ok(update)) });
       const { deps } = confirmDeps({ gateway, secureInput: fakeSecureInput(ok(CARD)) });
 
       const result = await runConfirm(deps);
@@ -538,7 +538,7 @@ describe("runConfirm", () => {
 
     it("sends flow.start then flow.end, and logs the confirm start and completion", async () => {
       const update: PaymentUpdate = { status: "succeeded", amount: 1000, currency: "usd" };
-      const { gateway } = stubGateway({ confirmCard: () => Promise.resolve(ok(update)) });
+      const { gateway } = stubGateway({ confirmPayment: () => Promise.resolve(ok(update)) });
       const { deps, events, logNames } = confirmDeps({
         gateway,
         secureInput: fakeSecureInput(ok(CARD)),
@@ -590,7 +590,7 @@ describe("runConfirm", () => {
         declineCode: "do_not_honor",
         declineMessage: "Your card was declined.",
       };
-      const { gateway } = stubGateway({ confirmCard: () => Promise.resolve(ok(update)) });
+      const { gateway } = stubGateway({ confirmPayment: () => Promise.resolve(ok(update)) });
       const { deps } = confirmDeps({ gateway, secureInput: fakeSecureInput(ok(CARD)) });
 
       const result = await runConfirm(deps);
@@ -613,7 +613,7 @@ describe("runConfirm", () => {
         amount: 1000,
         currency: "usd",
       };
-      const { gateway } = stubGateway({ confirmCard: () => Promise.resolve(ok(update)) });
+      const { gateway } = stubGateway({ confirmPayment: () => Promise.resolve(ok(update)) });
       const { deps } = confirmDeps({ gateway, secureInput: fakeSecureInput(ok(CARD)) });
 
       const result = await runConfirm(deps);
@@ -637,7 +637,7 @@ describe("runConfirm", () => {
         },
       };
       const { gateway, retrieveCalls } = stubGateway({
-        confirmCard: () => Promise.resolve(err(failure)),
+        confirmPayment: () => Promise.resolve(err(failure)),
       });
       const { deps } = confirmDeps({ gateway, secureInput: fakeSecureInput(ok(CARD)) });
 
@@ -657,7 +657,7 @@ describe("runConfirm", () => {
           isRetryable: false,
         },
       };
-      const { gateway } = stubGateway({ confirmCard: () => Promise.resolve(err(failure)) });
+      const { gateway } = stubGateway({ confirmPayment: () => Promise.resolve(err(failure)) });
       const { deps, events } = confirmDeps({ gateway, secureInput: fakeSecureInput(ok(CARD)) });
 
       const result = await runConfirm(deps);
@@ -666,10 +666,10 @@ describe("runConfirm", () => {
       expect(events).toEqual([{ type: "flow.start" }, { type: "flow.expired" }]);
     });
 
-    it("rethrows an IntegrationError from confirmCard and still ends the flow", async () => {
+    it("rethrows an IntegrationError from confirmPayment and still ends the flow", async () => {
       const integrationError = new IntegrationError("invalid_credential", "boom");
       const failure: ApiFailure = { kind: "integration", error: integrationError };
-      const { gateway } = stubGateway({ confirmCard: () => Promise.resolve(err(failure)) });
+      const { gateway } = stubGateway({ confirmPayment: () => Promise.resolve(err(failure)) });
       const { deps, events } = confirmDeps({ gateway, secureInput: fakeSecureInput(ok(CARD)) });
 
       await expect(runConfirm(deps)).rejects.toBe(integrationError);
@@ -679,7 +679,7 @@ describe("runConfirm", () => {
   });
 
   describe("reconcile", () => {
-    it("falls back to retrievePayment on a retryable error, and never calls confirmCard again", async () => {
+    it("falls back to retrievePayment on a retryable error, and never calls confirmPayment again", async () => {
       const retryableFailure: ApiFailure = {
         kind: "error",
         error: {
@@ -691,7 +691,7 @@ describe("runConfirm", () => {
       };
       const update: PaymentUpdate = { status: "succeeded", amount: 1000, currency: "usd" };
       const { gateway, confirmCalls, retrieveCalls } = stubGateway({
-        confirmCard: () => Promise.resolve(err(retryableFailure)),
+        confirmPayment: () => Promise.resolve(err(retryableFailure)),
         retrievePayment: () => Promise.resolve(ok(update)),
       });
       const { deps } = confirmDeps({ gateway, secureInput: fakeSecureInput(ok(CARD)) });
@@ -703,11 +703,11 @@ describe("runConfirm", () => {
       expect(result).toMatchObject({ status: "succeeded" });
     });
 
-    it("falls back to retrievePayment on a reconcile failure, and never calls confirmCard again", async () => {
+    it("falls back to retrievePayment on a reconcile failure, and never calls confirmPayment again", async () => {
       const reconcileFailure: ApiFailure = { kind: "reconcile", backendCode: "IR_14" };
       const update: PaymentUpdate = { status: "processing", amount: 1000, currency: "usd" };
       const { gateway, confirmCalls, retrieveCalls } = stubGateway({
-        confirmCard: () => Promise.resolve(err(reconcileFailure)),
+        confirmPayment: () => Promise.resolve(err(reconcileFailure)),
         retrievePayment: () => Promise.resolve(ok(update)),
       });
       const { deps } = confirmDeps({ gateway, secureInput: fakeSecureInput(ok(CARD)) });
@@ -724,7 +724,7 @@ describe("runConfirm", () => {
       const retrieved: PaymentUpdate = { status: "succeeded", amount: 1000, currency: "usd" };
       let attempts = 0;
       const { gateway, confirmCalls, retrieveCalls } = stubGateway({
-        confirmCard: () => Promise.resolve(err(openFailure)),
+        confirmPayment: () => Promise.resolve(err(openFailure)),
         retrievePayment: () => {
           attempts += 1;
           return Promise.resolve(attempts < 2 ? err(openFailure) : ok(retrieved));
@@ -742,7 +742,7 @@ describe("runConfirm", () => {
     it("returns unknown + payment_outcome_unknown once retrievePayment stays open through every retry", async () => {
       const openFailure: ApiFailure = { kind: "reconcile", backendCode: "IR_14" };
       const { gateway, confirmCalls, retrieveCalls } = stubGateway({
-        confirmCard: () => Promise.resolve(err(openFailure)),
+        confirmPayment: () => Promise.resolve(err(openFailure)),
         retrievePayment: () => Promise.resolve(err(openFailure)),
       });
       const { deps } = confirmDeps({ gateway, secureInput: fakeSecureInput(ok(CARD)) });
@@ -785,7 +785,7 @@ describe("runConfirm", () => {
 
     function reconciling() {
       const { gateway, retrieveCalls, retrieveSignals } = stubGateway({
-        confirmCard: () => Promise.resolve(err(openFailure)),
+        confirmPayment: () => Promise.resolve(err(openFailure)),
         retrievePayment: () => Promise.resolve(err(openFailure)),
       });
       const destroy = new AbortController();
@@ -849,7 +849,7 @@ describe("runConfirm", () => {
     function confirming() {
       let endConfirm: () => void = () => undefined;
       const { gateway, retrieveCalls } = stubGateway({
-        confirmCard: () =>
+        confirmPayment: () =>
           new Promise((resolve) => {
             endConfirm = () => {
               resolve(err(openFailure));
@@ -917,7 +917,7 @@ describe("runConfirm", () => {
     }
     const succeeded = (): ReturnType<typeof stubGateway> =>
       stubGateway({
-        confirmCard: () =>
+        confirmPayment: () =>
           Promise.resolve(ok({ status: "succeeded", amount: 1000, currency: "usd" })),
       });
 
@@ -1039,7 +1039,7 @@ describe("runConfirm", () => {
     const cvcParts = markSensitive<CardParts>({ cardCvc: "456" });
     const succeeded = (): ReturnType<typeof stubGateway> =>
       stubGateway({
-        confirmCard: () =>
+        confirmPayment: () =>
           Promise.resolve(ok({ status: "succeeded", amount: 1000, currency: "usd" })),
       });
 
@@ -1200,7 +1200,7 @@ describe("runConfirm", () => {
     };
     const succeeded = (): ReturnType<typeof stubGateway> =>
       stubGateway({
-        confirmCard: () =>
+        confirmPayment: () =>
           Promise.resolve(ok({ status: "succeeded", amount: 1000, currency: "usd" })),
       });
 
@@ -1365,7 +1365,7 @@ describe("runConfirm", () => {
                   target: { path: ["payment_method_data", "bank_redirect", "ideal", "bank_name"] },
                   kind: "bank",
                   order: 1,
-                  renderWhenPrefilled: false,
+                  shouldRenderWhenPrefilled: false,
                   rules: [{ rule: "required" }],
                   maxLength: 255,
                   label: { text: "Bank" },

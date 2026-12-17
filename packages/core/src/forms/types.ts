@@ -4,7 +4,7 @@ import type { Sensitive } from "../lib/sensitive.js";
 import type { SealedValue, SealedValues } from "./sealed.js";
 
 /** Stable field id: the write path without `dynamic_fields.` and without a `payment_method_data.` card prefix, e.g. `billing.address.line1`. `email` is the canonical fan-out input. */
-export type FieldId = string;
+export type PlannedFieldId = string;
 
 /** Kinds step 1 uses. Card, expiry, cvc and network kinds are excluded and never appear in a schema. */
 export type FieldKind =
@@ -47,8 +47,8 @@ interface FieldOption {
 }
 
 /** Serializable field description. SECURITY: never contains a server-provided or user value. */
-export interface FormField {
-  readonly id: FieldId;
+export interface PlannedField {
+  readonly id: PlannedFieldId;
   readonly kind: FieldKind;
   readonly required: boolean;
   readonly label: { readonly key?: string; readonly text: string };
@@ -58,20 +58,20 @@ export interface FormField {
   readonly maxLength?: number;
   readonly rules: readonly RuleRef[];
   /** Ids that receive this field's value too (email fan-out). */
-  readonly composes?: readonly FieldId[];
+  readonly composes?: readonly PlannedFieldId[];
   readonly group?: FieldGroup;
   readonly scope: FieldScope;
   readonly layout?: FieldLayout;
 }
 
-export interface FormSchema {
+export interface CompiledFormSchema {
   readonly version: 1;
   /** SDK payment method type, e.g. `card`. */
   readonly paymentMethodType: string;
   readonly requiresCardFields: boolean;
   /** Set when the form has a visible country field or the provider reports that country changes its result. */
-  readonly dependsOnCountry?: FieldId;
-  readonly fields: readonly FormField[];
+  readonly dependsOnCountry?: PlannedFieldId;
+  readonly fields: readonly PlannedField[];
 }
 
 /** A method's evaluation-context values in the field config, copied from its registry row (never derived from a wire string). */
@@ -107,19 +107,19 @@ export interface FormDiagnostics {
 /** Engine-internal result. Never serialized, logged, snapshotted or sent over a link. */
 export interface CompiledForm {
   /** Visible fields only. */
-  readonly schema: FormSchema;
+  readonly schema: CompiledFormSchema;
   /** Prefilled values of hidden fields. SECURITY: opaque redacting holder. */
   readonly implicit: SealedValues;
   /** Prefilled values of visible fields (shown with the atomic group or rendered when prefilled). SECURITY: opaque. */
   readonly defaults: SealedValues;
   /** Required, visible fields without a typed value or default yet. */
-  readonly missing: readonly FieldId[];
-  readonly targets: ReadonlyMap<FieldId, readonly FieldTarget[]>;
+  readonly missing: readonly PlannedFieldId[];
+  readonly targets: ReadonlyMap<PlannedFieldId, readonly FieldTarget[]>;
   /** Kind of every planned input (hidden ones included), keyed like `targets`; values are normalised by kind. */
-  readonly kinds: ReadonlyMap<FieldId, FieldKind>;
+  readonly kinds: ReadonlyMap<PlannedFieldId, FieldKind>;
   readonly diagnostics: FormDiagnostics;
   /** Field ids (config keys, never values) whose every target the write-path policy refused; the engine logs them. */
-  readonly rejectedIds: readonly FieldId[];
+  readonly rejectedIds: readonly PlannedFieldId[];
 }
 
 export interface FormRequest {
@@ -131,13 +131,13 @@ export interface FormRequest {
   readonly billingCountry?: Sensitive<string> | undefined;
   /** `mandate` for setup and payment-and-save, else `non_mandate`. */
   readonly mandateType: "mandate" | "non_mandate";
-  readonly values?: Sensitive<Readonly<Record<FieldId, string>>> | undefined;
+  readonly values?: Sensitive<Readonly<Record<PlannedFieldId, string>>> | undefined;
   /** Later: force the billing address block. Internal, no public API yet. */
-  readonly forceBillingAddress?: boolean | undefined;
+  readonly shouldForceBillingAddress?: boolean | undefined;
 }
 
 export interface FormError {
-  readonly field: FieldId;
+  readonly field: PlannedFieldId;
   readonly code: "field_required" | "field_invalid";
   /** Rule id only, never a pattern or value. */
   readonly rule?: string;
@@ -163,7 +163,7 @@ export interface CardNetworksByType {
  * (Superposition today) fills it from its own config. SECURITY: carries config only, never user or prefill values.
  */
 export interface FieldSpec {
-  readonly id: FieldId;
+  readonly id: PlannedFieldId;
   /** Where the value is written; the builder re-checks it against the write-path policy. */
   readonly target: FieldTarget;
   /** Dotted intent path the prefill reader looks up. */
@@ -172,7 +172,7 @@ export interface FieldSpec {
   readonly order: number;
   /** Deduplicated option values. */
   readonly options?: readonly string[];
-  readonly renderWhenPrefilled: boolean;
+  readonly shouldRenderWhenPrefilled: boolean;
   /** `required`, `max_length`, then at most one type rule. */
   readonly rules: readonly RuleRef[];
   readonly maxLength: number;
@@ -219,8 +219,8 @@ export interface FieldConfigResult {
   readonly events: readonly FieldConfigEvent[];
   /** True when the answer came from the provider's memo (no new events or logs). */
   readonly isCached: boolean;
-  /** True when the country changes the provider's answer; the builder then sets `dependsOnCountry`. */
-  readonly dependsOnCountry?: boolean;
+  /** True when the country changes the provider's answer; the builder then sets the schema's `dependsOnCountry`. */
+  readonly isCountrySensitive?: boolean;
 }
 
 /** Source of required fields for a payment. Synchronous: the caller awaits whatever the provider needs first. */

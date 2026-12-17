@@ -6,7 +6,7 @@ import { SealedValue } from "../../../forms/sealed.js";
 import { type FormWrite } from "../../../forms/types.js";
 import { markSensitive } from "../../../lib/sensitive.js";
 import { buildConfirmRequest } from "./build-confirm-request.js";
-import { APPLE_PAY_ROW, GOOGLE_PAY_ROW } from "./methods/wallet-registry.js";
+import { APPLE_PAY_ROW, GOOGLE_PAY_ROW } from "../../methods/wallet-registry.js";
 import type {
   ConfirmIntentInput,
   ConfirmMethodInput,

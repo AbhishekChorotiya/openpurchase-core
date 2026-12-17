@@ -41,8 +41,8 @@ interface SuperpositionRawConfig {
 /** Structural view of the E2 `SdkConfig` reader result; the reader's object is assignable to it. */
 export interface SuperpositionConfigSource {
   readonly profile: {
-    readonly alwaysCollectBillingFromWallet: boolean;
-    readonly alwaysCollectShippingFromWallet: boolean;
+    readonly shouldAlwaysCollectBillingFromWallet: boolean;
+    readonly shouldAlwaysCollectShippingFromWallet: boolean;
   };
   readonly paymentMethods: readonly {
     readonly paymentMethod: string;
@@ -66,7 +66,7 @@ interface Merged {
   readonly specs: readonly FieldSpec[];
   readonly diagnostics: FieldConfigResult["diagnostics"];
   /** True when any context of the config conditions on `country`, so a country change can change the specs. */
-  readonly dependsOnCountry: boolean;
+  readonly isCountrySensitive: boolean;
 }
 
 /**
@@ -83,8 +83,8 @@ export function createSuperpositionFieldConfig(
     raw: NO_RAW,
     ids: toIds(raw),
     profile: {
-      alwaysCollectBillingFromWallet: config.profile.alwaysCollectBillingFromWallet,
-      alwaysCollectShippingFromWallet: config.profile.alwaysCollectShippingFromWallet,
+      shouldAlwaysCollectBillingFromWallet: config.profile.shouldAlwaysCollectBillingFromWallet,
+      shouldAlwaysCollectShippingFromWallet: config.profile.shouldAlwaysCollectShippingFromWallet,
     },
   };
   const eligibility = toEligibility(config);
@@ -180,7 +180,7 @@ function mergeFor(input: MergeInput): {
   return {
     merged: {
       specs,
-      dependsOnCountry: conditionsOnCountry(cac),
+      isCountrySensitive: conditionsOnCountry(cac),
       diagnostics: {
         rejectedTargets: counts.rejectedTargets,
         droppedRegexes: counts.droppedRegexes,

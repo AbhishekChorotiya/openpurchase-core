@@ -23,3 +23,13 @@ export type {
   TelemetryTransportRecord,
   TelemetryValue,
 } from "./telemetry-transport.js";
+export {
+  type CardPart,
+  type CardParts,
+  type CollectRequest,
+  type FieldErrors,
+  type SecureFieldRef,
+  type SecureInputProvider,
+  toSecureFieldRef,
+  type ValidationCode,
+} from "./secure-input.js";

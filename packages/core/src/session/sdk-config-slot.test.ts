@@ -6,7 +6,7 @@ import { readSdkConfig, type SdkConfig } from "../api/readers/sdk-config.js";
 import { IntegrationError } from "../errors/integration-error.js";
 import { err, ok, type Result } from "../lib/result.js";
 import type { Logger } from "../telemetry/logger.js";
-import { SDK_CONFIG_BODY } from "./sdk-config-fixture.js";
+import { SDK_CONFIG_BODY } from "./sdk-config.fixtures.js";
 import { createSdkConfigSlot } from "./sdk-config-slot.js";
 
 const parsed = readSdkConfig(SDK_CONFIG_BODY, () => undefined);

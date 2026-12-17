@@ -1,5 +1,5 @@
 // Merge of decoded field specs across eligible connectors (doc 24 section 4). Pure: no DOM, clock or logger.
-import type { FieldId, FieldSpec, RuleRef } from "../../forms/types.js";
+import type { PlannedFieldId, FieldSpec, RuleRef } from "../../forms/types.js";
 
 type Mutable<T> = { -readonly [K in keyof T]: T[K] };
 
@@ -13,11 +13,11 @@ export interface MergedSpecs {
  * Required-if-any: a field is present when any connector set has it (decode emits required fields only).
  * Options: when any connector lists no options the field is unrestricted (absent); otherwise the intersection, and an
  * empty intersection falls back to the union and is counted. `order` is the minimum, `maxLength` the MINIMUM (the
- * strictest connector wins), `renderWhenPrefilled` the OR; metadata comes from the first set that defines the field
+ * strictest connector wins), `shouldRenderWhenPrefilled` the OR; metadata comes from the first set that defines the field
  * (callers pass sets sorted by connector name); rules are united by (rule, pattern) so every distinct regex is kept.
  */
 export function mergeFieldSpecs(sets: readonly (readonly FieldSpec[])[]): MergedSpecs {
-  const byId = new Map<FieldId, FieldSpec[]>();
+  const byId = new Map<PlannedFieldId, FieldSpec[]>();
   for (const set of sets) {
     for (const spec of set) {
       const list = byId.get(spec.id);
@@ -32,12 +32,12 @@ export function mergeFieldSpecs(sets: readonly (readonly FieldSpec[])[]): Merged
     if (!first) continue;
     const merged = mergeOptions(variants);
     const maxLength = Math.min(...variants.map((v) => v.maxLength));
-    if (merged.conflict) optionsConflicts += 1;
+    if (merged.hasConflict) optionsConflicts += 1;
     const out: Mutable<FieldSpec> = {
       ...first,
       order: Math.min(...variants.map((v) => v.order)),
       maxLength,
-      renderWhenPrefilled: variants.some((v) => v.renderWhenPrefilled),
+      shouldRenderWhenPrefilled: variants.some((v) => v.shouldRenderWhenPrefilled),
       rules: uniteRules(variants, maxLength),
     };
     if (merged.options !== undefined) out.options = merged.options;
@@ -49,20 +49,20 @@ export function mergeFieldSpecs(sets: readonly (readonly FieldSpec[])[]): Merged
 
 function mergeOptions(variants: readonly FieldSpec[]): {
   readonly options: readonly string[] | undefined;
-  readonly conflict: boolean;
+  readonly hasConflict: boolean;
 } {
   const lists: (readonly string[])[] = [];
   for (const variant of variants) {
     // A connector that lists no options leaves the choice open, so the field is unrestricted.
     if (variant.options === undefined || variant.options.length === 0)
-      return { options: undefined, conflict: false };
+      return { options: undefined, hasConflict: false };
     lists.push(variant.options);
   }
   const union = [...new Set(lists.flat())];
-  if (lists.length === 1) return { options: union, conflict: false };
+  if (lists.length === 1) return { options: union, hasConflict: false };
   const inAll = union.filter((value) => lists.every((l) => l.includes(value)));
-  if (inAll.length > 0) return { options: inAll, conflict: false };
-  return { options: union, conflict: true };
+  if (inAll.length > 0) return { options: inAll, hasConflict: false };
+  return { options: union, hasConflict: true };
 }
 
 function uniteRules(variants: readonly FieldSpec[], maxLength: number): readonly RuleRef[] {

@@ -1,7 +1,7 @@
 // Opaque redacting holders for values the form engine keeps (docs 24 and 28): prefilled, hidden or default values and
 // the values of a confirm write. The data sits in a private field, so logging, JSON, snapshots and string conversion
 // can never print it. SECURITY: call `reveal` only where the value is written to the confirm body or validated.
-import type { FieldId } from "./types.js";
+import type { PlannedFieldId } from "./types.js";
 
 const REDACTED = "[redacted]";
 
@@ -28,23 +28,23 @@ export class SealedValue {
 
 /** Sensitive strings by field id (own entries only; no prototype chain). */
 export class SealedValues {
-  readonly #entries: ReadonlyMap<FieldId, string>;
+  readonly #entries: ReadonlyMap<PlannedFieldId, string>;
 
-  constructor(entries: Iterable<readonly [FieldId, string]> = []) {
+  constructor(entries: Iterable<readonly [PlannedFieldId, string]> = []) {
     this.#entries = new Map(entries);
   }
 
   /** The value of an own entry, or `undefined`. */
-  reveal(id: FieldId): string | undefined {
+  reveal(id: PlannedFieldId): string | undefined {
     return this.#entries.get(id);
   }
 
-  has(id: FieldId): boolean {
+  has(id: PlannedFieldId): boolean {
     return this.#entries.has(id);
   }
 
   /** Field ids only (config data, not values). */
-  ids(): readonly FieldId[] {
+  ids(): readonly PlannedFieldId[] {
     return [...this.#entries.keys()];
   }
 

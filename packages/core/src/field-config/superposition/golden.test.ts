@@ -1,6 +1,6 @@
 // End-to-end golden schemas over the trimmed recorded config: CAC evaluate -> decode -> merge -> plan.
 import { describe, expect, it } from "vitest";
-import fixture from "./fixtures/sdk-config.card.json" with { type: "json" };
+import fixture from "./sdk-config-card.fixtures.json" with { type: "json" };
 import { compileCac } from "./cac/compile.js";
 import { evaluateCac } from "./cac/evaluate.js";
 import { selectCardPairs } from "./connectors.js";
@@ -9,7 +9,7 @@ import { buildEvaluationContext } from "./dimensions.js";
 import { mergeFieldSpecs } from "./merge.js";
 import { planForm } from "../../forms/plan.js";
 import { toFormWrites } from "../../forms/patch.js";
-import { prefillOf, sensitiveRecord, ZERO_DIAGNOSTICS } from "./test-helpers.js";
+import { prefillOf, sensitiveRecord, ZERO_DIAGNOSTICS } from "../../forms/forms.fixtures.js";
 import type { ConnectorPair, ConnectorRules, RawCacConfig } from "./types.js";
 
 const raw: RawCacConfig = {
@@ -27,7 +27,10 @@ const rules: ConnectorRules = {
     organization_id: fixture.context_used.organization_id,
     provider_merchant_id: fixture.context_used.provider_merchant_id,
   },
-  profile: { alwaysCollectBillingFromWallet: false, alwaysCollectShippingFromWallet: false },
+  profile: {
+    shouldAlwaysCollectBillingFromWallet: false,
+    shouldAlwaysCollectShippingFromWallet: false,
+  },
   pairs: [],
 };
 const NETWORKS = {

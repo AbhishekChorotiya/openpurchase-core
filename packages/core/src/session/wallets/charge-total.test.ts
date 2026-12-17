@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 
 import type { PaymentUpdate } from "../../api/readers/payment.js";
 import { chargeTotal, formatMajor, parseMinor } from "./charge-total.js";
-import { googleEntry, INTENT_AMOUNT, paymentUpdate } from "./wallets-harness.js";
+import { googleEntry, INTENT_AMOUNT, paymentUpdate } from "./wallets.fixtures.js";
 
 const transaction = (over: { currency_code?: string; total_price?: string } = {}) => {
   const wire = { ...googleEntry().sheet.transaction_info, ...over };

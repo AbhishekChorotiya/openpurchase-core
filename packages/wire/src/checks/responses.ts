@@ -2,18 +2,24 @@
 import type {
   ClientPaymentMethodsListNotInSpec,
   ClientPaymentMethodsListWire,
+} from "@openpurchase/core/api/wire/client-payment-methods-list";
+import type {
   ErrorResponseNotInSpec,
   ErrorResponseWire,
-  PaymentsPostSessionTokensResponseNotInSpec,
-  PaymentsPostSessionTokensResponseWire,
+} from "@openpurchase/core/api/wire/error-response";
+import type {
   PaymentsResponseNotInSpec,
   PaymentsResponseWire,
-  PaymentsSessionResponseWire,
+} from "@openpurchase/core/api/wire/payments";
+import type {
   ApplePaySessionTokenWire,
   GooglePaySessionTokenWire,
   GooglePayThirdPartyTokenWire,
+  PaymentsPostSessionTokensResponseNotInSpec,
+  PaymentsPostSessionTokensResponseWire,
+  PaymentsSessionResponseWire,
   PaypalSessionTokenWire,
-} from "@openpurchase/core/api";
+} from "@openpurchase/core/api/wire/session-tokens";
 
 import type { CheckSchema, Expect } from "../compare.js";
 import type { SpecResponse, SpecSchemas } from "../spec.js";

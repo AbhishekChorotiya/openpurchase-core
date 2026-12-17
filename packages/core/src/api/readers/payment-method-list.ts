@@ -16,8 +16,8 @@ import type {
 } from "../wire/client-payment-methods-list.js";
 import { readIntentPrefill, type SensitiveIntentPrefill } from "./intent-prefill.js";
 import { readSavedMethods, type SavedMethods, savedMethodsSchema } from "./saved-methods.js";
-import { readTimestamp } from "./timestamp.js";
-import { type ContractReporter, readEnum, reportSchemaMismatch } from "./tolerant.js";
+import { readTimestamp } from "../timestamp.js";
+import { type ContractReporter, readEnum, reportSchemaMismatch } from "../tolerant.js";
 
 const methodSchema = z.object({
   payment_method: z.string(),

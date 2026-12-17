@@ -16,7 +16,7 @@ declare const URL: new (url: string) => ParsedUrl;
 
 export interface UrlPolicyOptions {
   // Dev builds only: lets http://localhost and http://127.0.0.1 pass as backend URLs.
-  readonly allowLocalHttp?: boolean | undefined;
+  readonly canUseLocalHttp?: boolean | undefined;
   // Backend URLs on the SDK's own origin are rejected: a same-origin frame could read the controller.
   readonly sdkOrigin?: string | undefined;
 }
@@ -64,7 +64,7 @@ export function checkBackendUrl(raw: string, options: UrlPolicyOptions = {}): Ur
   const checked = checkUrl(
     raw,
     MAX_BACKEND_URL_LENGTH,
-    (url) => options.allowLocalHttp === true && isLocalHost(url),
+    (url) => options.canUseLocalHttp === true && isLocalHost(url),
   );
   if (checked.ok && options.sdkOrigin !== undefined && checked.url.origin === options.sdkOrigin) {
     return { ok: false, reason: "sdk_origin" };

@@ -2,7 +2,7 @@
 
 Platform-neutral TypeScript shared by the [OpenPurchase web SDK](https://github.com/AbhishekChorotiya/openpurchase-web) (for the Hyperswitch backend) and the React Native SDK.
 
-> **Status:** early development (milestone M0). The design lives in the web SDK repo: [`openpurchase-web/docs`](https://github.com/AbhishekChorotiya/openpurchase-web/tree/main/docs).
+> **Status:** early development (M0 to M2 built, M3 in progress). The design lives in the web SDK repo: [`openpurchase-web/docs`](https://github.com/AbhishekChorotiya/openpurchase-web/tree/main/docs).
 
 ## How it is used
 
@@ -10,12 +10,12 @@ This repo is a **git submodule** of each SDK (at `core/`). The SDKs build it fro
 
 ## Packages
 
-| Package                          | Contents                                                                                                          | Status                                            |
-| -------------------------------- | ----------------------------------------------------------------------------------------------------------------- | ------------------------------------------------- |
-| `@openpurchase/core`             | Session engine, domain, backend contract layer, form compiler, next-action resolvers, telemetry. No DOM, no React | M0: engine (E1), contract layer, telemetry, ports |
-| `@openpurchase/hyperswitch-wire` | Checks core's hand-written wire types against the pinned Hyperswitch OpenAPI spec; contract manifest              | M0                                                |
-| `@openpurchase/core-react`       | React hooks over core, for React DOM and React Native                                                             | Planned                                           |
-| `@openpurchase/assets`           | Design tokens (W3C DTCG), locales (ICU), ISO 3166-2 subdivisions, icons                                           | Planned                                           |
+| Package                          | Contents                                                                                                          | Status                           |
+| -------------------------------- | ----------------------------------------------------------------------------------------------------------------- | -------------------------------- |
+| `@openpurchase/core`             | Session engine, domain, backend contract layer, form compiler, next-action resolvers, telemetry. No DOM, no React | Built (M0 to M2); M3 in progress |
+| `@openpurchase/hyperswitch-wire` | Checks core's hand-written wire types against the pinned Hyperswitch OpenAPI spec; contract manifest              | Built                            |
+| `@openpurchase/core-react`       | React hooks over core, for React DOM and React Native                                                             | Planned                          |
+| `@openpurchase/assets`           | Design tokens (W3C DTCG), locales (ICU), ISO 3166-2 subdivisions, icons                                           | Built                            |
 
 ## Development
 

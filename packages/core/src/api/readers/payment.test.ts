@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 
 import { readPayment } from "./payment.js";
-import type { ContractIssue } from "./tolerant.js";
+import type { ContractIssue } from "../tolerant.js";
 
 function read(body: unknown) {
   const issues: ContractIssue[] = [];

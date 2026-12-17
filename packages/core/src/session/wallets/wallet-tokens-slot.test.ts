@@ -7,7 +7,7 @@ import type { SessionTokens } from "../../api/readers/session-tokens.js";
 import { err, ok, type Result } from "../../lib/result.js";
 import type { Logger } from "../../telemetry/logger.js";
 import { createWalletTokensSlot } from "./wallet-tokens-slot.js";
-import { flush, paymentUpdate, tokensOf } from "./wallets-harness.js";
+import { flush, paymentUpdate, tokensOf } from "./wallets.fixtures.js";
 
 interface Pending<T> {
   resolve(value: Result<T, ApiFailure>): void;

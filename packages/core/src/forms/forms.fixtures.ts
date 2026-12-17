@@ -1,6 +1,7 @@
-// Shared builders for the provider's merge and golden tests.
-import { markSensitive, type Sensitive } from "../../lib/sensitive.js";
-import type { FieldSpec, FormDiagnostics, PrefillSource } from "../../forms/types.js";
+// Shared builders for the merge, semantics, plan, patch and validate tests.
+import { markSensitive, type Sensitive } from "../lib/sensitive.js";
+import type { SealedValues } from "./sealed.js";
+import type { FieldSpec, FormDiagnostics, PrefillSource } from "./types.js";
 
 export function spec(id: string, patch: Partial<FieldSpec> = {}): FieldSpec {
   const path =
@@ -13,7 +14,7 @@ export function spec(id: string, patch: Partial<FieldSpec> = {}): FieldSpec {
     target: { path },
     prefillFrom: id,
     order: 100,
-    renderWhenPrefilled: false,
+    shouldRenderWhenPrefilled: false,
     rules: [{ rule: "required" }, { rule: "max_length", value: 255 }],
     maxLength: 255,
     label: { text: id },
@@ -43,3 +44,8 @@ export const ZERO_DIAGNOSTICS: FormDiagnostics = {
   optionsConflicts: 0,
   providerCounts: {},
 };
+
+/** Test-only: reveals a sealed holder as a plain record. */
+export function revealAll(sealed: SealedValues): Record<string, string> {
+  return Object.fromEntries(sealed.ids().map((id) => [id, sealed.reveal(id) ?? ""]));
+}

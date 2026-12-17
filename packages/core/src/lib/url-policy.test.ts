@@ -34,11 +34,11 @@ describe("checkBackendUrl", () => {
     expect(checkBackendUrl(`https://bank.test/${"a".repeat(4000)}`).ok).toBe(true);
   });
 
-  it("allows local http only when allowLocalHttp is set", () => {
+  it("allows local http only when canUseLocalHttp is set", () => {
     expect(checkBackendUrl("http://localhost:5252/x").ok).toBe(false);
-    expect(checkBackendUrl("http://localhost:5252/x", { allowLocalHttp: true }).ok).toBe(true);
-    expect(checkBackendUrl("http://127.0.0.1/x", { allowLocalHttp: true }).ok).toBe(true);
-    expect(checkBackendUrl("http://evil.test/x", { allowLocalHttp: true }).ok).toBe(false);
+    expect(checkBackendUrl("http://localhost:5252/x", { canUseLocalHttp: true }).ok).toBe(true);
+    expect(checkBackendUrl("http://127.0.0.1/x", { canUseLocalHttp: true }).ok).toBe(true);
+    expect(checkBackendUrl("http://evil.test/x", { canUseLocalHttp: true }).ok).toBe(false);
   });
 
   it("rejects the SDK origin", () => {

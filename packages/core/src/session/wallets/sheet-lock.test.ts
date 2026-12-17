@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 
 import { createSheetLock, MAX_SHEET_HOLD_MS } from "./sheet-lock.js";
-import { fakeClock } from "./wallets-harness.js";
+import { fakeClock } from "./wallets.fixtures.js";
 
 describe("createSheetLock", () => {
   it("is open from open() until close()", () => {

@@ -1,7 +1,7 @@
 // Tests for the wallet rows: they name a real wire variant and never collide with the redirect methods.
 import { describe, expect, it } from "vitest";
 
-import type { PaymentsConfirmRequestWire } from "../../../wire/payments.js";
+import type { PaymentsConfirmRequestWire } from "../wire/payments.js";
 import { METHOD_ROWS } from "./registry.js";
 import { APPLE_PAY_ROW, findWalletRow, GOOGLE_PAY_ROW } from "./wallet-registry.js";
 

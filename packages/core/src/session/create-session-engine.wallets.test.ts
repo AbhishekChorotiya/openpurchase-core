@@ -2,16 +2,16 @@
 // an authorization becomes the confirm body the backend expects (wire fields read from api_models payments.rs).
 import { describe, expect, it } from "vitest";
 
-import sample from "../api/readers/fixtures/session-tokens.sample.json" with { type: "json" };
+import sample from "../api/readers/session-tokens.fixtures.json" with { type: "json" };
 import { markSensitive } from "../lib/sensitive.js";
 import type { HttpRequest, HttpResponse } from "../ports/http.js";
 import type { Logger } from "../telemetry/logger.js";
 import { createSessionEngine, type SessionEngine } from "./create-session-engine.js";
-import { SDK_CONFIG_BODY } from "./sdk-config-fixture.js";
+import { SDK_CONFIG_BODY } from "./sdk-config.fixtures.js";
 import type { ApplePayAuthorization } from "./wallets/apple-authorization.js";
 import type { GooglePayAuthorization } from "./wallets/google-authorization.js";
 import type { SheetOptions } from "./wallets/create-wallets.js";
-import { fakeClock, flush } from "./wallets/wallets-harness.js";
+import { fakeClock, flush } from "./wallets/wallets.fixtures.js";
 
 const API = "https://api.example.test";
 const pathOf = (url: string): string => url.slice(API.length).split("?")[0] ?? "";

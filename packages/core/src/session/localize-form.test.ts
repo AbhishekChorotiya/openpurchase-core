@@ -2,10 +2,10 @@
 import { describe, expect, it } from "vitest";
 
 import type { FormField } from "../public/form-schema.js";
-import type { InternalFormSchema } from "./form-api.js";
+import type { FormApiSchema } from "./form-api.js";
 import { type FormLabels, localizeFormSchema, localizeProjectionSchema } from "./localize-form.js";
 
-const schema: InternalFormSchema = {
+const schema: FormApiSchema = {
   version: 1,
   paymentMethodType: "card",
   requiresCardFields: true,

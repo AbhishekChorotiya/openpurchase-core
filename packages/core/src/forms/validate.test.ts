@@ -1,13 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { markSensitive } from "../lib/sensitive.js";
-import type { FormField, FormSchema } from "./types.js";
+import type { PlannedField, CompiledFormSchema } from "./types.js";
 import { SealedValues } from "./sealed.js";
-import { sensitiveRecord } from "./test-helpers.js";
+import { sensitiveRecord } from "./forms.fixtures.js";
 import { isBlank, normalizeValue, validateForm, validateValue } from "./validate.js";
 
 const SENTINEL = "SENTINEL-VALUE-123";
 
-function field(patch: Partial<FormField> = {}): FormField {
+function field(patch: Partial<PlannedField> = {}): PlannedField {
   return {
     id: "f",
     kind: "text",
@@ -19,7 +19,7 @@ function field(patch: Partial<FormField> = {}): FormField {
     ...patch,
   };
 }
-const check = (f: FormField, v: string | undefined) =>
+const check = (f: PlannedField, v: string | undefined) =>
   validateValue(f, v === undefined ? undefined : markSensitive(v));
 
 describe("validateValue", () => {
@@ -98,7 +98,7 @@ describe("validateValue", () => {
 });
 
 describe("validateForm", () => {
-  const schema: FormSchema = {
+  const schema: CompiledFormSchema = {
     version: 1,
     paymentMethodType: "card",
     requiresCardFields: true,

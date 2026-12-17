@@ -1,12 +1,12 @@
 // The one table of the non-card methods the SDK confirms, keyed by `(category, type)`: what the request builder,
 // the form engine and the mock backend's oracle read, so no module guesses a wire name from another one's shape.
-import type { MethodDimensions } from "../../../../forms/types.js";
-import type { PaymentExperience } from "../../../../domain/payment.js";
+import type { MethodDimensions } from "../../forms/types.js";
+import type { PaymentExperience } from "../../domain/payment.js";
 import type {
   PaymentExperienceWire,
   PaymentMethodDataWire,
   PaymentMethodWire,
-} from "../../../wire/payments.js";
+} from "../wire/payments.js";
 
 export interface MethodRow {
   /** Backend `payment_method`. */

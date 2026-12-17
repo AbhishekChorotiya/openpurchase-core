@@ -4,7 +4,7 @@ import { revealSensitive } from "../../lib/sensitive.js";
 import type { ClockPort } from "../../ports/clock.js";
 import type { HttpPort } from "../../ports/http.js";
 import type { Credential } from "../credential.js";
-import { type EndpointId, ENDPOINTS, type EndpointSpec } from "./endpoints.js";
+import { type EndpointId, ENDPOINTS, type EndpointSpec } from "../endpoints.js";
 
 export interface ClientInfo {
   readonly version: string;

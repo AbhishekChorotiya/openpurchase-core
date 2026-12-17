@@ -40,8 +40,10 @@ const namingConvention = [
   { selector: ["objectLiteralProperty", "typeProperty"], format: null },
 ];
 
-// File categories that are not exceptions (ADR-043): tests are not shipped and negative type tests need `@ts-expect-error`.
-const testFiles = ["**/*.test.{ts,tsx}", "**/test-utils/**", "**/*.test-d.ts"];
+// File categories that are not exceptions (ADR-043): tests and fixtures are not shipped and negative type tests need `@ts-expect-error`.
+// Fixtures are test data (`*.fixtures.*`); `openpurchase/no-fixture-import` keeps runtime code from importing them.
+// `*.test-d.ts` are type tests.
+const testFiles = ["**/*.test.{ts,tsx}", "**/*.fixtures.{ts,tsx}", "**/*.test-d.ts"];
 
 // React components are PascalCase functions: the base convention plus `function` and PascalCase consts.
 const reactNamingConvention = namingConvention.flatMap((entry) => {

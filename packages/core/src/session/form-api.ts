@@ -4,7 +4,7 @@
 import type { PaymentMethodList } from "../api/readers/payment-method-list.js";
 import { IntegrationError } from "../errors/integration-error.js";
 import { projectDefaults } from "../forms/patch.js";
-import { type CompiledForm, type FieldId, type FieldScope } from "../forms/types.js";
+import { type CompiledForm, type PlannedFieldId, type FieldScope } from "../forms/types.js";
 import { validateForm } from "../forms/validate.js";
 import { markSensitive, type Sensitive } from "../lib/sensitive.js";
 import type { SessionState } from "../public/payment-session.js";
@@ -14,12 +14,10 @@ import { COUNTRY_FIELD, type FormsEngine, mandateOf } from "./forms-engine.js";
 import type { SdkConfigSlot } from "./sdk-config-slot.js";
 
 /** The engine's schema: labels are still `{ key?, text }`; `localizeFormSchema` turns it into the public one. */
-export type InternalFormSchema = CompiledForm["schema"] & {
+export type FormApiSchema = CompiledForm["schema"] & {
   /** False when E2 was unavailable or still loading when the schema was built. */
   readonly complete: boolean;
 };
-
-export type InternalFormField = CompiledForm["schema"]["fields"][number];
 
 export interface FormApiRequest {
   readonly paymentMethodType: string;
@@ -52,23 +50,26 @@ export type FormProjectionRequest =
  * values of the shown fields. Internal to the SDK: it is not on `PaymentSession`, because the defaults are prefill.
  */
 export interface FormProjection {
-  readonly schema: InternalFormSchema;
+  readonly schema: FormApiSchema;
   /** Prefilled values of the fields in `schema`, by id. SECURITY: `Sensitive`, for a sibling link only. */
-  readonly defaults: Sensitive<Readonly<Record<FieldId, string>>>;
+  readonly defaults: Sensitive<Readonly<Record<PlannedFieldId, string>>>;
 }
 
 /** By field id; ids, codes and rule ids only. */
 export type FormApiErrors = Readonly<
-  Record<FieldId, { readonly code: "field_required" | "field_invalid"; readonly rule?: string }>
+  Record<
+    PlannedFieldId,
+    { readonly code: "field_required" | "field_invalid"; readonly rule?: string }
+  >
 >;
 
 export interface FormApi {
   /** Never throws for an unavailable method or an ended session: the answer is an empty form. */
   formProjection(request: FormProjectionRequest): Promise<FormProjection>;
-  formSchema(request: FormApiRequest): Promise<InternalFormSchema>;
+  formSchema(request: FormApiRequest): Promise<FormApiSchema>;
   validateForm(
     request: Omit<FormApiRequest, "billingCountry"> & {
-      readonly values: Readonly<Record<FieldId, string>>;
+      readonly values: Readonly<Record<PlannedFieldId, string>>;
     },
   ): Promise<FormApiErrors>;
 }
@@ -306,7 +307,7 @@ export function createFormApi(deps: FormApiDeps): FormApi {
   };
 }
 
-function emptySchema(paymentMethodType: string): InternalFormSchema {
+function emptySchema(paymentMethodType: string): FormApiSchema {
   return {
     version: 1,
     paymentMethodType,

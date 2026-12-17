@@ -1,38 +1,21 @@
-// Public barrel for the session folder.
-export type { CardDetails } from "../domain/card/card-details.js";
+// Package entry for `@openpurchase/core/session`. Each symbol is exported from one entry only: card details come from
+// `domain`, form errors from `forms`, the secure input port from `ports`, the public result and snapshot types from `public`.
 export { ERROR_MESSAGES_EN } from "../errors/messages-en.js";
-export type {
-  ConfirmOptions,
-  ConfirmResult,
-  NewMethodSelection,
-  SavedMethodSelection,
-} from "./confirm.js";
-export {
-  type CollectRequest,
-  type FieldErrors,
-  type SecureFieldRef,
-  type SecureInputProvider,
-  type CardParts,
-  type CardPart,
-  toSecureFieldRef,
-  type ValidationCode,
-} from "./providers/secure-input.js";
+export type { ConfirmOptions, NewMethodSelection, SavedMethodSelection } from "./confirm.js";
 export { retrievePayment, type RetrievePaymentConfig } from "./retrieve-payment.js";
 export {
   createSessionEngine,
   type SessionEngine,
   type SessionEngineConfig,
 } from "./create-session-engine.js";
-// Renamed so the controller never mixes them up with the public `FormSchema` and `FormField`.
 export type {
   FormApiErrors,
   FormApiRequest,
+  FormApiSchema,
   FormProjection,
   FormProjectionRequest,
-  InternalFormField,
-  InternalFormSchema,
 } from "./form-api.js";
-export type { FormError } from "../forms/types.js";
+export type { PlannedField } from "../forms/types.js";
 export {
   type FormLabels,
   localizeFormSchema,
@@ -42,7 +25,6 @@ export {
 } from "./localize-form.js";
 export type { SdkConfigState } from "./sdk-config-slot.js";
 export type { ReadableStore } from "./snapshot-store.js";
-export type { SessionSnapshot } from "./snapshot.js";
 export { deriveSessionEvents, type SessionEvent } from "./session-events.js";
 export {
   type MerchantSessionResult,

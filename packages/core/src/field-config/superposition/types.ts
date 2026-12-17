@@ -38,8 +38,8 @@ export interface ConnectorRules {
   readonly raw: RawCacConfig;
   readonly ids: RawCacIds;
   readonly profile: {
-    readonly alwaysCollectBillingFromWallet: boolean;
-    readonly alwaysCollectShippingFromWallet: boolean;
+    readonly shouldAlwaysCollectBillingFromWallet: boolean;
+    readonly shouldAlwaysCollectShippingFromWallet: boolean;
   };
   readonly currency?: string | undefined;
   readonly pairs: readonly ConnectorPair[];

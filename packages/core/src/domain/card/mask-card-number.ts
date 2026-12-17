@@ -1,7 +1,7 @@
 // Card number display masking that keeps the caret next to the digit the customer was editing.
-import type { CardBrand } from "../../public/card-brand.js";
+import type { CardBrand } from "./card-brand.js";
 import { getCardBrandSpec } from "./brands.js";
-import { extractDigits, type MaskResult } from "./mask.js";
+import { extractDigits, type MaskResult } from "./input-mask.js";
 
 const UNKNOWN_BRAND_GAPS = [4, 8, 12, 16];
 const UNKNOWN_BRAND_MAX_DIGITS = 19;

@@ -1,7 +1,7 @@
 // Tests for validateCardholderName.
 import { describe, expect, it } from "vitest";
 
-import { validateCardholderName } from "./card-holder-name.js";
+import { validateCardholderName } from "./cardholder-name.js";
 
 describe("validateCardholderName", () => {
   it.each([

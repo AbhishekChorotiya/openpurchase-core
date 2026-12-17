@@ -4,7 +4,7 @@
 import { markSensitive, revealSensitive, type Sensitive } from "../lib/sensitive.js";
 import { SealedValue, type SealedValues } from "./sealed.js";
 import { isAllowedWritePath } from "./write-path.js";
-import type { CompiledForm, FieldId, FormWrite } from "./types.js";
+import type { CompiledForm, PlannedFieldId, FormWrite } from "./types.js";
 import { isBlank, normalizeValue } from "./validate.js";
 
 export interface FormWrites {
@@ -19,7 +19,7 @@ export interface FormWritesOptions {
   /** True when the intent already carries a root `email`: it is never overwritten. Default false. */
   readonly intentHasEmail?: boolean;
   /** Visible ids the customer emptied on purpose: a blank value for one of them is not refilled from a default. */
-  readonly cleared?: ReadonlySet<FieldId>;
+  readonly cleared?: ReadonlySet<PlannedFieldId>;
 }
 
 /**
@@ -29,7 +29,7 @@ export interface FormWritesOptions {
  */
 export function toFormWrites(
   compiled: CompiledForm,
-  values?: Sensitive<Readonly<Record<FieldId, string>>>,
+  values?: Sensitive<Readonly<Record<PlannedFieldId, string>>>,
   options: FormWritesOptions = {},
 ): FormWrites {
   const visibleIds = new Set(compiled.schema.fields.map((field) => field.id));
@@ -65,13 +65,16 @@ export function toFormWrites(
   return { writes, ignoredFields, droppedTargets };
 }
 
-function pick(record: Readonly<Record<FieldId, string>>, id: FieldId): string | undefined {
+function pick(
+  record: Readonly<Record<PlannedFieldId, string>>,
+  id: PlannedFieldId,
+): string | undefined {
   if (!Object.hasOwn(record, id)) return undefined;
   const value = record[id];
   return value === undefined || value.trim().length === 0 ? undefined : value;
 }
 
-function pickSealed(sealed: SealedValues, id: FieldId): string | undefined {
+function pickSealed(sealed: SealedValues, id: PlannedFieldId): string | undefined {
   const value = sealed.reveal(id);
   return value === undefined || value.trim().length === 0 ? undefined : value;
 }
@@ -83,8 +86,8 @@ function pickSealed(sealed: SealedValues, id: FieldId): string | undefined {
  */
 export function projectDefaults(
   defaults: SealedValues,
-  ids: readonly FieldId[],
-): Sensitive<Readonly<Record<FieldId, string>>> {
+  ids: readonly PlannedFieldId[],
+): Sensitive<Readonly<Record<PlannedFieldId, string>>> {
   return markSensitive(
     Object.fromEntries(
       ids.flatMap((id) => {

@@ -1,8 +1,8 @@
 // The port through which the engine collects card data from secure input elements it cannot see.
-import type { OpError } from "../../errors/op-error.js";
-import type { OpErrorCode } from "../../errors/codes.js";
-import type { Result } from "../../lib/result.js";
-import type { Sensitive } from "../../lib/sensitive.js";
+import type { OpError } from "../errors/op-error.js";
+import type { OpErrorCode } from "../errors/codes.js";
+import type { Result } from "../lib/result.js";
+import type { Sensitive } from "../lib/sensitive.js";
 
 export type CardPart = "cardNumber" | "cardExpiry" | "cardCvc" | "cardholderName";
 

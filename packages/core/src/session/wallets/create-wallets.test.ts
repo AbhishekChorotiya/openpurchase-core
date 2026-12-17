@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 
 import { ok } from "../../lib/result.js";
 import { markSensitive } from "../../lib/sensitive.js";
-import { spec } from "../../forms/test-helpers.js";
+import { spec } from "../../forms/forms.fixtures.js";
 import type { GooglePayAuthorization } from "./google-authorization.js";
 import { runConfirm } from "../confirm.js";
 import { createWallets, type SheetOptions, type Wallets } from "./create-wallets.js";
@@ -21,7 +21,7 @@ import {
   paymentUpdate,
   tokensOf,
   transportFailure,
-} from "./wallets-harness.js";
+} from "./wallets.fixtures.js";
 
 const AUTHORIZATION: GooglePayAuthorization = {
   paymentMethodData: {
@@ -343,7 +343,7 @@ describe("createWallets", () => {
   it("keeps a merchant confirm refused while a declined sheet stays open, until its cancel or the hold cap", async () => {
     const declined = paymentUpdate({ status: "requires_payment_method", declineMessage: "x" });
     const { wallets, lock, clock } = await ready({
-      confirmCard: () => Promise.resolve(ok(declined)),
+      confirmPayment: () => Promise.resolve(ok(declined)),
     });
     const issued = await sheetOf(wallets);
     if (issued.status !== "ready") throw new Error("expected a sheet");

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { projectDefaults, toFormWrites } from "./patch.js";
 import { planForm } from "./plan.js";
 import { revealSensitive } from "../lib/sensitive.js";
-import { prefillOf, sensitiveRecord, spec, ZERO_DIAGNOSTICS } from "./test-helpers.js";
+import { prefillOf, sensitiveRecord, spec, ZERO_DIAGNOSTICS } from "./forms.fixtures.js";
 
 import type { CompiledForm, FieldSpec } from "./types.js";
 
@@ -89,7 +89,7 @@ describe("toFormWrites", () => {
   });
 
   it("writes a visible default when nothing was typed, and typed wins over it", () => {
-    const c = compile([spec("billing.address.line1", { renderWhenPrefilled: true })], {
+    const c = compile([spec("billing.address.line1", { shouldRenderWhenPrefilled: true })], {
       "billing.address.line1": "Default St",
     });
     expect(flat(c).writes).toEqual([["payment_method_data.billing.address.line1", "Default St"]]);
@@ -105,10 +105,10 @@ describe("toFormWrites", () => {
     const c = compile(
       [
         spec("billing.address.line2", {
-          renderWhenPrefilled: true,
+          shouldRenderWhenPrefilled: true,
           rules: [{ rule: "max_length", value: 255 }],
         }),
-        spec("billing.address.line1", { renderWhenPrefilled: true }),
+        spec("billing.address.line1", { shouldRenderWhenPrefilled: true }),
       ],
       { "billing.address.line2": "Flat 4", "billing.address.line1": "Default St" },
     );
@@ -183,8 +183,8 @@ describe("projectDefaults", () => {
   it("gives the defaults of the listed ids only, never hidden implicit values", () => {
     const c = compile(
       [
-        spec("billing.address.line1", { renderWhenPrefilled: true }),
-        spec("billing.address.city", { renderWhenPrefilled: true }),
+        spec("billing.address.line1", { shouldRenderWhenPrefilled: true }),
+        spec("billing.address.city", { shouldRenderWhenPrefilled: true }),
         spec("billing.phone.number"),
       ],
       {

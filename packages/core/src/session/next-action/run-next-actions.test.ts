@@ -15,7 +15,7 @@ import {
   RETURN_URL,
   start,
   update,
-} from "./next-action-harness.js";
+} from "./next-action.fixtures.js";
 
 describe("redirect_to_url", () => {
   it("navigates, flushes for unload, and never settles until the 30 s fallback", async () => {
@@ -89,14 +89,14 @@ describe("redirect_to_url", () => {
     ]);
   });
 
-  it("lets http://localhost through only with allowLocalHttp", async () => {
+  it("lets http://localhost through only with canUseLocalHttp", async () => {
     const blocked = start({ confirm: redirect("http://localhost:5252/mock") });
     await blocked.result;
     expect(blocked.navigations).toEqual([]);
 
     const allowed = start({
       confirm: redirect("http://localhost:5252/mock"),
-      allowLocalHttp: true,
+      canUseLocalHttp: true,
     });
     await allowed.clock.advance(30_000);
     await allowed.result;

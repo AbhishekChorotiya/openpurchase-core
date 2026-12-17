@@ -1,5 +1,5 @@
 // Builds the E4 confirm request body by merging the contributors' fragments.
-import { METHOD_ROWS } from "./methods/registry.js";
+import { METHOD_ROWS } from "../../methods/registry.js";
 import type { PaymentMethodWire, PaymentsConfirmRequestWire } from "../../wire/payments.js";
 import {
   type ConfirmMethodInput,

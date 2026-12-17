@@ -2,7 +2,7 @@
 import { type PaymentMethodList } from "../api/readers/payment-method-list.js";
 import { type ConfirmMethodInput } from "../api/requests/confirm/confirm-request-input.js";
 import { toOpError } from "../api/map-api-failure.js";
-import type { MethodRow } from "../api/requests/confirm/methods/registry.js";
+import type { MethodRow } from "../api/methods/registry.js";
 import type { CardDetails } from "../domain/card/card-details.js";
 import type { OpError } from "../errors/op-error.js";
 import type { OpErrorCode } from "../errors/codes.js";
@@ -14,7 +14,7 @@ import type {
   SecureFieldRef,
   SecureInputProvider,
   CardParts,
-} from "./providers/secure-input.js";
+} from "../ports/secure-input.js";
 
 export interface CollectContext {
   readonly secureInput: SecureInputProvider | undefined;

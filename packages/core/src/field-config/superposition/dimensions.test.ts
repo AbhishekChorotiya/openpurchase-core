@@ -12,7 +12,10 @@ import type { ConnectorRules } from "./types.js";
 const rules: ConnectorRules = {
   raw: { contexts: [], overrides: {}, default_configs: {}, dimensionEnums: {} },
   ids: { profile_id: "pro_x", processor_merchant_id: "m_x" },
-  profile: { alwaysCollectBillingFromWallet: false, alwaysCollectShippingFromWallet: true },
+  profile: {
+    shouldAlwaysCollectBillingFromWallet: false,
+    shouldAlwaysCollectShippingFromWallet: true,
+  },
   pairs: [],
 };
 

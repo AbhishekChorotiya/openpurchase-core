@@ -20,7 +20,7 @@ import {
   start,
   threeDs,
   update,
-} from "./next-action-harness.js";
+} from "./next-action.fixtures.js";
 
 const pollMessage = (over: Partial<Extract<BackendMessage, { kind: "poll_status" }>> = {}) =>
   ({ kind: "poll_status", pollId: "poll_1", frequency: 3, delaySecs: 2, ...over }) as const;

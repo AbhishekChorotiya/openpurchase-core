@@ -1,7 +1,7 @@
 // The contacts a wallet sheet hands back, in one neutral shape, and how they become form values. Each wallet's adapter
 // reads its own sheet's contacts into `WalletContacts`; the sheet can only fill the ids in CONTACT_FIELDS, so a required
 // field outside the table makes the wallet unavailable before the sheet opens instead of failing after the customer paid.
-import type { FieldId } from "../../forms/types.js";
+import type { PlannedFieldId } from "../../forms/types.js";
 import { markSensitive, revealSensitive, type Sensitive } from "../../lib/sensitive.js";
 
 // What the sheet has to ask for so that a field can be filled.
@@ -32,7 +32,7 @@ interface ContactField {
   read(contacts: WalletContacts): string | undefined;
 }
 
-type FieldEntry = readonly [FieldId, ContactField];
+type FieldEntry = readonly [PlannedFieldId, ContactField];
 
 // Wallets write phone numbers with spaces and dashes; the backend wants the bare number.
 export const bareNumber = (value: string | undefined): string | undefined =>
@@ -64,14 +64,14 @@ const OTHER_FIELDS: readonly FieldEntry[] = [
   ["shipping.email", { need: "email", read: (c) => c.email }],
 ];
 
-const CONTACT_FIELDS: Readonly<Record<FieldId, ContactField>> = Object.fromEntries([
+const CONTACT_FIELDS: Readonly<Record<PlannedFieldId, ContactField>> = Object.fromEntries([
   ...addressFields("billing", "billing"),
   ...addressFields("shipping", "shipping"),
   ...OTHER_FIELDS,
 ]);
 
 // What the sheet must collect for these required ids, or none when one of them is a field it cannot fill.
-export function contactNeeds(ids: readonly FieldId[]): ReadonlySet<ContactNeed> | undefined {
+export function contactNeeds(ids: readonly PlannedFieldId[]): ReadonlySet<ContactNeed> | undefined {
   const needs = new Set<ContactNeed>();
   for (const id of ids) {
     const field = Object.hasOwn(CONTACT_FIELDS, id) ? CONTACT_FIELDS[id] : undefined;
@@ -84,10 +84,10 @@ export function contactNeeds(ids: readonly FieldId[]): ReadonlySet<ContactNeed> 
 // The sheet's contacts as form values; the form engine keeps only the ids its schema lists.
 export function contactFormValues(
   contacts: Sensitive<WalletContacts>,
-): Sensitive<Record<FieldId, string>> {
+): Sensitive<Record<PlannedFieldId, string>> {
   // SECURITY: revealed only to read the contact fields; they are marked again at once.
   const revealed = revealSensitive(contacts);
-  const values: Record<FieldId, string> = {};
+  const values: Record<PlannedFieldId, string> = {};
   for (const [id, field] of Object.entries(CONTACT_FIELDS)) {
     const value = field.read(revealed)?.trim();
     if (value) values[id] = value;

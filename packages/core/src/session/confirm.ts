@@ -3,14 +3,14 @@ import { type ApiFailure, toOpError } from "../api/map-api-failure.js";
 import { type PaymentMethodList } from "../api/readers/payment-method-list.js";
 import { type PaymentsGateway } from "../api/payments-gateway.js";
 import { type PaymentUpdate } from "../api/readers/payment.js";
-import { findMethodRow, type MethodRow } from "../api/requests/confirm/methods/registry.js";
-import type { WalletRow } from "../api/requests/confirm/methods/wallet-registry.js";
+import { findMethodRow, type MethodRow } from "../api/methods/registry.js";
+import type { WalletRow } from "../api/methods/wallet-registry.js";
 import type { WalletToken } from "../api/requests/confirm/confirm-request-input.js";
 import { classifyPaymentStatus, isTerminalPaymentStatus } from "../domain/payment-status.js";
 import { type PaymentSummary } from "../domain/payment.js";
 import { type OpErrorCode } from "../errors/codes.js";
 import { IntegrationError } from "../errors/integration-error.js";
-import { type FieldId, type FormError, type FormWrite } from "../forms/types.js";
+import { type PlannedFieldId, type FormError, type FormWrite } from "../forms/types.js";
 import { toFormWrites } from "../forms/patch.js";
 import { validateForm } from "../forms/validate.js";
 import { type Backoff, retry, pausableTimeoutSignal } from "../lib/async.js";
@@ -33,12 +33,12 @@ import {
 } from "./collect-method.js";
 import { type FormsEngine, mandateOf } from "./forms-engine.js";
 import { runNextActions } from "./next-action/run-next-actions.js";
-import { isOutcomeOpen } from "./outcome-open.js";
-import type { SecureFieldRef, SecureInputProvider } from "./providers/secure-input.js";
+import { isOutcomeOpen } from "./api-failure.js";
+import type { SecureFieldRef, SecureInputProvider } from "../ports/secure-input.js";
 import type { SessionFlowEvent } from "./session-machine.js";
 import type { ReadableStore } from "./snapshot-store.js";
 import type { SessionSnapshot } from "./snapshot.js";
-import { toResult } from "./to-confirm-result.js";
+import { toConfirmResult } from "./to-confirm-result.js";
 
 // Pays with a saved card. `cvc` names the security code element and is ignored for a card that needs none.
 export interface SavedMethodSelection {
@@ -60,16 +60,15 @@ export interface ConfirmOptions {
   // Engine-internal (no public type or protocol message yet): values for the extra fields the form engine compiles.
   readonly forms?: {
     // SECURITY: customer data; revealed only by the form engine's patch and validate steps.
-    readonly values?: Sensitive<Readonly<Record<FieldId, string>>> | undefined;
+    readonly values?: Sensitive<Readonly<Record<PlannedFieldId, string>>> | undefined;
     // Visible ids the customer emptied on purpose (ids only): the engine does not refill them from a default.
-    readonly cleared?: readonly FieldId[] | undefined;
+    readonly cleared?: readonly PlannedFieldId[] | undefined;
     // Called once, before the refusal returns, with every field error in schema order (ids, codes and rule ids; never
     // values) when a new card's form check refuses. Not called for a saved card, a success or a card-field failure.
     // Synchronous: the caller collects the errors and shows them after `confirm` resolves.
     readonly onRefused?: ((errors: readonly FormError[]) => void) | undefined;
   };
 }
-export type { ConfirmResult };
 
 // Engine-internal: what a wallet sheet adds to a confirm (the express flow, not a merchant call).
 export interface WalletConfirm {
@@ -110,7 +109,7 @@ export interface ConfirmDeps {
   // Aborted by destroy(): ends every wait the confirm is in.
   readonly signal: AbortSignal;
   // Dev builds only: backend URLs on http://localhost.
-  readonly allowLocalHttp?: boolean | undefined;
+  readonly canUseLocalHttp?: boolean | undefined;
   // Backend URLs on the SDK's own origin are rejected.
   readonly sdkOrigin?: string | undefined;
   // Compiles the extra billing and contact fields a connector requires (doc 24).
@@ -186,7 +185,7 @@ export async function runConfirm(
   const deadline = pausableTimeoutSignal(CONFIRM_DEADLINE_MS, { clock, signal: deps.signal });
   let result: ConfirmResult;
   try {
-    result = await confirmCard();
+    result = await submitConfirm();
   } catch (error) {
     send({ type: "flow.end", payment });
     throw error;
@@ -197,7 +196,7 @@ export async function runConfirm(
   logConfirmOutcome(logger, result, clock.now() - startedAt, handledTypes);
   return result;
 
-  async function confirmCard(): Promise<ConfirmResult> {
+  async function submitConfirm(): Promise<ConfirmResult> {
     const list = deps.getList();
     // SECURITY: the form is checked before the card fields are read, so a refusal never costs a card collect.
     const form = await compileForm(list);
@@ -213,7 +212,7 @@ export async function runConfirm(
     const refusal = await wallet?.beforeSend();
     if (refusal !== undefined) return refusal;
     const writes = [...form.writes, ...(wallet?.collected(form.writes) ?? [])];
-    let response = await gateway.confirmCard(
+    let response = await gateway.confirmPayment(
       {
         method: collected.value,
         returnUrl,
@@ -253,7 +252,7 @@ export async function runConfirm(
       update = outcome.update;
     }
     const { status, amount, currency } = update;
-    return toResult({ ...payment, status, amount, currency }, update, messages);
+    return toConfirmResult({ ...payment, status, amount, currency }, update, messages);
   }
 
   // Compiles the form and applies the values. A refusal (enforcement on) is an error; otherwise the writes to send.
@@ -320,7 +319,7 @@ export async function runConfirm(
       engineSignal: deps.signal,
       deadline,
       apiOrigin: deps.apiOrigin,
-      urlPolicy: { allowLocalHttp: deps.allowLocalHttp, sdkOrigin: deps.sdkOrigin },
+      urlPolicy: { canUseLocalHttp: deps.canUseLocalHttp, sdkOrigin: deps.sdkOrigin },
       returnUrl,
       handledTypes,
     };
@@ -413,7 +412,7 @@ function checkConfirmState(
     return { status: "expired", payment, error: toOpError("session_expired", messages) };
   }
   // A completed payment returns its result again without an API call, so a double click is safe.
-  if (state === "completed") return toResult(payment, undefined, messages);
+  if (state === "completed") return toConfirmResult(payment, undefined, messages);
   return undefined;
 }
 

@@ -1,7 +1,17 @@
 // ESLint config for @openpurchase/core: base rules, platform-neutral restrictions, layer boundaries.
 import { boundaries, createConfig, platformNeutral } from "@repo/eslint-config";
 
-const lowerLayers = ["public", "errors", "lib", "ports", "domain"];
+// The lower layers and what each may import (itself always). No cycle between layers: `errors` imports nothing, `domain` and
+// `public` sit above `lib` and `errors`, and `public` re-exports `domain` types, never the other way round.
+// `lib` and `ports` use each other's leaf modules (`lib/async` takes `ports/clock`, `ports/next-action-presenter` takes `lib/sensitive`).
+const lowerEdges = {
+  errors: [],
+  lib: ["errors", "ports"],
+  ports: ["lib", "errors"],
+  domain: ["errors", "lib"],
+  public: ["errors", "domain"],
+};
+const lowerLayers = Object.keys(lowerEdges);
 
 export default [
   ...createConfig({ tsconfigRootDir: import.meta.dirname }),
@@ -39,7 +49,9 @@ export default [
       session: "src/session",
     },
     rules: {
-      ...Object.fromEntries(lowerLayers.map((layer) => [layer, lowerLayers])),
+      ...Object.fromEntries(
+        Object.entries(lowerEdges).map(([layer, below]) => [layer, [layer, ...below]]),
+      ),
       forms: ["lib", "errors", "domain"],
       "field-config": ["lib", "errors", "domain", "forms"],
       api: [...lowerLayers, "forms"],

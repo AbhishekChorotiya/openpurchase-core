@@ -7,7 +7,7 @@ import type {
   ResponsePaymentMethodsEnabledForClientWire,
 } from "../wire/client-payment-methods-list.js";
 import { readPaymentMethodList } from "./payment-method-list.js";
-import type { ContractIssue } from "./tolerant.js";
+import type { ContractIssue } from "../tolerant.js";
 
 // 2026-12-15T00:00:00Z
 const NOW = 1_797_292_800_000;

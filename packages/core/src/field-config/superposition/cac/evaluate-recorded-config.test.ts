@@ -1,7 +1,7 @@
 // Evaluation of the trimmed recorded config (fake ids): per-pair sets, union vs a Stripe-only connector set.
 import { describe, expect, it } from "vitest";
 
-import fixture from "../fixtures/sdk-config.card.json" with { type: "json" };
+import fixture from "../sdk-config-card.fixtures.json" with { type: "json" };
 import { selectCardPairs } from "../connectors.js";
 import { buildEvaluationContext, mandateType, normalizeCountry } from "../dimensions.js";
 import { markSensitive } from "../../../lib/sensitive.js";
@@ -55,7 +55,10 @@ const rules: ConnectorRules = {
     organization_id: fixture.context_used.organization_id,
     provider_merchant_id: fixture.context_used.provider_merchant_id,
   },
-  profile: { alwaysCollectBillingFromWallet: false, alwaysCollectShippingFromWallet: false },
+  profile: {
+    shouldAlwaysCollectBillingFromWallet: false,
+    shouldAlwaysCollectShippingFromWallet: false,
+  },
   pairs: [],
 };
 

@@ -5,15 +5,15 @@
 // the session; only counts, field ids, rule ids and kinds are logged (doc 09).
 import type { PaymentMethodList } from "../api/readers/payment-method-list.js";
 import type { SdkConfig } from "../api/readers/sdk-config.js";
-import { findMethodRow } from "../api/requests/confirm/methods/registry.js";
-import { findWalletRow } from "../api/requests/confirm/methods/wallet-registry.js";
+import { findMethodRow } from "../api/methods/registry.js";
+import { findWalletRow } from "../api/methods/wallet-registry.js";
 import {
   type CardNetworksByType,
   type CompiledForm,
   type FieldConfigEvent,
   type FieldConfigProvider,
   type FieldConfigResult,
-  type FieldId,
+  type PlannedFieldId,
   type FormDiagnostics,
   type FormRequest,
   type MethodDimensions,
@@ -37,7 +37,7 @@ export const E2_WAIT_MS = 1500;
 export const SCHEMA_WAIT_MS = 11_000;
 
 /** The field whose value decides the state and zip rules. */
-export const COUNTRY_FIELD: FieldId = "billing.address.country";
+export const COUNTRY_FIELD: PlannedFieldId = "billing.address.country";
 const DECODE_EVENTS = {
   rule_unknown: "forms.rule_unknown",
   kind_unknown: "forms.kind_unknown",
@@ -152,10 +152,10 @@ export function createFormsEngine(deps: FormsEngineDeps): FormsEngine {
       prefill,
       values: request.values,
       dependsOnCountry: COUNTRY_FIELD,
-      countryChangesResult: result.dependsOnCountry,
+      countryChangesResult: result.isCountrySensitive,
       intentHasEmail: current.hasEmail,
       diagnostics: result.diagnostics,
-      forceBillingAddress: request.forceBillingAddress,
+      shouldForceBillingAddress: request.shouldForceBillingAddress,
     });
     if (!result.isCached) {
       for (const id of compiled.rejectedIds)

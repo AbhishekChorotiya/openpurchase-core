@@ -30,7 +30,7 @@ import {
   type SessionTokens,
   type SessionTokenWallet,
 } from "./readers/session-tokens.js";
-import type { ContractReporter } from "./readers/tolerant.js";
+import type { ContractReporter } from "./tolerant.js";
 import type { ConfirmRequestInput } from "./requests/confirm/confirm-request-input.js";
 import { buildConfirmRequest } from "./requests/confirm/build-confirm-request.js";
 
@@ -52,7 +52,7 @@ interface CallOptions {
 export interface PaymentsGateway {
   loadPaymentMethodList(options?: CallOptions): Promise<Result<PaymentMethodList, ApiFailure>>;
   // Never retried: a lost response is reconciled with retrievePayment instead.
-  confirmCard(
+  confirmPayment(
     input: ConfirmRequestInput,
     options?: CallOptions,
   ): Promise<Result<PaymentUpdate, ApiFailure>>;
@@ -132,7 +132,7 @@ export function createV1Gateway(config: PaymentsGatewayConfig): PaymentsGateway 
         (body) => readPaymentMethodList(body, reportContract, config.ports.clock.now()),
       );
     },
-    confirmCard(input, { signal } = {}) {
+    confirmPayment(input, { signal } = {}) {
       return call(
         () =>
           client.send("confirmPayment", paymentParams, {

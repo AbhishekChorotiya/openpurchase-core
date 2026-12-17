@@ -7,7 +7,7 @@ import type {
   PollStatusResponseWire,
   ThreeDsDataWire,
 } from "../wire/payments.js";
-import { type ContractReporter, readEnum, reportSchemaMismatch } from "./tolerant.js";
+import { type ContractReporter, readEnum, reportSchemaMismatch } from "../tolerant.js";
 
 /** The 3DS method result the backend is told about: Y completed, N timed out, U not applicable. */
 export type MethodIndicator = "Y" | "N" | "U";

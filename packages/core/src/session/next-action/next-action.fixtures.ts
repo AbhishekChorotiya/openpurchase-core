@@ -26,7 +26,7 @@ import type {
 } from "../../ports/next-action-presenter.js";
 import type { Logger } from "../../telemetry/logger.js";
 import { type ConfirmDeps, type ConfirmOptions, runConfirm } from "../confirm.js";
-import type { CardParts } from "../providers/secure-input.js";
+import type { CardParts } from "../../ports/secure-input.js";
 import type { SessionFlowEvent } from "../session-machine.js";
 import type { SessionSnapshot } from "../snapshot.js";
 
@@ -188,7 +188,7 @@ export interface Scenario {
   readonly isNavigationAccepted?: boolean;
   readonly payment?: PaymentSummary;
   readonly options?: ConfirmOptions;
-  readonly allowLocalHttp?: boolean;
+  readonly canUseLocalHttp?: boolean;
   readonly sdkOrigin?: string;
   readonly apiOrigin?: string | null;
 }
@@ -260,7 +260,7 @@ export function start(scenario: Scenario): Harness {
 
   const gateway: PaymentsGateway = {
     loadPaymentMethodList: () => Promise.reject(new Error("not used")),
-    confirmCard: (input) => {
+    confirmPayment: (input) => {
       confirms.push(input);
       return Promise.resolve(ok(scenario.confirm));
     },
@@ -372,7 +372,7 @@ export function start(scenario: Scenario): Harness {
     presenter,
     apiOrigin: scenario.apiOrigin === null ? undefined : (scenario.apiOrigin ?? API_ORIGIN),
     signal: lifetime.signal,
-    allowLocalHttp: scenario.allowLocalHttp,
+    canUseLocalHttp: scenario.canUseLocalHttp,
     sdkOrigin: scenario.sdkOrigin,
     forms: {
       compile: () => Promise.reject(new Error("no list, so no form is compiled")),

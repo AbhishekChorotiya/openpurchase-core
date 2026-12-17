@@ -1,14 +1,11 @@
 // Tests for the wallet adapter table: each wallet's plan, gate, authorization and answers, read from the table the shared flow reads.
 import { describe, expect, it } from "vitest";
 
-import {
-  APPLE_PAY_ROW,
-  GOOGLE_PAY_ROW,
-} from "../../api/requests/confirm/methods/wallet-registry.js";
+import { APPLE_PAY_ROW, GOOGLE_PAY_ROW } from "../../api/methods/wallet-registry.js";
 import { markSensitive, revealSensitive } from "../../lib/sensitive.js";
 import type { ChargeTotal } from "./charge-total.js";
 import { isSupportedWallet, WALLET_ADAPTERS } from "./wallet-adapters.js";
-import { appleEntry, googleEntry } from "./wallets-harness.js";
+import { appleEntry, googleEntry } from "./wallets.fixtures.js";
 
 const messages = (code: string): string => `msg:${code}`;
 const LABELS = { total: "Total", subtotal: "Subtotal", shipping: "Shipping", tax: "Tax" };

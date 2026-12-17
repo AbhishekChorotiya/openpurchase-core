@@ -1,7 +1,7 @@
 // Shared fixtures of the wallet tests: the recorded E3 response, a payment update and a clock that only moves when told.
 import { type ApiFailure, toOpError } from "../../api/map-api-failure.js";
 import type { PaymentsGateway } from "../../api/payments-gateway.js";
-import sample from "../../api/readers/fixtures/session-tokens.sample.json" with { type: "json" };
+import sample from "../../api/readers/session-tokens.fixtures.json" with { type: "json" };
 import { SensitiveIntentPrefill } from "../../api/readers/intent-prefill.js";
 import type { PaymentMethodList } from "../../api/readers/payment-method-list.js";
 import type { PaymentUpdate } from "../../api/readers/payment.js";
@@ -19,9 +19,9 @@ import type { NextActionHost } from "../../ports/next-action-host.js";
 import type { Logger } from "../../telemetry/logger.js";
 import type { ConfirmDeps } from "../confirm.js";
 import { readSdkConfig } from "../../api/readers/sdk-config.js";
-import { ZERO_DIAGNOSTICS } from "../../forms/test-helpers.js";
+import { ZERO_DIAGNOSTICS } from "../../forms/forms.fixtures.js";
 import type { FieldSpec } from "../../forms/types.js";
-import { SDK_CONFIG_BODY } from "../sdk-config-fixture.js";
+import { SDK_CONFIG_BODY } from "../sdk-config.fixtures.js";
 import { createFormsEngine, type FormsEngine } from "../forms-engine.js";
 import type { SessionFlowEvent } from "../session-machine.js";
 import type { SessionSnapshot } from "../snapshot.js";
@@ -136,7 +136,7 @@ export function deferred<T>(): Deferred<T> {
 }
 
 export interface FixtureOptions {
-  readonly confirmCard?: PaymentsGateway["confirmCard"];
+  readonly confirmPayment?: PaymentsGateway["confirmPayment"];
   readonly retrievePayment?: PaymentsGateway["retrievePayment"];
   readonly loadSessionTokens?: PaymentsGateway["loadSessionTokens"];
   readonly state?: SessionSnapshot["state"];
@@ -160,7 +160,7 @@ export function createConfirmFixture(over: FixtureOptions = {}) {
   };
   let nextId = 0;
   const events: SessionFlowEvent[] = [];
-  const confirmCalls: Parameters<PaymentsGateway["confirmCard"]>[0][] = [];
+  const confirmCalls: Parameters<PaymentsGateway["confirmPayment"]>[0][] = [];
   const retrieveCalls: Parameters<PaymentsGateway["retrievePayment"]>[0][] = [];
   const list: PaymentMethodList = {
     payment: PAYMENT,
@@ -180,10 +180,10 @@ export function createConfirmFixture(over: FixtureOptions = {}) {
   };
   const gateway: PaymentsGateway = {
     loadPaymentMethodList: unused("loadPaymentMethodList"),
-    confirmCard: (input, options) => {
+    confirmPayment: (input, options) => {
       confirmCalls.push(input);
       return (
-        over.confirmCard?.(input, options) ??
+        over.confirmPayment?.(input, options) ??
         Promise.resolve(ok(paymentUpdate({ status: "succeeded" })))
       );
     },

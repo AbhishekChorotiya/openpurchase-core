@@ -1,7 +1,7 @@
 // The authorization a manual-confirmation sheet leaves behind: the token waits here, in controller memory, for the
 // merchant's explicit confirm. One hold per session; the flow that registered it ends it. A hold has an id that only
 // the event announcing it carries, so a confirm can finish exactly that approval and no other.
-import type { FieldId } from "../../forms/types.js";
+import type { PlannedFieldId } from "../../forms/types.js";
 import type { Sensitive } from "../../lib/sensitive.js";
 import type { ConfirmResult } from "../../public/payment-session.js";
 
@@ -9,7 +9,7 @@ import type { ConfirmResult } from "../../public/payment-session.js";
 export interface ResumeInput {
   readonly returnUrl?: string | undefined;
   // SECURITY: customer data; merged over the sheet's contacts.
-  readonly fields?: Sensitive<Readonly<Record<FieldId, string>>> | undefined;
+  readonly fields?: Sensitive<Readonly<Record<PlannedFieldId, string>>> | undefined;
 }
 
 export interface Hold {

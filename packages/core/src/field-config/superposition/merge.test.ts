@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { mergeFieldSpecs } from "./merge.js";
-import { spec } from "./test-helpers.js";
+import { spec } from "../../forms/forms.fixtures.js";
 
 describe("mergeFieldSpecs", () => {
   it("unions fields (required if any connector requires it)", () => {
@@ -11,18 +11,22 @@ describe("mergeFieldSpecs", () => {
     expect(specs.map((s) => s.id)).toEqual(["billing.address.city", "billing.address.zip"]);
   });
 
-  it("takes the minimum order, ORs renderWhenPrefilled and keeps the first label", () => {
+  it("takes the minimum order, ORs shouldRenderWhenPrefilled and keeps the first label", () => {
     const { specs } = mergeFieldSpecs([
       [spec("billing.address.city", { order: 300, label: { text: "A" } })],
       [
         spec("billing.address.city", {
           order: 200,
-          renderWhenPrefilled: true,
+          shouldRenderWhenPrefilled: true,
           label: { text: "B" },
         }),
       ],
     ]);
-    expect(specs[0]).toMatchObject({ order: 200, renderWhenPrefilled: true, label: { text: "A" } });
+    expect(specs[0]).toMatchObject({
+      order: 200,
+      shouldRenderWhenPrefilled: true,
+      label: { text: "A" },
+    });
   });
 
   it("unites rules by rule id; max_length carries the minimum", () => {

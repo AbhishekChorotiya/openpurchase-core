@@ -3,12 +3,12 @@
 import { describe, expect, it } from "vitest";
 
 // The recorded fixture is test data of the forms layer, not part of its public surface.
-import fixture from "../field-config/superposition/fixtures/sdk-config.card.json" with { type: "json" };
+import fixture from "../field-config/superposition/sdk-config-card.fixtures.json" with { type: "json" };
 import { readSdkConfig } from "../api/readers/sdk-config.js";
 import { SensitiveIntentPrefill } from "../api/readers/intent-prefill.js";
 import { markSensitive, revealSensitive } from "../lib/sensitive.js";
 import { createFormsEngine } from "./forms-engine.js";
-import { confirmBodies, e1Body, e2Body, json, startEngine } from "./forms-harness.js";
+import { confirmBodies, e1Body, e2Body, json, startEngine } from "./forms.fixtures.js";
 
 const TYPED = "SENTINEL_TYPED_x7Qk";
 const PREFILL = "SENTINEL_PREFILL_m2Zp";
