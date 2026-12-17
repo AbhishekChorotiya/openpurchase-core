@@ -285,7 +285,7 @@ export type WalletType = "google_pay" | "apple_pay" | "paypal";
 export interface ExpressCheckoutElementOptions {
   /** `'hide'` removes a wallet's button. A wallet that is not listed is shown when it is available. */
   readonly wallets?: Partial<Record<WalletType, "show" | "hide">>;
-  /** Shows these wallets first, in this order. */
+  /** Shows these wallets first, in this order: the buttons and the wallets of `ready`. Wallets it does not list follow. */
   readonly order?: readonly WalletType[];
   /** How the wallet buttons look. */
   readonly buttons?: {
@@ -322,7 +322,7 @@ export interface ExpressCheckoutElementOptions {
  * @since 0.1.0
  */
 export interface ExpressCheckoutReadyEvent {
-  /** The wallets that can pay here and now, in display order. Empty when none can. */
+  /** The wallets that can pay here and now, in the `order` you gave. Empty when none can. */
   readonly wallets: readonly WalletType[];
 }
 
@@ -405,7 +405,8 @@ export interface ExpressCheckoutElement {
   /** Removes focus from the element. */
   blur(): void;
   /**
-   * Fires once the wallets are known, with the ones that can pay. Returns a function that removes the listener.
+   * Fires once per mount, after every wallet answered or ran out of its 5 second limit, with the ones that can pay; later changes
+   * of availability do not fire it again. Returns a function that removes the listener.
    * A listener that throws does not stop the others or the payment.
    */
   on(type: "ready", listener: (event: ExpressCheckoutReadyEvent) => void): () => void;
