@@ -6,20 +6,22 @@ import type { ApiFailure } from "../../api/map-api-failure.js";
 import type { PaymentUpdate } from "../../api/readers/payment.js";
 import { ok, type Result } from "../../lib/result.js";
 import { spec } from "../../forms/test-helpers.js";
-import { markSensitive } from "../../lib/sensitive.js";
+import { markSensitive, revealSensitive } from "../../lib/sensitive.js";
+import type { ApplePayAuthorization } from "./apple-authorization.js";
 import type { GooglePayAuthorization } from "./google-authorization.js";
 import type { CollectOptions, Confirmation } from "./google-request.js";
 import { createWalletHolds, type ResumeInput } from "./wallet-hold.js";
-import type { GooglePayCompletion } from "./google-completion.js";
+import type { WalletAuthorization, WalletCompletion } from "./wallet-adapters.js";
 import {
   HOLD_MS,
   RECHECK_TIMEOUT_MS,
   runWalletFlow,
+  SHEET_BUDGET_MS,
   SHEET_DEADLINE_MS,
-  type WalletFlowInput,
   type WalletFlowOutcome,
 } from "./run-wallet-flow.js";
 import {
+  appleEntry,
   createConfirmFixture,
   deferred,
   type FixtureOptions,
@@ -46,6 +48,14 @@ const AUTHORIZATION: GooglePayAuthorization = {
   email: "sentinel.jane@example.test",
 };
 
+const appleAuthorization: ApplePayAuthorization = {
+  paymentData: '{"version":"EC_v1","data":"tok_SENTINEL"}',
+  paymentMethod: { displayName: "Visa 1111", network: "Visa", type: "debit" },
+  transactionIdentifier: "txn_1",
+  billingContact: { givenName: "Sentinel", familyName: "Jane", addressLines: ["1 Sentinel Way"] },
+  shippingContact: { emailAddress: "sentinel.jane@example.test" },
+};
+
 const SUCCEEDED: PaymentUpdate = paymentUpdate({ status: "succeeded" });
 
 // An E5 or E4 that never answers on its own and fails when its signal aborts, like the real client.
@@ -61,16 +71,28 @@ const hangingUntilAborted = (
 function setup(
   over: FixtureOptions & {
     sheetId?: string;
+    wallet?: "google_pay" | "apple_pay";
+    isValidationFailed?: boolean;
     confirmation?: Confirmation;
     collect?: CollectOptions;
   } = {},
 ) {
   const { confirm, ...fixture } = createConfirmFixture(over);
   const { sheet } = googleEntry();
+  const wallet = over.wallet ?? "google_pay";
+  const apple = appleEntry().paymentRequest;
   const issued = {
     id: "sheet-1",
+    wallet,
     connector: "stripe",
-    sheet,
+    isValidationFailed: over.isValidationFailed ?? false,
+    quote:
+      wallet === "apple_pay"
+        ? { totalPrice: apple.total.amount, currencyCode: apple.currency_code }
+        : {
+            totalPrice: sheet.transaction_info.total_price,
+            currencyCode: sheet.transaction_info.currency_code,
+          },
     charge: { minor: 6540, amount: 6540, shipping: 0, tax: 0, exponent: 2 as const },
     confirmation: over.confirmation ?? "auto",
     collect: over.collect ?? {},
@@ -79,10 +101,12 @@ function setup(
   let heldCalls = 0;
   let holdId = "";
   const link = new AbortController();
-  const replies: GooglePayCompletion[] = [];
+  const replies: WalletCompletion[] = [];
   const flow: string[] = [];
   let sheetCloses = 0;
-  const run = (input: Partial<WalletFlowInput> = {}): Promise<WalletFlowOutcome> =>
+  const run = (
+    input: { sheetId?: string; authorization?: WalletAuthorization } = {},
+  ): Promise<WalletFlowOutcome> =>
     runWalletFlow(
       {
         confirm,
@@ -93,10 +117,11 @@ function setup(
         holds,
       },
       {
-        wallet: "google_pay",
-        sheetId: over.sheetId ?? "sheet-1",
-        authorization: markSensitive(AUTHORIZATION),
-        ...input,
+        sheetId: input.sheetId ?? over.sheetId ?? "sheet-1",
+        ...(input.authorization ??
+          (wallet === "apple_pay"
+            ? { wallet, authorization: markSensitive(appleAuthorization) }
+            : { wallet, authorization: markSensitive(AUTHORIZATION) })),
       },
       {
         reply: (completion) => replies.push(completion),
@@ -647,6 +672,216 @@ describe("runWalletFlow", () => {
       const { run, confirmCalls } = setup();
       await run();
       expect(confirmCalls[0]?.form).toBeUndefined();
+    });
+  });
+});
+
+// Apple's sheet stays open until the payment ends, so everything after the authorization runs on one budget and the sheet
+// is told the real result, never an early success.
+describe("runWalletFlow with a sheet that stays open (Apple Pay)", () => {
+  const opened = { wallet: "apple_pay", isValidationFailed: false } as const;
+
+  it("pays with the token as the backend reads it, and tells the sheet success after the result", async () => {
+    const { run, confirmCalls, replies, flow } = setup({
+      ...opened,
+      fieldSpecs: [spec("billing.address.line1"), spec("billing.address.first_name")],
+    });
+    const outcome = await run();
+    expect(outcome).toMatchObject({ kind: "result", result: { status: "succeeded" } });
+    expect(replies).toEqual([{ status: "success" }]);
+    expect(flow).toEqual(["started", "ended"]);
+    const [call] = confirmCalls;
+    expect(call).toMatchObject({ method: { kind: "wallet", row: { type: "apple_pay" } } });
+    if (call?.method.kind !== "wallet") throw new Error("expected a wallet confirm");
+    expect(revealSensitive(call.method.payment)).toEqual({
+      wallet: "apple_pay",
+      data: {
+        paymentData: appleAuthorization.paymentData,
+        paymentMethod: { displayName: "Visa 1111", network: "Visa", type: "debit" },
+        transactionIdentifier: "txn_1",
+      },
+    });
+    // The contacts reach the confirm as form values, not in the token.
+    expect((call.form ?? []).map(({ path, value }) => [path.join("."), value.reveal()])).toEqual([
+      ["payment_method_data.billing.address.line1", "1 Sentinel Way"],
+      ["payment_method_data.billing.address.first_name", "Sentinel"],
+    ]);
+  });
+
+  it("tells the sheet a failure with the catalog text, and closes it", async () => {
+    const declined = paymentUpdate({ status: "failed", declineMessage: "backend text" });
+    const { run, replies, closes } = setup({
+      ...opened,
+      confirmCard: () => Promise.resolve(ok(declined)),
+    });
+    expect(await run()).toMatchObject({ kind: "result", result: { status: "failed" } });
+    expect(replies).toEqual([
+      { status: "failure", errors: [{ code: "unknown", message: "msg:card_declined" }] },
+    ]);
+    expect(closes()).toBe(1);
+  });
+
+  it("closes the sheet with success before a next action runs, then reports the real result", async () => {
+    const needsAction: PaymentUpdate = {
+      ...paymentUpdate({ status: "requires_customer_action" }),
+      nextAction: { type: "qr_code_information" },
+    };
+    const { run, replies } = setup({
+      ...opened,
+      confirmCard: () => Promise.resolve(ok(needsAction)),
+    });
+    const outcome = await run();
+    expect(replies).toEqual([{ status: "success" }]);
+    expect(outcome).toMatchObject({ result: { error: { code: "next_action_unsupported" } } });
+  });
+
+  it("runs the whole flow on the one budget from the authorization", async () => {
+    const answer = deferred<Result<PaymentUpdate, ApiFailure>>();
+    const { run, clock, replies } = setup({ ...opened, confirmCard: () => answer.promise });
+    const running = run();
+    await flush();
+    clock.advance(SHEET_BUDGET_MS - 1);
+    expect(replies).toEqual([]);
+    clock.advance(1);
+    expect(replies).toEqual([
+      {
+        status: "failure",
+        errors: [{ code: "unknown", message: "msg:payment_outcome_unknown" }],
+      },
+    ]);
+    answer.resolve(ok(SUCCEEDED));
+    expect(await running).toMatchObject({ result: { status: "succeeded" } });
+  });
+
+  it("writes what `collect` asked for from Apple's contacts: the email, the billing address, no phone", async () => {
+    const { run, confirmCalls } = setup({
+      ...opened,
+      collect: { email: true, billingAddress: true, shippingAddress: true },
+    });
+    await run();
+    const writes = (confirmCalls[0]?.form ?? []).map(({ path, value }) => [
+      path.join("."),
+      value.reveal(),
+    ]);
+    expect(writes).toEqual(
+      expect.arrayContaining([
+        ["email", "sentinel.jane@example.test"],
+        ["payment_method_data.billing.address.line1", "1 Sentinel Way"],
+        ["payment_method_data.billing.address.last_name", "Jane"],
+      ]),
+    );
+    expect(JSON.stringify(writes)).not.toContain("phone");
+    expect(JSON.stringify(writes)).not.toContain("customer");
+  });
+
+  describe("manual confirmation", () => {
+    it("holds the token with the sheet still open: no answer until the payment ends", async () => {
+      const { run, holds, resumeHold, replies, held, closes, confirmCalls } = setup({
+        ...opened,
+        confirmation: "manual",
+      });
+      const running = run();
+      await flush();
+      expect(holds.isHeld()).toBe(true);
+      expect(held()).toBe(1);
+      expect(replies).toEqual([]);
+      expect(closes()).toBe(0);
+      expect(confirmCalls).toHaveLength(0);
+      void resumeHold({});
+      expect(await running).toMatchObject({ kind: "result", isResumed: true });
+      expect(replies).toEqual([{ status: "success" }]);
+      expect(confirmCalls).toHaveLength(1);
+      expect(closes()).toBe(1);
+    });
+
+    it("gives the hold, the recheck and the confirm one budget, not a deadline after the resume", async () => {
+      const answer = deferred<Result<PaymentUpdate, ApiFailure>>();
+      const { run, resumeHold, clock, replies, confirmCalls } = setup({
+        ...opened,
+        confirmation: "manual",
+        confirmCard: () => answer.promise,
+      });
+      const running = run();
+      await flush();
+      clock.advance(SHEET_BUDGET_MS - 2_000);
+      void resumeHold({});
+      await flush();
+      expect(confirmCalls).toHaveLength(1);
+      // The budget ends two seconds after the resume, not SHEET_DEADLINE_MS later.
+      clock.advance(2_000);
+      expect(replies).toMatchObject([{ status: "failure" }]);
+      answer.resolve(ok(SUCCEEDED));
+      expect(await running).toMatchObject({ result: { status: "succeeded" } });
+    });
+
+    it("stops a resume that arrives too late for the recheck, with nothing sent", async () => {
+      const { run, resumeHold, clock, confirmCalls, replies } = setup({
+        ...opened,
+        confirmation: "manual",
+        retrievePayment: (...[, options]) => hangingUntilAborted(options),
+      });
+      const running = run();
+      await flush();
+      clock.advance(SHEET_BUDGET_MS - 1_000);
+      void resumeHold({});
+      await flush();
+      clock.advance(1_000);
+      expect(await running).toMatchObject({ result: { status: "requires_payment_method" } });
+      expect(confirmCalls).toHaveLength(0);
+      expect(replies).toMatchObject([{ status: "failure" }]);
+    });
+
+    it("tells the sheet a failure when nobody confirms in time, with nothing sent", async () => {
+      const { run, holds, resumeHold, clock, replies, closes, confirmCalls, logs } = setup({
+        ...opened,
+        confirmation: "manual",
+      });
+      const running = run();
+      await flush();
+      clock.advance(SHEET_BUDGET_MS);
+      expect(await running).toEqual({ kind: "expired" });
+      expect(replies).toEqual([
+        { status: "failure", errors: [{ code: "unknown", message: "msg:wallet_cancelled" }] },
+      ]);
+      expect(holds.isHeld()).toBe(false);
+      expect(resumeHold({})).toBeUndefined();
+      expect(closes()).toBe(1);
+      expect(confirmCalls).toHaveLength(0);
+      expect(logs.map((log) => log.name)).toContain("wallet.hold.expired");
+    });
+
+    it("answers a refused second authorization and keeps the first hold", async () => {
+      const { run, holds, resumeHold, replies } = setup({ ...opened, confirmation: "manual" });
+      const first = run();
+      await flush();
+      expect(await run()).toMatchObject({ kind: "refused", error: { code: "wallet_unavailable" } });
+      expect(replies).toHaveLength(1);
+      expect(holds.isHeld()).toBe(true);
+      void resumeHold({});
+      await first;
+    });
+  });
+
+  describe("a sheet that is not the authorization's", () => {
+    it("refuses a payment on a sheet whose merchant validation failed, with the setup error", async () => {
+      const { run, confirmCalls, replies } = setup({ ...opened, isValidationFailed: true });
+      expect(await run()).toMatchObject({
+        kind: "refused",
+        error: { code: "wallet_setup_failed", isRetryable: false },
+      });
+      expect(confirmCalls).toHaveLength(0);
+      expect(replies).toEqual([
+        { status: "failure", errors: [{ code: "unknown", message: "msg:wallet_setup_failed" }] },
+      ]);
+    });
+
+    it("refuses an authorization of another wallet than the sheet was built for", async () => {
+      const { run, confirmCalls } = setup();
+      const outcome = await run({
+        authorization: { wallet: "apple_pay", authorization: markSensitive(appleAuthorization) },
+      });
+      expect(outcome).toMatchObject({ kind: "refused", error: { code: "wallet_amount_mismatch" } });
+      expect(confirmCalls).toHaveLength(0);
     });
   });
 });

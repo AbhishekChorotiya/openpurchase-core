@@ -112,6 +112,8 @@ export interface TelemetryCatalog {
   // SECURITY: counts only; never a connector name. `call_count` is the E3 calls this session made, for their cost.
   "wallet.session_tokens.requested": { wallet_count: number; call_count: number };
   "wallet.entry.selected": { "openpurchase.wallet.type": string; candidates: number };
+  // The merchant validation a wallet's sheet asks for when it opens (Apple Pay): an outcome only, never the session.
+  "wallet.merchant_session": { "openpurchase.wallet.type": string; outcome: "ok" | "failed" };
   "wallet.sheet.opened": WalletAttributes;
   "wallet.sheet.cancelled": WalletAttributes;
   "wallet.sheet.authorized": WalletAttributes;

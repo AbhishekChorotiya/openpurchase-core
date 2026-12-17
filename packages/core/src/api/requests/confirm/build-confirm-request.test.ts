@@ -5,7 +5,7 @@ import { type FormWrite } from "../../../forms/types.js";
 import { SealedValue } from "../../../forms/sealed.js";
 import { markSensitive } from "../../../lib/sensitive.js";
 import { METHOD_ROWS } from "./methods/registry.js";
-import { GOOGLE_PAY_ROW } from "./methods/wallet-registry.js";
+import { APPLE_PAY_ROW, GOOGLE_PAY_ROW } from "./methods/wallet-registry.js";
 import { buildConfirmRequest, CONFIRM_CONTRIBUTORS } from "./build-confirm-request.js";
 import type { ConfirmContributor } from "./contributors/contributor.js";
 import type {
@@ -49,16 +49,34 @@ const GOOGLE_PAY: ConfirmMethodInput = {
   row: GOOGLE_PAY_ROW,
   connector: "stripe",
   payment: markSensitive({
-    type: "CARD",
-    description: "Visa •••• 1111",
-    info: { cardNetwork: "VISA", cardDetails: "1111" },
-    tokenizationData: { type: "PAYMENT_GATEWAY", token: "tok_wallet" },
+    wallet: "google_pay",
+    data: {
+      type: "CARD",
+      description: "Visa •••• 1111",
+      info: { cardNetwork: "VISA", cardDetails: "1111" },
+      tokenizationData: { type: "PAYMENT_GATEWAY", token: "tok_wallet" },
+    },
+  }),
+};
+
+const APPLE_PAY: ConfirmMethodInput = {
+  kind: "wallet",
+  row: APPLE_PAY_ROW,
+  connector: "stripe",
+  payment: markSensitive({
+    wallet: "apple_pay",
+    data: {
+      paymentData: '{"version":"EC_v1"}',
+      paymentMethod: { displayName: "Visa 1111", network: "Visa", type: "debit" },
+      transactionIdentifier: "txn_1",
+    },
   }),
 };
 
 const METHODS: ConfirmMethodInput[] = [
   ...METHOD_ROWS.map((row): ConfirmMethodInput => ({ kind: "method", row })),
   GOOGLE_PAY,
+  APPLE_PAY,
 ];
 
 const PLAIN: ConfirmIntentInput = {
@@ -479,18 +497,40 @@ describe("walletBody contributor", () => {
     expect(body).not.toHaveProperty("customer_acceptance");
   });
 
+  it("writes the Apple Pay token under wallet.apple_pay with the connector, and no experience", () => {
+    const body = build({ method: APPLE_PAY });
+    expect(body).toMatchObject({
+      payment_method: "wallet",
+      payment_method_type: "apple_pay",
+      connector: ["stripe"],
+      payment_method_data: {
+        wallet: {
+          apple_pay: {
+            payment_data: "eyJ2ZXJzaW9uIjoiRUNfdjEifQ==",
+            payment_method: { display_name: "Visa 1111", network: "Visa", type: "debit" },
+            transaction_identifier: "txn_1",
+          },
+        },
+      },
+    });
+    expect(body).not.toHaveProperty("payment_experience");
+  });
+
   it("sends the assurance details Google gave, and only then", () => {
     const withAssurance: ConfirmMethodInput = {
       ...GOOGLE_PAY,
       payment: markSensitive({
-        type: "CARD",
-        description: "Visa •••• 1111",
-        info: {
-          cardNetwork: "VISA",
-          cardDetails: "1111",
-          assuranceDetails: { cardHolderAuthenticated: true, accountVerified: false },
+        wallet: "google_pay",
+        data: {
+          type: "CARD",
+          description: "Visa •••• 1111",
+          info: {
+            cardNetwork: "VISA",
+            cardDetails: "1111",
+            assuranceDetails: { cardHolderAuthenticated: true, accountVerified: false },
+          },
+          tokenizationData: { type: "PAYMENT_GATEWAY", token: "tok_wallet" },
         },
-        tokenizationData: { type: "PAYMENT_GATEWAY", token: "tok_wallet" },
       }),
     };
     expect(build({ method: withAssurance }).payment_method_data?.wallet).toMatchObject({
@@ -504,10 +544,13 @@ describe("walletBody contributor", () => {
     const withFunding: ConfirmMethodInput = {
       ...GOOGLE_PAY,
       payment: markSensitive({
-        type: "CARD",
-        description: "Visa •••• 1111",
-        info: { cardNetwork: "VISA", cardDetails: "1111", cardFundingSource: "DEBIT" },
-        tokenizationData: { type: "PAYMENT_GATEWAY", token: "tok_wallet" },
+        wallet: "google_pay",
+        data: {
+          type: "CARD",
+          description: "Visa •••• 1111",
+          info: { cardNetwork: "VISA", cardDetails: "1111", cardFundingSource: "DEBIT" },
+          tokenizationData: { type: "PAYMENT_GATEWAY", token: "tok_wallet" },
+        },
       }),
     };
     expect(build({ method: withFunding }).payment_method_data?.wallet).toMatchObject({

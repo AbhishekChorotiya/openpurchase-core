@@ -1,0 +1,48 @@
+{
+  "payment_method": "wallet",
+  "return_url": "https://merchant.test/return",
+  "browser_info": {
+    "user_agent": "fake-agent",
+    "accept_header": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+    "language": "en",
+    "color_depth": 24,
+    "screen_height": 900,
+    "screen_width": 1440,
+    "time_zone": -60,
+    "java_enabled": false,
+    "java_script_enabled": true,
+    "accept_language": "de"
+  },
+  "payment_method_type": "apple_pay",
+  "email": "jane@example.test",
+  "payment_method_data": {
+    "billing": {
+      "address": {
+        "first_name": "Jane",
+        "last_name": "Doe",
+        "line1": "1 Main St",
+        "country": "US"
+      }
+    },
+    "wallet": {
+      "apple_pay": {
+        "payment_data": "eyJ2ZXJzaW9uIjoiRUNfdjEifQ==",
+        "payment_method": {
+          "display_name": "Visa 1111",
+          "network": "Visa",
+          "type": "debit"
+        },
+        "transaction_identifier": "txn_1"
+      }
+    }
+  },
+  "shipping": {
+    "address": {
+      "first_name": "Jo",
+      "last_name": "Ship",
+      "line1": "2 Ship Rd",
+      "country": "DE"
+    }
+  },
+  "connector": ["stripe"]
+}

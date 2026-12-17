@@ -7,9 +7,9 @@ export interface WalletRow {
   /** Backend `payment_method`. */
   readonly category: "wallet";
   /** Backend `payment_method_type`; also the SDK's type name. */
-  readonly type: "google_pay";
+  readonly type: "google_pay" | "apple_pay";
   /** The key under `payment_method_data.wallet` that holds the token. */
-  readonly variant: "google_pay";
+  readonly variant: "google_pay" | "apple_pay";
   /** The values the field config knows the wallet by. */
   readonly dimensions: MethodDimensions;
   /** What the field config's `payment_experience` rules match; the body never carries it. */
@@ -24,7 +24,16 @@ export const GOOGLE_PAY_ROW: WalletRow = {
   wireExperience: "invoke_sdk_client",
 };
 
-const WALLET_ROWS: readonly WalletRow[] = [GOOGLE_PAY_ROW];
+// E1 lists Apple Pay as `invoke_sdk_client`, like Google Pay.
+export const APPLE_PAY_ROW: WalletRow = {
+  category: "wallet",
+  type: "apple_pay",
+  variant: "apple_pay",
+  dimensions: { paymentMethod: "Wallet", paymentMethodType: "ApplePay" },
+  wireExperience: "invoke_sdk_client",
+};
+
+const WALLET_ROWS: readonly WalletRow[] = [GOOGLE_PAY_ROW, APPLE_PAY_ROW];
 
 /** The row of a `(category, type)` pair, or none. */
 export function findWalletRow(category: string, type: string): WalletRow | undefined {

@@ -22,6 +22,23 @@ export interface GooglePayPaymentData {
   readonly tokenizationData: { readonly type: string; readonly token: string };
 }
 
+// What Apple Pay hands over for the payment itself (its `ApplePayPayment.token` without the contacts), as Apple names it.
+export interface ApplePayPaymentData {
+  // The JSON text of the token's `paymentData`, exactly as the page serialized it.
+  readonly paymentData: string;
+  readonly paymentMethod: {
+    readonly displayName: string;
+    readonly network: string;
+    readonly type: string;
+  };
+  readonly transactionIdentifier: string;
+}
+
+// The token of a wallet sheet, tagged by wallet: the wallet's row says how it is written into the body.
+export type WalletToken =
+  | { readonly wallet: "google_pay"; readonly data: GooglePayPaymentData }
+  | { readonly wallet: "apple_pay"; readonly data: ApplePayPaymentData };
+
 export type ConfirmMethodInput =
   | { readonly kind: "newCard"; readonly card: Sensitive<CardDetails> }
   | {
@@ -40,7 +57,7 @@ export type ConfirmMethodInput =
       readonly kind: "wallet";
       readonly row: WalletRow;
       readonly connector: string;
-      readonly payment: Sensitive<GooglePayPaymentData>;
+      readonly payment: Sensitive<WalletToken>;
     };
 
 // The row of a method that has one: a redirect method or a wallet.

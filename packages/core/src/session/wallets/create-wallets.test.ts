@@ -7,12 +7,15 @@ import { spec } from "../../forms/test-helpers.js";
 import type { GooglePayAuthorization } from "./google-authorization.js";
 import { runConfirm } from "../confirm.js";
 import { createWallets, type SheetOptions, type Wallets } from "./create-wallets.js";
-import { HOLD_MS } from "./run-wallet-flow.js";
+import type { ApplePayAuthorization } from "./apple-authorization.js";
+import { MERCHANT_SESSION_TIMEOUT_MS } from "./create-wallets.js";
+import { HOLD_MS, SHEET_BUDGET_MS } from "./run-wallet-flow.js";
 import { createSheetLock, MAX_SHEET_HOLD_MS } from "./sheet-lock.js";
 import {
   createConfirmFixture,
   deferred,
   type FixtureOptions,
+  appleEntryBody,
   flush,
   googleEntryBody,
   paymentUpdate,
@@ -108,6 +111,30 @@ describe("createWallets", () => {
     expect(requested).toEqual([["paypal"]]);
   });
 
+  it("gives a wallet added later its own E3 call: pending until it answers, and its failure leaves the others", async () => {
+    const added = deferred<Awaited<ReturnType<NonNullable<FixtureOptions["loadSessionTokens"]>>>>();
+    const requested: (readonly string[])[] = [];
+    const { wallets } = await ready({
+      loadSessionTokens: (input) => {
+        requested.push(input.wallets);
+        return input.wallets.includes("paypal")
+          ? added.promise
+          : Promise.resolve(ok(tokensOf(googleEntryBody)));
+      },
+    });
+    wallets.prepare(["google_pay", "paypal"]);
+    expect(requested).toEqual([["google_pay"], ["paypal"]]);
+    expect(await wallets.sheet("paypal", OPTIONS)).toEqual({ status: "pending" });
+    expect(await sheetOf(wallets)).toMatchObject({ status: "ready" });
+    added.resolve(transportFailure());
+    await flush();
+    expect(await wallets.sheet("paypal", OPTIONS)).toEqual({
+      status: "unavailable",
+      reason: "request_failed",
+    });
+    expect(await sheetOf(wallets)).toMatchObject({ status: "ready" });
+  });
+
   it("builds the sheet from the charge total and tells which contacts it collects", async () => {
     const { wallets } = await ready();
     const result = await sheetOf(wallets);
@@ -130,7 +157,9 @@ describe("createWallets", () => {
         ),
     });
     const result = await sheetOf(wallets);
-    if (result.status !== "ready") throw new Error("expected a sheet");
+    if (result.status !== "ready" || result.sheet.wallet !== "google_pay") {
+      throw new Error("expected a Google Pay sheet");
+    }
     expect(result.sheet.request.transactionInfo.totalPrice).toBe("71.60");
     expect(result.sheet.request.transactionInfo.displayItems).toHaveLength(3);
   });
@@ -491,5 +520,298 @@ describe("createWallets", () => {
     it("keeps the hold below the sheet lock's cap", () => {
       expect(HOLD_MS).toBeLessThan(MAX_SHEET_HOLD_MS);
     });
+  });
+});
+
+describe("createWallets with Apple Pay", () => {
+  const appleAuthorization: ApplePayAuthorization = {
+    paymentData: '{"version":"EC_v1"}',
+    paymentMethod: { displayName: "Visa 1111", network: "Visa", type: "debit" },
+    transactionIdentifier: "txn_1",
+  };
+  const freshSession = { epochTimestamp: 2, merchantSessionIdentifier: "fresh", nonce: "n2" };
+
+  // The two calls that start the slot, one per wallet; any call after them is a refetch.
+  const startCalls = 2;
+  const startAnswer = (wallets: readonly string[]) =>
+    Promise.resolve(ok(tokensOf(wallets[0] === "google_pay" ? googleEntryBody : appleEntryBody)));
+
+  async function appleReady(over: FixtureOptions = {}) {
+    const calls: (readonly string[])[] = [];
+    const fixture = createConfirmFixture({
+      ...over,
+      loadSessionTokens:
+        over.loadSessionTokens ??
+        ((input) => {
+          calls.push(input.wallets);
+          return calls.length <= startCalls
+            ? startAnswer(input.wallets)
+            : Promise.resolve(
+                ok(tokensOf({ ...appleEntryBody, session_token_data: freshSession })),
+              );
+        }),
+    });
+    const lock = createSheetLock(fixture.clock);
+    const confirm = { ...fixture.confirm, isSheetOpen: lock.isOpen };
+    const wallets = createWallets({
+      confirm,
+      lock,
+      publishableKey: "pk_snd_123",
+      walletEnvironment: "test",
+    });
+    wallets.prepare(["apple_pay", "google_pay"]);
+    await flush();
+    return { ...fixture, wallets, calls, lock };
+  }
+
+  const appleSheet = async (wallets: Wallets, options: SheetOptions = OPTIONS) => {
+    const result = await wallets.sheet("apple_pay", options);
+    if (result.status !== "ready" || result.sheet.wallet !== "apple_pay") {
+      throw new Error("expected an Apple Pay sheet");
+    }
+    return result.sheet;
+  };
+
+  it("builds the sheet from the charge total, with the shipping and tax the payment carries", async () => {
+    const { wallets } = await appleReady({
+      retrievePayment: () =>
+        Promise.resolve(
+          ok(paymentUpdate({ shippingCost: 500, orderTaxAmount: 120, netAmount: 7160 })),
+        ),
+    });
+    const sheet = await appleSheet(wallets);
+    expect(sheet.request).toMatchObject({
+      countryCode: "US",
+      currencyCode: "USD",
+      total: { label: "applepay", type: "final", amount: "71.60" },
+      lineItems: [
+        { label: "Subtotal", amount: "65.40" },
+        { label: "Shipping", amount: "5.00" },
+        { label: "Tax", amount: "1.20" },
+      ],
+    });
+    expect(sheet.contacts).toEqual({
+      email: false,
+      phone: false,
+      billingAddress: false,
+      shippingAddress: false,
+    });
+  });
+
+  it("asks for what the merchant collects, and never for a phone from `collect`", async () => {
+    const { wallets } = await appleReady();
+    const sheet = await appleSheet(wallets, {
+      ...OPTIONS,
+      collect: { email: true, billingAddress: true, shippingAddress: true },
+    });
+    expect(sheet.request).toMatchObject({
+      requiredBillingContactFields: ["postalAddress", "name"],
+      requiredShippingContactFields: ["postalAddress", "name", "email"],
+    });
+    expect(sheet.contacts.phone).toBe(false);
+  });
+
+  it("asks for the contacts the backend's flags name, a phone included", async () => {
+    const { wallets } = await appleReady({
+      loadSessionTokens: () =>
+        Promise.resolve(
+          ok(
+            tokensOf({
+              ...appleEntryBody,
+              payment_request_data: {
+                ...appleEntryBody?.payment_request_data,
+                required_billing_contact_fields: ["postalAddress"],
+                required_shipping_contact_fields: ["postalAddress", "phone", "email"],
+              },
+            }),
+          ),
+        ),
+    });
+    const sheet = await appleSheet(wallets);
+    expect(sheet.request).toMatchObject({
+      requiredBillingContactFields: ["postalAddress", "name"],
+      requiredShippingContactFields: ["postalAddress", "name", "email", "phone"],
+    });
+    expect(sheet.contacts).toEqual({
+      email: true,
+      phone: true,
+      billingAddress: true,
+      shippingAddress: true,
+    });
+  });
+
+  it("is unavailable for a recurring request, and an Apple failure leaves Google ready", async () => {
+    const { wallets } = await appleReady({
+      loadSessionTokens: () =>
+        Promise.resolve(
+          ok(
+            tokensOf(
+              {
+                ...appleEntryBody,
+                payment_request_data: {
+                  ...appleEntryBody?.payment_request_data,
+                  recurring_payment_request: { payment_description: "Monthly" },
+                },
+              },
+              googleEntryBody,
+            ),
+          ),
+        ),
+    });
+    expect(await wallets.sheet("apple_pay", OPTIONS)).toEqual({
+      status: "unavailable",
+      reason: "recurring_unsupported",
+    });
+    expect(await wallets.sheet("google_pay", OPTIONS)).toMatchObject({ status: "ready" });
+  });
+
+  describe("merchantSession", () => {
+    it("asks E3 once for Apple only and returns the fresh session of the issued connector", async () => {
+      const { wallets, calls } = await appleReady();
+      const sheet = await appleSheet(wallets);
+      const signal = new AbortController().signal;
+      expect(await wallets.merchantSession(sheet.id, signal)).toEqual({
+        kind: "session",
+        merchantSession: freshSession,
+      });
+      expect(calls).toEqual([["apple_pay"], ["google_pay"], ["apple_pay"]]);
+      // The sheet and its slot are untouched: the same sheet still authorizes.
+      expect(await wallets.sheet("apple_pay", OPTIONS)).toMatchObject({ status: "ready" });
+    });
+
+    it("refuses an unknown sheet and a wallet that has no merchant validation, calling nothing", async () => {
+      const { wallets, calls } = await appleReady();
+      const google = await wallets.sheet("google_pay", OPTIONS);
+      if (google.status !== "ready") throw new Error("expected a sheet");
+      const signal = new AbortController().signal;
+      expect(await wallets.merchantSession("nope", signal)).toMatchObject({
+        kind: "refused",
+        error: { code: "wallet_amount_mismatch" },
+      });
+      expect(await wallets.merchantSession(google.sheet.id, signal)).toMatchObject({
+        kind: "refused",
+        error: { code: "wallet_unavailable" },
+      });
+      expect(calls).toHaveLength(startCalls);
+    });
+
+    it("refuses a sheet from before the payment data was refreshed", async () => {
+      const { wallets } = await appleReady();
+      const sheet = await appleSheet(wallets);
+      wallets.restart();
+      expect(await wallets.merchantSession(sheet.id, new AbortController().signal)).toMatchObject({
+        kind: "refused",
+        error: { code: "wallet_amount_mismatch" },
+      });
+    });
+
+    it.each([
+      ["a failed call", () => Promise.resolve(transportFailure())],
+      ["a thrown call", () => Promise.reject(new TypeError("boom"))],
+      [
+        "an answer with no session",
+        () => Promise.resolve(ok(tokensOf({ wallet_name: "no_session_token_received" }))),
+      ],
+    ])(
+      "is a setup error for %s, with no retry, and the sheet cannot be paid",
+      async (...[, fail]) => {
+        let count = 0;
+        const { wallets, confirmCalls, logs } = await appleReady({
+          loadSessionTokens: (input) => {
+            count += 1;
+            return count <= startCalls ? startAnswer(input.wallets) : fail();
+          },
+        });
+        const sheet = await appleSheet(wallets);
+        expect(await wallets.merchantSession(sheet.id, new AbortController().signal)).toMatchObject(
+          {
+            kind: "refused",
+            error: { code: "wallet_setup_failed", type: "wallet_error" },
+          },
+        );
+        expect(count).toBe(startCalls + 1);
+        expect(logs).toContainEqual({
+          name: "wallet.merchant_session",
+          attributes: { "openpurchase.wallet.type": "apple_pay", outcome: "failed" },
+        });
+        // The page authorized anyway: the customer is told the setup is wrong and nothing is charged.
+        const replies: unknown[] = [];
+        const outcome = await wallets.authorize(
+          {
+            wallet: "apple_pay",
+            sheetId: sheet.id,
+            authorization: markSensitive(appleAuthorization),
+          },
+          {
+            reply: (completion) => replies.push(completion),
+            signal: new AbortController().signal,
+            flow: () => undefined,
+            held: () => undefined,
+          },
+        );
+        expect(outcome).toMatchObject({ kind: "refused", error: { code: "wallet_setup_failed" } });
+        expect(replies).toEqual([
+          { status: "failure", errors: [{ code: "unknown", message: "msg:wallet_setup_failed" }] },
+        ]);
+        expect(confirmCalls).toHaveLength(0);
+      },
+    );
+
+    it("has one deadline for the call, on the clock", async () => {
+      let count = 0;
+      const { wallets, clock } = await appleReady({
+        loadSessionTokens: (...[input, options]) => {
+          count += 1;
+          if (count <= startCalls) return startAnswer(input.wallets);
+          return new Promise((resolve) => {
+            options?.signal?.addEventListener("abort", () => {
+              resolve(transportFailure());
+            });
+          });
+        },
+      });
+      const sheet = await appleSheet(wallets);
+      const running = wallets.merchantSession(sheet.id, new AbortController().signal);
+      await flush();
+      clock.advance(MERCHANT_SESSION_TIMEOUT_MS);
+      expect(await running).toMatchObject({
+        kind: "refused",
+        error: { code: "wallet_setup_failed" },
+      });
+    });
+
+    it("stops when the page's link closes", async () => {
+      let count = 0;
+      const { wallets } = await appleReady({
+        loadSessionTokens: (...[input, options]) => {
+          count += 1;
+          if (count <= startCalls) return startAnswer(input.wallets);
+          return new Promise((resolve) => {
+            options?.signal?.addEventListener("abort", () => {
+              resolve(transportFailure());
+            });
+          });
+        },
+      });
+      const sheet = await appleSheet(wallets);
+      const link = new AbortController();
+      const running = wallets.merchantSession(sheet.id, link.signal);
+      await flush();
+      link.abort();
+      expect(await running).toMatchObject({ kind: "refused" });
+    });
+
+    it("asks nothing for a session that has ended", async () => {
+      const { wallets, calls } = await appleReady({ state: "destroyed" });
+      expect(await wallets.merchantSession("any", new AbortController().signal)).toMatchObject({
+        kind: "refused",
+        error: { code: "wallet_unavailable" },
+      });
+      expect(calls).toEqual([]);
+    });
+  });
+
+  it("keeps the budget below the sheet lock's cap", () => {
+    expect(SHEET_BUDGET_MS).toBeLessThan(MAX_SHEET_HOLD_MS);
   });
 });

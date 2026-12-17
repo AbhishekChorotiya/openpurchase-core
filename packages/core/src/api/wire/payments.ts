@@ -121,7 +121,24 @@ type PayLaterDataWire =
 type WalletDataWire =
   | { readonly paypal_redirect: { readonly email?: string } }
   | { readonly ali_pay_redirect: NoFieldsWire }
-  | { readonly google_pay: GooglePayWalletDataWire };
+  | WalletTokenWire;
+
+/** What a wallet sheet's token becomes in `payment_method_data.wallet`: one variant, written by the wallet's adapter. */
+export type WalletTokenWire =
+  { readonly google_pay: GooglePayWalletDataWire } | { readonly apple_pay: ApplePayWalletDataWire };
+
+// The backend's `ApplePayWalletData` (api_models payments.rs). `payment_data` is the encrypted variant of
+// `ApplePayPaymentData`: the base64 of the JSON text of the token's `paymentData`, which the connector decodes. The
+// decrypted-only fields of `payment_method` (`card_exp_*`, `device_pan_bin`, `card_bin`, `card_type`) are the backend's to fill.
+interface ApplePayWalletDataWire {
+  readonly payment_data: string;
+  readonly payment_method: {
+    readonly display_name: string;
+    readonly network: string;
+    readonly type: string;
+  };
+  readonly transaction_identifier: string;
+}
 
 // The backend's `GooglePayWalletData` (api_models payments.rs) with the encrypted-token variant of `tokenization_data`.
 interface GooglePayWalletDataWire {

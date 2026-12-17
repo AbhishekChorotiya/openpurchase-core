@@ -35,6 +35,7 @@ export type OpErrorCode =
   | "wallet_denied"
   | "wallet_cancelled"
   | "wallet_amount_mismatch"
+  | "wallet_setup_failed"
   | "wallet_requires_button"
   | "network_timeout"
   | "network_offline"
@@ -67,6 +68,7 @@ export const OP_ERROR_TYPES: Readonly<Record<OpErrorCode, OpErrorType>> = {
   wallet_denied: "wallet_error",
   wallet_cancelled: "wallet_error",
   wallet_amount_mismatch: "wallet_error",
+  wallet_setup_failed: "wallet_error",
   wallet_requires_button: "wallet_error",
   network_timeout: "network_error",
   network_offline: "network_error",

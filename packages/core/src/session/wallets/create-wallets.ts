@@ -5,24 +5,17 @@ import type {
   SessionTokenWallet,
 } from "../../api/readers/session-tokens.js";
 import { toOpError } from "../../api/map-api-failure.js";
-import { GOOGLE_PAY_ROW } from "../../api/requests/confirm/methods/wallet-registry.js";
+import { timeoutSignal } from "../../lib/async.js";
+import type { OpError } from "../../errors/op-error.js";
 import type { ConfirmResult } from "../../public/payment-session.js";
 import { type ConfirmDeps } from "../confirm.js";
 import { mandateOf } from "../forms-engine.js";
 import { safe } from "../../telemetry/safe-string.js";
+import type { OpErrorCode } from "../../errors/codes.js";
 import { type ChargeTotalFailure, chargeTotal } from "./charge-total.js";
-import { contactNeeds } from "./google-authorization.js";
-import {
-  buildGoogleRequest,
-  type CollectOptions,
-  type Confirmation,
-  type GooglePayRequest,
-  googleEnvironment,
-  type SheetLabels,
-  sheetContacts,
-} from "./google-request.js";
+import type { CollectOptions, Confirmation, SheetLabels } from "./google-request.js";
 import type { SheetLock } from "./sheet-lock.js";
-import { isSupportedWallet, selectEntry, type SupportedWallet } from "./select-entry.js";
+import { selectEntry } from "./select-entry.js";
 import {
   type IssuedSheet,
   runWalletFlow,
@@ -30,6 +23,14 @@ import {
   type WalletFlowOutcome,
   type WalletFlowPort,
 } from "./run-wallet-flow.js";
+import {
+  type AskedContacts,
+  type GateReason,
+  isSupportedWallet,
+  type SheetPayload,
+  WALLET_ADAPTERS,
+} from "./wallet-adapters.js";
+import { contactNeeds } from "./wallet-contacts.js";
 import { createWalletHolds, type ResumeInput } from "./wallet-hold.js";
 import { createWalletTokensSlot, type WalletTokensSlot } from "./wallet-tokens-slot.js";
 
@@ -42,8 +43,7 @@ export type WalletUnavailableReason =
   | "unsupported_wallet"
   // A required form field the sheet cannot fill (a customer field, a country code): asking after payment is too late.
   | "contact_not_collectable"
-  // PRODUCTION needs the merchant's Google merchant id, which E3 may not carry.
-  | "merchant_id_missing";
+  | GateReason;
 
 export interface SheetOptions {
   readonly collect?: CollectOptions;
@@ -52,20 +52,18 @@ export interface SheetOptions {
   readonly labels: SheetLabels;
 }
 
-export interface WalletSheet {
+// What the page opens a wallet's sheet with, by wallet (`wallet` is the tag).
+export type WalletSheet = SheetPayload & {
   // Every call of `sheet` issues a new one; an authorization answers a sheet built for the current payment data.
   readonly id: string;
-  readonly wallet: SupportedWallet;
-  readonly environment: "TEST" | "PRODUCTION";
-  readonly request: GooglePayRequest;
   // What the sheet collects, from the flags and the form: not what the customer answered.
-  readonly contacts: {
-    readonly email: boolean;
-    readonly phone: boolean;
-    readonly billingAddress: boolean;
-    readonly shippingAddress: boolean;
-  };
-}
+  readonly contacts: AskedContacts;
+};
+
+// The merchant session of a sheet for `completeMerchantValidation`, or why there is none. A refusal is a value.
+export type MerchantSessionResult =
+  | { readonly kind: "session"; readonly merchantSession: Readonly<Record<string, unknown>> }
+  | { readonly kind: "refused"; readonly error: OpError };
 
 export type WalletSheetResult =
   // E3 and E5 are not answered yet; `subscribe` tells when they are.
@@ -80,9 +78,12 @@ export interface Wallets {
   subscribe(listener: () => void): () => void;
   sheet(wallet: SessionTokenWallet, options: SheetOptions): Promise<WalletSheetResult>;
   // The host's button was clicked / its sheet closed without paying. An open sheet refuses a merchant `confirm()`.
-  openSheet(wallet: SupportedWallet): void;
-  closeSheet(wallet: SupportedWallet, reason: "cancelled" | "failed"): void;
+  openSheet(wallet: SessionTokenWallet): void;
+  closeSheet(wallet: SessionTokenWallet, reason: "cancelled" | "failed"): void;
   authorize(input: WalletFlowInput, port: WalletFlowPort): Promise<WalletFlowOutcome>;
+  // A wallet that validates the merchant (Apple Pay) asks for a fresh session while its sheet opens: one E3 call for this
+  // sheet's wallet, never retried, under one deadline. `signal` is the page's link: it aborts the call when the link closes.
+  merchantSession(sheetId: string, signal: AbortSignal): Promise<MerchantSessionResult>;
   // The merchant's explicit confirm of the held authorization `holdId` (from `port.held`). A value in every case:
   // without that live hold (expired, session destroyed, already resumed) it is `requires_payment_method` with a
   // retryable error.
@@ -91,6 +92,9 @@ export interface Wallets {
   restart(): void;
   dispose(): void;
 }
+
+// The merchant validation is one E3 call, answered while Apple's sheet is open (it waits about 30 s).
+export const MERCHANT_SESSION_TIMEOUT_MS = 15_000;
 
 export function createWallets(deps: {
   readonly confirm: ConfirmDeps;
@@ -122,77 +126,112 @@ export function createWallets(deps: {
     const state = slot.state();
     if (state.status === "idle" || state.status === "pending") return { status: "pending" };
     if (state.status === "unavailable") return unavailable(wallet, "request_failed");
+    // Only this wallet's own E3 call decides: another wallet's answer or failure never changes it.
+    if (state.waiting.includes(wallet)) return { status: "pending" };
+    if (state.failed.includes(wallet)) return unavailable(wallet, "request_failed");
     if (!isSupportedWallet(wallet)) return unavailable(wallet, "unsupported_wallet");
     const selection = selectEntry(state.tokens, wallet);
     if (!("entry" in selection)) return unavailable(wallet, selection.reason);
-    const { entry } = selection;
+    const adapter = WALLET_ADAPTERS[wallet];
+    const plan = adapter.plan(selection.entry);
+    if (plan === undefined) return unavailable(wallet, "no_entry");
     logger.log("wallet.entry.selected", {
       "openpurchase.wallet.type": safe(wallet),
       candidates: selection.candidates,
     });
-    const total = chargeTotal(
-      state.payment,
-      entry.sheet.transaction_info,
-      snapshot.getState().payment.amount,
-    );
+    const { quote } = plan;
+    const total = chargeTotal(state.payment, quote, snapshot.getState().payment.amount);
     if (!total.ok) return unavailable(wallet, total.error);
-    const environment = googleEnvironment({
-      build: deps.walletEnvironment,
-      publishableKey: deps.publishableKey,
-    });
-    if (environment === "PRODUCTION" && !entry.sheet.merchant_info.merchant_id) {
-      return unavailable(wallet, "merchant_id_missing");
-    }
+    const build = { build: deps.walletEnvironment, publishableKey: deps.publishableKey };
+    const refusal = plan.gate(build);
+    if (refusal !== undefined) return unavailable(wallet, refusal);
     // The fields the form needs from the customer, so the sheet asks for them now and not after the payment.
     const list = getList();
     const compiled =
       list === undefined
         ? undefined
         : await forms.compile({
-            paymentMethod: GOOGLE_PAY_ROW.type,
-            category: GOOGLE_PAY_ROW.category,
+            paymentMethod: adapter.row.type,
+            category: adapter.row.category,
             mandateType: mandateOf(list),
           });
     // E3 and E5 were requested again while the form compiled: this answer is for the old payment.
     if (slot.state() !== state) return { status: "pending" };
     const needs = contactNeeds(compiled?.missing ?? []);
     if (needs === undefined) return unavailable(wallet, "contact_not_collectable");
-    const contacts = sheetContacts(entry.sheet, needs, options.collect ?? {});
-    const id = nextId();
+    const collect = options.collect ?? {};
     const confirmation = options.confirmation ?? "auto";
+    const built = plan.sheet({
+      build,
+      charge: total.value,
+      needs,
+      collect,
+      labels: options.labels,
+      confirmation,
+    });
+    const id = nextId();
     issued.set(id, {
       id,
-      connector: entry.connector,
-      sheet: entry.sheet,
+      wallet,
+      connector: selection.entry.connector,
+      quote,
       charge: total.value,
       confirmation,
-      collect: options.collect ?? {},
+      collect,
+      isValidationFailed: false,
     });
     logger.log("wallet.availability", {
       "openpurchase.wallet.type": safe(wallet),
       available: true,
     });
-    return {
-      status: "ready",
-      sheet: {
-        id,
-        wallet,
-        environment,
-        request: buildGoogleRequest({
-          sheet: entry.sheet,
-          charge: total.value,
-          contacts,
-          labels: options.labels,
-          confirmation,
-        }),
-        contacts: {
-          email: contacts.email,
-          phone: contacts.billingPhone || contacts.shippingPhone,
-          billingAddress: contacts.billing,
-          shippingAddress: contacts.shipping,
-        },
-      },
-    };
+    return { status: "ready", sheet: { ...built.payload, id, contacts: built.contacts } };
+  }
+
+  async function merchantSession(
+    sheetId: string,
+    signal: AbortSignal,
+  ): Promise<MerchantSessionResult> {
+    const refused = (code: OpErrorCode, isRetryable = true): MerchantSessionResult => ({
+      kind: "refused",
+      error: toOpError(code, confirm.messages, { isRetryable }),
+    });
+    const { state } = snapshot.getState();
+    if (state === "expired" || state === "completed" || state === "destroyed") {
+      return refused("wallet_unavailable", false);
+    }
+    // An unknown id, or a sheet from before the payment data was refreshed.
+    const mine = issued.get(sheetId);
+    if (mine === undefined) return refused("wallet_amount_mismatch");
+    const pick = WALLET_ADAPTERS[mine.wallet].merchantSession;
+    if (pick === undefined) return refused("wallet_unavailable", false);
+    const deadline = timeoutSignal(MERCHANT_SESSION_TIMEOUT_MS, { clock: confirm.clock, signal });
+    let session: Readonly<Record<string, unknown>> | undefined;
+    try {
+      // Never retried: a repeat makes the backend call the wallet's server again.
+      const answer = await confirm.gateway.loadSessionTokens(
+        { wallets: [mine.wallet] },
+        { signal: deadline.signal },
+      );
+      if (answer.ok) session = pick(answer.value, mine.connector);
+    } catch (error) {
+      // SECURITY: only the error class name; the message may contain anything.
+      logger.log(
+        "exception",
+        { "exception.type": safe(error instanceof Error ? error.name : typeof error) },
+        "ERROR",
+      );
+    } finally {
+      deadline.clear();
+    }
+    logger.log("wallet.merchant_session", {
+      "openpurchase.wallet.type": safe(mine.wallet),
+      outcome: session === undefined ? "failed" : "ok",
+    });
+    if (session === undefined) {
+      mine.isValidationFailed = true;
+      return refused("wallet_setup_failed");
+    }
+    return { kind: "session", merchantSession: session };
   }
 
   return {
@@ -230,6 +269,7 @@ export function createWallets(deps: {
         input,
         port,
       ),
+    merchantSession,
     async resume(holdId, input) {
       return (
         (await holds.resume(holdId, input)) ?? {

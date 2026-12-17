@@ -6,6 +6,7 @@ import { SensitiveIntentPrefill } from "../../api/readers/intent-prefill.js";
 import type { PaymentMethodList } from "../../api/readers/payment-method-list.js";
 import type { PaymentUpdate } from "../../api/readers/payment.js";
 import {
+  type ApplePaySessionTokenEntry,
   type GooglePaySessionTokenEntry,
   readSessionTokens,
   type SessionTokens,
@@ -36,6 +37,16 @@ export function tokensOf(...entries: readonly unknown[]): SessionTokens {
   );
   if (tokens === undefined) throw new Error("the fake tokens must parse");
   return tokens;
+}
+
+export const appleEntryBody = sample.session_token.find(
+  ({ wallet_name: name }) => name === "apple_pay",
+);
+
+export function appleEntry(over: object = {}): ApplePaySessionTokenEntry {
+  const [entry] = tokensOf({ ...appleEntryBody, ...over }).entries;
+  if (entry?.wallet !== "apple_pay") throw new Error("the fake entry must be Apple Pay");
+  return entry;
 }
 
 export function googleEntry(over: object = {}): GooglePaySessionTokenEntry {
@@ -155,6 +166,7 @@ export function createConfirmFixture(over: FixtureOptions = {}) {
     payment: PAYMENT,
     paymentMethods: [
       { type: "google_pay", category: "wallet", saveSupport: "no", experience: ["sdk"] },
+      { type: "apple_pay", category: "wallet", saveSupport: "no", experience: ["sdk"] },
     ],
     savedPaymentMethods: [],
     savedWireTypes: new Map(),

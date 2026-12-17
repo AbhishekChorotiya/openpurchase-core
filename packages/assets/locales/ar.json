@@ -33,6 +33,7 @@
   "error.wallet_denied": "رفضت المحفظة عملية الدفع.",
   "error.wallet_cancelled": "تم إلغاء الدفع عبر المحفظة.",
   "error.wallet_amount_mismatch": "تغيّر المبلغ. حاول مرة أخرى.",
+  "error.wallet_setup_failed": "تعذّر إعداد هذه المحفظة لهذا الموقع.",
   "error.wallet_requires_button": "استخدم زر المحفظة للدفع.",
   "error.network_timeout": "انتهت مهلة الاتصال. حاول مرة أخرى.",
   "error.network_offline": "يبدو أنك غير متصل بالإنترنت. تحقق من اتصالك وحاول مرة أخرى.",

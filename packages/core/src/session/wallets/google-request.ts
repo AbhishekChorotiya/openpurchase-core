@@ -2,7 +2,7 @@
 // `loadPaymentData(request)` with what it is given and never changes a value of it.
 import type { GooglePaySheetWire } from "../../api/readers/session-tokens.js";
 import { type ChargeTotal, formatMajor } from "./charge-total.js";
-import type { ContactNeed } from "./google-authorization.js";
+import type { ContactNeed } from "./wallet-contacts.js";
 
 // The sheet's contact fields: what the server flags, the form's required fields and the merchant's `collect` ask for.
 export interface SheetContacts {

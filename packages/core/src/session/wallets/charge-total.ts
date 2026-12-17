@@ -1,7 +1,6 @@
 // The total a wallet sheet shows: what the backend will charge, read before the sheet opens. It never fails open: a
 // surcharge, an unknown total or a currency the sheet cannot show makes the wallet unavailable (m3 decision 5).
 import type { PaymentUpdate } from "../../api/readers/payment.js";
-import type { GooglePaySheetWire } from "../../api/readers/session-tokens.js";
 import { err, ok, type Result } from "../../lib/result.js";
 
 export type ChargeTotalFailure =
@@ -9,8 +8,14 @@ export type ChargeTotalFailure =
   | "surcharge"
   | "total_inconsistent"
   | "currency_mismatch"
-  // Google's `totalPrice` is a whole number or has two decimals; a three-decimal currency (KWD, BHD, ...) cannot be shown.
+  // A sheet's total is a whole number or has two decimals; a three-decimal currency (KWD, BHD, ...) cannot be shown.
   | "currency_unsupported";
+
+// What a wallet's E3 entry quotes as the sheet's total; each adapter reads it from its own entry.
+export interface ChargeQuote {
+  readonly totalPrice: string;
+  readonly currencyCode: string;
+}
 
 export interface ChargeTotal {
   // Minor units: `amount` plus shipping and tax.
@@ -51,12 +56,12 @@ function exponentOf(price: string, intentAmount: number): 0 | 2 | ChargeTotalFai
 // `intentAmount` is the payment's amount from the list (E1), `update` the payment read again with the client secret (E5).
 export function chargeTotal(
   update: PaymentUpdate,
-  transaction: GooglePaySheetWire["transaction_info"],
+  quote: ChargeQuote,
   intentAmount: number,
 ): Result<ChargeTotal, ChargeTotalFailure> {
-  const exponent = exponentOf(transaction.total_price, intentAmount);
+  const exponent = exponentOf(quote.totalPrice, intentAmount);
   if (typeof exponent === "string") return err(exponent);
-  if (update.currency.toUpperCase() !== transaction.currency_code.toUpperCase()) {
+  if (update.currency.toUpperCase() !== quote.currencyCode.toUpperCase()) {
     return err("currency_mismatch");
   }
   const { netAmount, amount, shippingCost = 0, orderTaxAmount = 0, surchargeAmount = 0 } = update;

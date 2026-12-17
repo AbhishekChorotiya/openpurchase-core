@@ -2,11 +2,8 @@
 import { describe, expect, it } from "vitest";
 
 import { revealSensitive, markSensitive } from "../../lib/sensitive.js";
-import {
-  contactNeeds,
-  contactValues,
-  type GooglePayAuthorization,
-} from "./google-authorization.js";
+import { type GooglePayAuthorization, googleContacts } from "./google-authorization.js";
+import { contactFormValues, contactNeeds } from "./wallet-contacts.js";
 
 const authorization: GooglePayAuthorization = {
   paymentMethodData: {
@@ -58,8 +55,8 @@ describe("contactNeeds", () => {
   });
 });
 
-describe("contactValues", () => {
-  const values = revealSensitive(contactValues(markSensitive(authorization)));
+describe("the contacts as form values", () => {
+  const values = revealSensitive(contactFormValues(googleContacts(markSensitive(authorization))));
 
   it("splits the name and maps the billing address", () => {
     expect(values).toMatchObject({

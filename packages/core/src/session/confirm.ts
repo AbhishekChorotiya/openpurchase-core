@@ -3,9 +3,9 @@ import { type ApiFailure, toOpError } from "../api/map-api-failure.js";
 import { type PaymentMethodList } from "../api/readers/payment-method-list.js";
 import { type PaymentsGateway } from "../api/payments-gateway.js";
 import { type PaymentUpdate } from "../api/readers/payment.js";
-import type { GooglePayPaymentData } from "../api/requests/confirm/confirm-request-input.js";
 import { findMethodRow, type MethodRow } from "../api/requests/confirm/methods/registry.js";
 import type { WalletRow } from "../api/requests/confirm/methods/wallet-registry.js";
+import type { WalletToken } from "../api/requests/confirm/confirm-request-input.js";
 import { classifyPaymentStatus, isTerminalPaymentStatus } from "../domain/payment-status.js";
 import { type PaymentSummary } from "../domain/payment.js";
 import { type OpErrorCode } from "../errors/codes.js";
@@ -77,7 +77,7 @@ export interface WalletConfirm {
   // The connector the token was created for.
   readonly connector: string;
   // SECURITY: the sheet's token; it leaves the SDK only in the confirm body.
-  readonly payment: Sensitive<GooglePayPaymentData>;
+  readonly payment: Sensitive<WalletToken>;
   // Runs right before the request is built. A result ends the flow with nothing sent; `undefined` means the request is
   // sent next, so from then on the payment may be charged.
   readonly beforeSend: () => Promise<ConfirmResult | undefined>;

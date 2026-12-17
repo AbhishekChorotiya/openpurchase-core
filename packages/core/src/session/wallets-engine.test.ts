@@ -8,6 +8,7 @@ import type { HttpRequest, HttpResponse } from "../ports/http.js";
 import type { Logger } from "../telemetry/logger.js";
 import { createSessionEngine, type SessionEngine } from "./create-session-engine.js";
 import { SDK_CONFIG_BODY } from "./sdk-config-fixture.js";
+import type { ApplePayAuthorization } from "./wallets/apple-authorization.js";
 import type { GooglePayAuthorization } from "./wallets/google-authorization.js";
 import type { SheetOptions } from "./wallets/create-wallets.js";
 import { fakeClock, flush } from "./wallets/wallets-harness.js";
@@ -40,6 +41,14 @@ const AUTHORIZATION: GooglePayAuthorization = {
   email: "sentinel.jane@example.test",
 };
 
+const APPLE_AUTHORIZATION: ApplePayAuthorization = {
+  paymentData: '{"version":"EC_v1","data":"tok_SENTINEL"}',
+  paymentMethod: { displayName: "Visa 1111", network: "Visa", type: "debit" },
+  transactionIdentifier: "txn_1",
+  billingContact: { givenName: "Sentinel", addressLines: ["1 Sentinel Way"] },
+  shippingContact: { emailAddress: "sentinel.jane@example.test" },
+};
+
 const PAYMENT = {
   payment_id: "pay_123",
   status: "requires_confirmation",
@@ -59,6 +68,12 @@ const e1Body = {
     {
       payment_method: "wallet",
       payment_method_type: "google_pay",
+      payment_experience: ["invoke_sdk_client"],
+      customer_acceptance_support: "unsupported",
+    },
+    {
+      payment_method: "wallet",
+      payment_method_type: "apple_pay",
       payment_experience: ["invoke_sdk_client"],
       customer_acceptance_support: "unsupported",
     },
@@ -282,6 +297,73 @@ describe("a session engine's wallets", () => {
     await expect(engine.confirm()).rejects.toMatchObject({ code: "flow_in_progress" });
     engine.wallets.closeSheet("google_pay", "cancelled");
     await expect(engine.confirm()).rejects.toMatchObject({ code: "unknown_payment_method" });
+    engine.destroy();
+  });
+
+  it("pays with Apple Pay: a fresh merchant session at the click, then the token and contacts the backend expects", async () => {
+    const { engine, sent, logs } = await start();
+    engine.wallets.prepare(["apple_pay"]);
+    await flush();
+    const result = await engine.wallets.sheet("apple_pay", OPTIONS);
+    if (result.status !== "ready" || result.sheet.wallet !== "apple_pay") {
+      throw new Error("expected an Apple Pay sheet");
+    }
+    expect(result.sheet.request).toMatchObject({ total: { amount: "65.40" } });
+    expect(sent("/payments/session_tokens")).toHaveLength(1);
+    // The click's own E3 call: one more, for Apple only, with the merchant's host.
+    const session = await engine.wallets.merchantSession(
+      result.sheet.id,
+      new AbortController().signal,
+    );
+    expect(session).toMatchObject({ kind: "session", merchantSession: { nonce: "mock_nonce" } });
+    const e3 = sent("/payments/session_tokens");
+    expect(e3).toHaveLength(2);
+    expect(JSON.parse(e3[1]?.body ?? "{}")).toMatchObject({ wallets: ["apple_pay"] });
+    expect(e3[1]?.headers["x-merchant-domain"]).toBe("shop.example.test");
+    expect(JSON.stringify(logs)).not.toContain("mock_nonce");
+
+    engine.wallets.openSheet("apple_pay");
+    const replies: unknown[] = [];
+    const outcome = await engine.wallets.authorize(
+      {
+        wallet: "apple_pay",
+        sheetId: result.sheet.id,
+        authorization: markSensitive(APPLE_AUTHORIZATION),
+      },
+      {
+        reply: (completion) => replies.push(completion),
+        signal: new AbortController().signal,
+        flow: () => undefined,
+        held: () => undefined,
+      },
+    );
+    expect(outcome).toMatchObject({ kind: "result", result: { status: "succeeded" } });
+    expect(replies).toEqual([{ status: "success" }]);
+    const [confirm] = sent("/payments/pay_123/confirm");
+    // The mock-free fact check: the body shape of api_models `ApplePayWalletData` plus the `connector` list.
+    expect(JSON.parse(confirm?.body ?? "{}")).toMatchObject({
+      payment_method: "wallet",
+      payment_method_type: "apple_pay",
+      connector: ["stripe"],
+      payment_method_data: {
+        wallet: {
+          apple_pay: {
+            payment_data: "eyJ2ZXJzaW9uIjoiRUNfdjEiLCJkYXRhIjoidG9rX1NFTlRJTkVMIn0=",
+            payment_method: { display_name: "Visa 1111", network: "Visa", type: "debit" },
+            transaction_identifier: "txn_1",
+          },
+        },
+      },
+    });
+    // One variant only.
+    expect(JSON.parse(confirm?.body ?? "{}")).not.toHaveProperty(
+      "payment_method_data.wallet.google_pay",
+    );
+    expect(engine.snapshot.getState().state).toBe("completed");
+    const text = JSON.stringify([logs, replies, outcome]);
+    for (const sentinel of ["tok_SENTINEL", "sentinel.jane@example.test", "1 Sentinel Way"]) {
+      expect(text).not.toContain(sentinel);
+    }
     engine.destroy();
   });
 });

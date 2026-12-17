@@ -17,7 +17,11 @@ function request(
   } = {},
 ) {
   const { sheet } = googleEntry(over.entry);
-  const charge = chargeTotal(paymentUpdate(over.update), sheet.transaction_info, INTENT_AMOUNT);
+  const quote = {
+    totalPrice: sheet.transaction_info.total_price,
+    currencyCode: sheet.transaction_info.currency_code,
+  };
+  const charge = chargeTotal(paymentUpdate(over.update), quote, INTENT_AMOUNT);
   if (!charge.ok) throw new Error(charge.error);
   const needs = new Set(over.needs as never[] | undefined);
   const contacts = sheetContacts(sheet, needs, over.collect ?? {});

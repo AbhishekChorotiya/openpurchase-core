@@ -5,10 +5,10 @@ import type { PaymentUpdate } from "../../api/readers/payment.js";
 import { chargeTotal, formatMajor, parseMinor } from "./charge-total.js";
 import { googleEntry, INTENT_AMOUNT, paymentUpdate } from "./wallets-harness.js";
 
-const transaction = (over: object = {}) => ({
-  ...googleEntry().sheet.transaction_info,
-  ...over,
-});
+const transaction = (over: { currency_code?: string; total_price?: string } = {}) => {
+  const wire = { ...googleEntry().sheet.transaction_info, ...over };
+  return { totalPrice: wire.total_price, currencyCode: wire.currency_code };
+};
 
 describe("formatMajor", () => {
   it.each([

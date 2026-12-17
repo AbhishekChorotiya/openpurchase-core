@@ -25,6 +25,7 @@ export const ERROR_MESSAGES_EN: Readonly<Record<OpErrorCode, string>> = {
   wallet_denied: "The wallet declined the payment.",
   wallet_cancelled: "The wallet payment was cancelled.",
   wallet_amount_mismatch: "The amount changed. Try again.",
+  wallet_setup_failed: "This wallet could not be set up for this site.",
   wallet_requires_button: "Use the wallet button to pay.",
   network_timeout: "The connection timed out. Try again.",
   network_offline: "You appear to be offline. Check your connection and try again.",

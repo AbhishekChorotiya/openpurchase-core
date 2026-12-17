@@ -6,7 +6,7 @@ import { SealedValue } from "../../../forms/sealed.js";
 import { type FormWrite } from "../../../forms/types.js";
 import { markSensitive } from "../../../lib/sensitive.js";
 import { buildConfirmRequest } from "./build-confirm-request.js";
-import { GOOGLE_PAY_ROW } from "./methods/wallet-registry.js";
+import { APPLE_PAY_ROW, GOOGLE_PAY_ROW } from "./methods/wallet-registry.js";
 import type {
   ConfirmIntentInput,
   ConfirmMethodInput,
@@ -51,10 +51,27 @@ const GOOGLE_PAY: ConfirmMethodInput = {
   row: GOOGLE_PAY_ROW,
   connector: "stripe",
   payment: markSensitive({
-    type: "CARD",
-    description: "Visa •••• 1111",
-    info: { cardNetwork: "VISA", cardDetails: "1111" },
-    tokenizationData: { type: "PAYMENT_GATEWAY", token: "tok_wallet" },
+    wallet: "google_pay",
+    data: {
+      type: "CARD",
+      description: "Visa •••• 1111",
+      info: { cardNetwork: "VISA", cardDetails: "1111" },
+      tokenizationData: { type: "PAYMENT_GATEWAY", token: "tok_wallet" },
+    },
+  }),
+};
+
+const APPLE_PAY: ConfirmMethodInput = {
+  kind: "wallet",
+  row: APPLE_PAY_ROW,
+  connector: "stripe",
+  payment: markSensitive({
+    wallet: "apple_pay",
+    data: {
+      paymentData: '{"version":"EC_v1"}',
+      paymentMethod: { displayName: "Visa 1111", network: "Visa", type: "debit" },
+      transactionIdentifier: "txn_1",
+    },
   }),
 };
 
@@ -167,6 +184,8 @@ const CASES: Case[] = [
   ],
   ["google pay", { method: GOOGLE_PAY }],
   ["google pay with billing", { method: GOOGLE_PAY, form: BILLING }],
+  ["apple pay", { method: APPLE_PAY }],
+  ["apple pay with collected contacts", { method: APPLE_PAY, form: COLLECTED }],
   ["google pay with collected contacts", { method: GOOGLE_PAY, form: COLLECTED }],
   [
     "google pay with collected contacts and an intent email",
