@@ -2,7 +2,7 @@
 // each only when asked for, even where the payment's form does not list the field. Never a phone. The confirm builder
 // decides where they go in the body (`collectedWrites`).
 import type { PlannedFieldId } from "../../forms/types.js";
-import { markSensitive, revealSensitive, type Sensitive } from "../../lib/sensitive.js";
+import { markSensitive, revealSensitive, type Sensitive } from "../../lib/brand.js";
 import type { CollectOptions } from "./sheet-options.js";
 
 const isAsked = (id: PlannedFieldId, collect: CollectOptions): boolean => {

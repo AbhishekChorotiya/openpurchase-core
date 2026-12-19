@@ -13,7 +13,7 @@ import type { PaymentSummary } from "../domain/payment.js";
 import { IntegrationError } from "../errors/integration-error.js";
 import { type OpError } from "../errors/op-error.js";
 import { err, ok, type Result } from "../lib/result.js";
-import { markSensitive, type Sensitive } from "../lib/sensitive.js";
+import { markSensitive, type Sensitive } from "../lib/brand.js";
 import type { ClockPort } from "../ports/clock.js";
 import type { DevicePort } from "../ports/device.js";
 import type { NextActionHost } from "../ports/next-action-host.js";
@@ -26,8 +26,8 @@ import {
   type FieldErrors,
   type SecureInputProvider,
   type CardParts,
-  toSecureFieldRef,
 } from "../ports/secure-input.js";
+import { toSecureFieldRef } from "../lib/brand.js";
 import type { SessionFlowEvent } from "./session-machine.js";
 import { fakeStartGate } from "./start-gate.fixtures.js";
 import type { ReadableStore } from "./snapshot-store.js";
@@ -210,6 +210,8 @@ function confirmDeps(options: {
   // What the snapshot lists; defaults to none.
   readonly methods?: SessionSnapshot["paymentMethods"];
   readonly isRefreshing?: boolean;
+  // A wallet sheet is open (occupied) in the session.
+  readonly isSheetOpen?: boolean;
 }): { deps: ConfirmDeps; events: SessionFlowEvent[]; logNames: string[] } {
   const events: SessionFlowEvent[] = [];
   const { logger, names: logNames } = fakeLogger();
@@ -246,6 +248,7 @@ function confirmDeps(options: {
     gate: fakeStartGate(
       () => (options.isRefreshing === true ? "refreshing" : (options.state ?? "ready")),
       events,
+      { isOccupied: () => options.isSheetOpen === true, subscribe: () => () => undefined },
     ),
     nextId: () => "flow-1",
     secureInput: options.secureInput,
@@ -329,6 +332,37 @@ describe("runConfirm", () => {
       isDefault: false,
       requiresCvc: true,
     };
+
+    describe("with a wallet sheet open", () => {
+      const open = {
+        gateway: uncalledGateway(),
+        secureInput: undefined,
+        isSheetOpen: true,
+      } as const;
+
+      it("throws flow_in_progress in a ready session", async () => {
+        const { deps, events } = confirmDeps(open);
+        await expect(runConfirm(deps)).rejects.toMatchObject({ code: "flow_in_progress" });
+        expect(events).toEqual([]);
+      });
+
+      it("answers an ended session with its own result, not flow_in_progress", async () => {
+        await expect(
+          runConfirm(confirmDeps({ ...open, state: "destroyed" }).deps),
+        ).rejects.toMatchObject({
+          code: "session_destroyed",
+        });
+        const expired = await runConfirm(confirmDeps({ ...open, state: "expired" }).deps);
+        expect(expired).toMatchObject({ status: "expired", payment: BASE_PAYMENT });
+        const payment: PaymentSummary = { ...BASE_PAYMENT, status: "succeeded" };
+        expect(
+          await runConfirm(confirmDeps({ ...open, state: "completed", payment }).deps),
+        ).toEqual({
+          status: "succeeded",
+          payment,
+        });
+      });
+    });
 
     it("reports an open refresh as flow_in_progress before the destroyed state", async () => {
       const { deps } = confirmDeps({

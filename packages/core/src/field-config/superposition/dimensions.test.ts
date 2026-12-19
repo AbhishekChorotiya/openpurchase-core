@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { markSensitive } from "../../lib/sensitive.js";
+import { markSensitive } from "../../lib/brand.js";
 import {
   buildEvaluationContext,
   cardWireType,

@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { APPLE_PAY_ROW, GOOGLE_PAY_ROW, PAYPAL_ROW } from "../../api/methods/wallet-registry.js";
 import { toOpError } from "../../api/map-api-failure.js";
 import type { PaymentSummary } from "../../domain/payment.js";
-import { markSensitive, revealSensitive } from "../../lib/sensitive.js";
+import { markSensitive, revealSensitive } from "../../lib/brand.js";
 import type { ChargeTotal } from "./charge-total.js";
 import { WALLET_ADAPTERS } from "./wallet-adapters.js";
 import { appleEntry, googleEntry, paypalEntry, ORDER_REPLY } from "./wallets.fixtures.js";

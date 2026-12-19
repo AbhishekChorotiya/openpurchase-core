@@ -2,7 +2,7 @@
 import type { OpError } from "../errors/op-error.js";
 import type { OpErrorCode } from "../errors/codes.js";
 import type { Result } from "../lib/result.js";
-import type { Sensitive } from "../lib/sensitive.js";
+import type { SecureFieldRef, Sensitive } from "../lib/brand.js";
 
 export type CardPart = "cardNumber" | "cardExpiry" | "cardCvc" | "cardholderName";
 
@@ -31,18 +31,6 @@ export interface CardParts {
 
 // Ordered as the customer sees the fields: the first one is the error the merchant gets.
 export type FieldErrors = readonly { readonly field: CardPart; readonly code: ValidationCode }[];
-
-declare const secureFieldRefBrand: unique symbol;
-
-// Names one mounted element for the provider. The platform layer creates it from whatever identifies
-// the element there (a frame id on web), so core never sees that identifier.
-export type SecureFieldRef = string & { readonly [secureFieldRefBrand]: true };
-
-// The brand has no runtime shape: the implementation signature returns the plain `string` the brand is built on.
-export function toSecureFieldRef(value: string): SecureFieldRef;
-export function toSecureFieldRef(value: string): string {
-  return value;
-}
 
 export interface CollectRequest {
   readonly flowId: string;

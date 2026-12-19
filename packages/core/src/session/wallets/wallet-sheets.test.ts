@@ -1,7 +1,7 @@
 // Tests for the registry of wallet sheets: binding to a link, the cap, order attempts, the hold and its promise, the exits.
 import { describe, expect, it } from "vitest";
 
-import { markSensitive } from "../../lib/sensitive.js";
+import { markSensitive } from "../../lib/brand.js";
 import type { ConfirmResult } from "../../public/payment-session.js";
 import { MAX_SHEET_HOLD_MS } from "./sheet-machine.js";
 import { createWalletSheets, type IssuedSheet, type OrderAttempt } from "./wallet-sheets.js";
@@ -121,6 +121,32 @@ describe("the cap", () => {
     clock.advance(999);
     expect(stateOf(sheets, "a", "link-1")).toBe("open");
     clock.advance(1);
+    expect(stateOf(sheets, "a", "link-1")).toBe("idle");
+  });
+
+  it("is not re-armed by Google's invalid-data retry: the same click keeps its remaining time", () => {
+    const { clock, sheets } = setup();
+    sheets.dispatch("a", { type: "click" });
+    clock.advance(MAX_SHEET_HOLD_MS - 5_000);
+    sheets.dispatch("a", { type: "authorize" });
+    clock.advance(2_000);
+    sheets.finish("a", true);
+    expect(stateOf(sheets, "a", "link-1")).toBe("open");
+    clock.advance(2_999);
+    expect(stateOf(sheets, "a", "link-1")).toBe("open");
+    clock.advance(1);
+    expect(stateOf(sheets, "a", "link-1")).toBe("idle");
+  });
+
+  it("closes the sheet at the end of a flow that ran past the cap, instead of opening it for a retry", () => {
+    const { clock, sheets } = setup();
+    sheets.dispatch("a", { type: "click" });
+    sheets.dispatch("a", { type: "authorize" });
+    clock.advance(MAX_SHEET_HOLD_MS);
+    expect(stateOf(sheets, "a", "link-1")).toBe("authorized");
+    sheets.finish("a", true);
+    expect(stateOf(sheets, "a", "link-1")).toBe("idle");
+    clock.advance(MAX_SHEET_HOLD_MS);
     expect(stateOf(sheets, "a", "link-1")).toBe("idle");
   });
 
@@ -255,6 +281,30 @@ describe("the hold", () => {
     sheets.dispose();
     expect(await sheets.leaveHold("a")).toMatchObject({ state: { type: "closed" } });
     await flush();
+  });
+});
+
+describe("the registry of a dead link", () => {
+  it("frees the sheet of a released link when its flow ends, whatever the flow asked for", () => {
+    const { sheets } = setup();
+    sheets.dispatch("a", { type: "authorize" });
+    sheets.release("link-1");
+    sheets.finish("a", true);
+    expect(sheets.find("a", "link-1")).toBeUndefined();
+    expect(sheets.isOccupied()).toBe(false);
+    // The other link's sheet is untouched.
+    expect(stateOf(sheets, "b", "link-2")).toBe("idle");
+  });
+
+  it("refuses to issue a sheet for a released link, and for an ended session", () => {
+    const { sheets } = setup();
+    sheets.release("link-1");
+    expect(sheets.issue(sheetOf("c"), "link-1")).toBe(false);
+    expect(sheets.find("c", "link-1")).toBeUndefined();
+    expect(sheets.issue(sheetOf("d"), "link-2")).toBe(true);
+    sheets.dispose();
+    expect(sheets.issue(sheetOf("e"), "link-3")).toBe(false);
+    expect(sheets.find("e", "link-3")).toBeUndefined();
   });
 });
 

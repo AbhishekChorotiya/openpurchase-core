@@ -1,7 +1,7 @@
 // Tests for the contacts of the sheet: which ids it can fill and what it writes.
 import { describe, expect, it } from "vitest";
 
-import { revealSensitive, markSensitive } from "../../lib/sensitive.js";
+import { revealSensitive, markSensitive } from "../../lib/brand.js";
 import { type GooglePayAuthorization, googleContacts } from "./google-authorization.js";
 import { contactFormValues, contactNeeds } from "./wallet-contacts.js";
 

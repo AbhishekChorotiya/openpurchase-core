@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { SDK_CONFIG_BODY } from "./sdk-config.fixtures.js";
 import { IntegrationError } from "../errors/integration-error.js";
-import { markSensitive } from "../lib/sensitive.js";
+import { markSensitive } from "../lib/brand.js";
 import { ok } from "../lib/result.js";
 import type { HttpRequest, HttpResponse } from "../ports/http.js";
 import type { NextActionHost } from "../ports/next-action-host.js";

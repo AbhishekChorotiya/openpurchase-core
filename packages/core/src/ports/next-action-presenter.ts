@@ -1,5 +1,5 @@
 // NextActionPresenter: shows the next-action views that need the customer (3DS challenge, frame redirect) on a platform surface.
-import type { Sensitive } from "../lib/sensitive.js";
+import type { Sensitive } from "../lib/brand.js";
 
 /**
  * A completion message from a backend page (the page the ACS or a redirect posts back to).

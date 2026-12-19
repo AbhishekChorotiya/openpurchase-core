@@ -6,7 +6,6 @@ export { type Credential, type CredentialInput, parseCredential } from "./creden
 export { createV1Gateway, type PaymentsGateway } from "./payments-gateway.js";
 export type { PaymentUpdate } from "./readers/payment.js";
 export {
-  type AppleMerchantSession,
   type ApplePaySessionTokenEntry,
   type ApplePaySheet,
 } from "./readers/session-tokens/apple-pay.js";

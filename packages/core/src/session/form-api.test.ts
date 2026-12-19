@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 // The recorded fixture is test data of the forms layer, not part of its public surface.
 import fixture from "../field-config/superposition/sdk-config-card.fixtures.json" with { type: "json" };
 import { METHOD_ROWS } from "../api/methods/registry.js";
-import { revealSensitive } from "../lib/sensitive.js";
+import { revealSensitive } from "../lib/brand.js";
 import { readPaymentMethodList } from "../api/readers/payment-method-list.js";
 import { createFormApi } from "./form-api.js";
 import { e1Body, e2Body, json, startEngine } from "./forms.fixtures.js";

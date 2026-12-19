@@ -30,7 +30,7 @@
               "required": ["payment_method", "payment_method_type", "customer_acceptance_support"]
             }
           },
-          "customer_payment_methods": {},
+          "customer_payment_methods": { "type": "array", "items": {} },
           "intent_data": {
             "type": "object",
             "properties": {

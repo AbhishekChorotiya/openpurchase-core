@@ -1,7 +1,7 @@
 // 3DS (doc 11 §5): the method step, authentication, the challenge or the authorize page, and the hidden iframe flow.
 import type { MethodIndicator } from "../../api/readers/three-ds.js";
 import { checkBackendUrl, originOf } from "../../lib/url-policy.js";
-import { markSensitive } from "../../lib/sensitive.js";
+import { markSensitive } from "../../lib/brand.js";
 import type { NextActionPresenter, NextActionView } from "../../ports/next-action-presenter.js";
 import { safe } from "../../telemetry/safe-string.js";
 import { ABORTED, CAPPED, cancelledOrAborted, type Runtime, runFrameStep } from "./abort.js";

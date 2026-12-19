@@ -1,7 +1,7 @@
 // Values to confirm-body writes (doc 24 section 7). One of the places that reveal sealed values (with `validate.ts` and `projectDefaults` below).
 // SECURITY: typed values (highest), visible-field defaults and hidden implicit values are trimmed and normalised;
 // empty values are omitted. Every write is re-checked against the write-path policy.
-import { markSensitive, revealSensitive, type Sensitive } from "../lib/sensitive.js";
+import { markSensitive, revealSensitive, type Sensitive } from "../lib/brand.js";
 import { SealedValue, type SealedValues } from "./sealed.js";
 import { isAllowedWritePath } from "./write-path.js";
 import type { CompiledForm, PlannedFieldId, FormWrite } from "./types.js";

@@ -1,5 +1,5 @@
 // Confirm request contributor: a saved card, with its security code when the card requires one.
-import { revealSensitive } from "../../../../lib/sensitive.js";
+import { revealSensitive } from "../../../../lib/brand.js";
 import type { ConfirmContributor } from "./contributor.js";
 
 export const savedCardContributor: ConfirmContributor = {

@@ -2,8 +2,8 @@
 // Enum fields are `string`: readers map unknown values with `readEnum`.
 export interface ClientPaymentMethodsListWire {
   readonly payment_methods_enabled: readonly ResponsePaymentMethodsEnabledForClientWire[];
-  // Optional: older backends omit it. Items are read one by one, so a bad one never fails E1.
-  readonly customer_payment_methods?: readonly CustomerPaymentMethodForClientWire[] | undefined;
+  // Optional: older backends omit it. Items stay `unknown` here: `readSavedMethods` parses each against `CustomerPaymentMethodForClientWire`, so a bad one never fails E1.
+  readonly customer_payment_methods?: readonly unknown[] | undefined;
   readonly intent_data: PaymentMethodListIntentDataWire;
 }
 

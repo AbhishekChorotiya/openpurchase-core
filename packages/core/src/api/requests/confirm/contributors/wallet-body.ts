@@ -1,7 +1,7 @@
 // Confirm request contributor: a wallet's token (the one writer of `payment_method_data.wallet`) and the connector it
 // was created for (the one writer of `connector`). Contacts reach the body as form values, through formPatch.
 import { encodeBase64Utf8 } from "../../../../lib/base64.js";
-import { revealSensitive } from "../../../../lib/sensitive.js";
+import { revealSensitive } from "../../../../lib/brand.js";
 import type { WalletTokenWire } from "../../../wire/payments.js";
 import type {
   ApplePayPaymentData,

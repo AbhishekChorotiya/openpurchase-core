@@ -7,14 +7,14 @@ import type { CardDetails } from "../domain/card/card-details.js";
 import type { OpError } from "../errors/op-error.js";
 import type { OpErrorCode } from "../errors/codes.js";
 import { err, ok, type Result } from "../lib/result.js";
-import { markSensitive, revealSensitive, type Sensitive } from "../lib/sensitive.js";
+import {
+  markSensitive,
+  revealSensitive,
+  type SecureFieldRef,
+  type Sensitive,
+} from "../lib/brand.js";
 import type { SavedPaymentMethod } from "../public/saved-payment-method.js";
-import type {
-  FieldErrors,
-  SecureFieldRef,
-  SecureInputProvider,
-  CardParts,
-} from "../ports/secure-input.js";
+import type { FieldErrors, SecureInputProvider, CardParts } from "../ports/secure-input.js";
 
 export interface CollectContext {
   readonly secureInput: SecureInputProvider | undefined;

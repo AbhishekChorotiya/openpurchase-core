@@ -1,7 +1,7 @@
 // Tests for the E1 intent prefill holder.
 import { describe, expect, it } from "vitest";
 
-import { revealSensitive } from "../../lib/sensitive.js";
+import { revealSensitive } from "../../lib/brand.js";
 import type { PaymentMethodListIntentDataWire } from "../wire/client-payment-methods-list.js";
 import { readIntentPrefill, type SensitiveIntentPrefill } from "./intent-prefill.js";
 

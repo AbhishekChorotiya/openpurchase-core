@@ -6,7 +6,7 @@ import { IntegrationError } from "../errors/integration-error.js";
 import { projectDefaults } from "../forms/patch.js";
 import { type CompiledForm, type PlannedFieldId, type FieldScope } from "../forms/types.js";
 import { validateForm } from "../forms/validate.js";
-import { markSensitive, type Sensitive } from "../lib/sensitive.js";
+import { markSensitive, type Sensitive } from "../lib/brand.js";
 import type { SessionState } from "../public/payment-session.js";
 import { type Logger } from "../telemetry/logger.js";
 import { safe } from "../telemetry/safe-string.js";

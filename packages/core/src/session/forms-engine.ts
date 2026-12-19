@@ -22,7 +22,7 @@ import { isBlank, lookupValue } from "../forms/validate.js";
 import { planForm } from "../forms/plan.js";
 import { createSuperpositionFieldConfig } from "../field-config/superposition/provider.js";
 import { mandateType } from "../field-config/superposition/dimensions.js";
-import type { Sensitive } from "../lib/sensitive.js";
+import type { Sensitive } from "../lib/brand.js";
 import type { ClockPort } from "../ports/clock.js";
 import { type Logger } from "../telemetry/logger.js";
 import { safe } from "../telemetry/safe-string.js";

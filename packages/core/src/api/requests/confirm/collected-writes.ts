@@ -4,7 +4,7 @@
 // unverified), a shipping email or a customer id. The writes go through formPatch, the one writer of these targets (ADR-046).
 import { SealedValue } from "../../../forms/sealed.js";
 import type { FormWrite, PlannedFieldId } from "../../../forms/types.js";
-import { revealSensitive, type Sensitive } from "../../../lib/sensitive.js";
+import { revealSensitive, type Sensitive } from "../../../lib/brand.js";
 
 function targetOf(id: PlannedFieldId): readonly string[] | undefined {
   if (id === "email") return ["email"];

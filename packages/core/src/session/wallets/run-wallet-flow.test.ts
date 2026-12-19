@@ -8,7 +8,7 @@ import type { PaymentUpdate } from "../../api/readers/payment.js";
 import { collectedWrites } from "../../api/requests/confirm/collected-writes.js";
 import { ok, type Result } from "../../lib/result.js";
 import { spec } from "../../forms/forms.fixtures.js";
-import { markSensitive, revealSensitive } from "../../lib/sensitive.js";
+import { markSensitive, revealSensitive } from "../../lib/brand.js";
 import type { ApplePayAuthorization } from "./apple-authorization.js";
 import type { GooglePayAuthorization } from "./google-authorization.js";
 import type { CollectOptions, Confirmation } from "./sheet-options.js";
@@ -613,6 +613,23 @@ describe("runWalletFlow", () => {
         error: { isRetryable: true },
       });
       expect(await running).toMatchObject({ kind: "result", isResumed: true });
+    });
+
+    it("logs the hold's duration from elapsed time, whatever the wall clock does meanwhile", async () => {
+      const { run, resumeHold, logs, clock } = setup({ confirmation: "manual" });
+      const running = run();
+      await flush();
+      clock.advance(5_000);
+      // The wall clock steps an hour and back while the hold waits: elapsed time is what counts.
+      clock.step(3_600_000);
+      clock.advance(2_000);
+      clock.step(-7_200_000);
+      void resumeHold({});
+      await running;
+      expect(logs.find((log) => log.name === "wallet.hold.resumed")?.attributes).toEqual({
+        "openpurchase.wallet.type": "google_pay",
+        duration_ms: 7_000,
+      });
     });
 
     it("never logs or replies a customer value", async () => {

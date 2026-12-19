@@ -125,7 +125,7 @@ export function createSheetBuilder({
       confirmation,
     });
     const id = nextId();
-    sheets.issue(
+    const isIssued = sheets.issue(
       {
         id,
         wallet,
@@ -138,6 +138,8 @@ export function createSheetBuilder({
       },
       owner,
     );
+    // The link closed or the session ended while the sheet was built: nobody is left to show it.
+    if (!isIssued) return { status: "pending" };
     logger.log("wallet.availability", {
       "openpurchase.wallet.type": safe(wallet),
       available: true,

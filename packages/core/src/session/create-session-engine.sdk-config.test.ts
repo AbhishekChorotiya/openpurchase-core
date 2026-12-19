@@ -1,7 +1,7 @@
 // Tests for E2 in the session engine: started with E1, never awaited, never an error for the merchant.
 import { describe, expect, it, vi } from "vitest";
 
-import { markSensitive } from "../lib/sensitive.js";
+import { markSensitive } from "../lib/brand.js";
 import { ok } from "../lib/result.js";
 import type { ClockPort } from "../ports/clock.js";
 import type { HttpRequest, HttpResponse } from "../ports/http.js";

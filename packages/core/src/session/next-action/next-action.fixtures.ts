@@ -9,7 +9,7 @@ import { type PaymentsGateway } from "../../api/payments-gateway.js";
 import { type PaymentUpdate } from "../../api/readers/payment.js";
 import type { PaymentSummary } from "../../domain/payment.js";
 import { err, ok, type Result } from "../../lib/result.js";
-import { markSensitive } from "../../lib/sensitive.js";
+import { markSensitive } from "../../lib/brand.js";
 import type {
   AuthorizeOutcome,
   DdcOutcome,

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { projectDefaults, toFormWrites } from "./patch.js";
 import { planForm } from "./plan.js";
-import { revealSensitive } from "../lib/sensitive.js";
+import { revealSensitive } from "../lib/brand.js";
 import { prefillOf, sensitiveRecord, spec, ZERO_DIAGNOSTICS } from "./forms.fixtures.js";
 
 import type { CompiledForm, FieldSpec } from "./types.js";

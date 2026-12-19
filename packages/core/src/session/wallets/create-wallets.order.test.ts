@@ -7,7 +7,7 @@ import { toOpError } from "../../api/map-api-failure.js";
 import type { PostSessionTokens } from "../../api/readers/session-tokens/post-session-tokens.js";
 import { spec } from "../../forms/forms.fixtures.js";
 import { err, ok } from "../../lib/result.js";
-import { markSensitive, revealSensitive } from "../../lib/sensitive.js";
+import { markSensitive, revealSensitive } from "../../lib/brand.js";
 import { createWallets, type Wallets } from "./create-wallets.js";
 import { RECHECK_TIMEOUT_MS } from "./run-wallet-flow.js";
 import { ORDER_TIMEOUT_MS } from "./wallet-create-order.js";

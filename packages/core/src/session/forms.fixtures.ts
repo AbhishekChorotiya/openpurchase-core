@@ -4,7 +4,7 @@
 import * as z from "zod/mini";
 
 import fixture from "../field-config/superposition/sdk-config-card.fixtures.json" with { type: "json" };
-import { markSensitive } from "../lib/sensitive.js";
+import { markSensitive } from "../lib/brand.js";
 import { ok } from "../lib/result.js";
 import type { ClockPort } from "../ports/clock.js";
 import type { HttpRequest, HttpResponse } from "../ports/http.js";

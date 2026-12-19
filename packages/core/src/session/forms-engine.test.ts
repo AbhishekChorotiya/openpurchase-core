@@ -7,7 +7,7 @@ import { type FieldConfigProvider } from "../forms/types.js";
 import { type PaymentMethodList } from "../api/readers/payment-method-list.js";
 import { readSdkConfig } from "../api/readers/sdk-config.js";
 import { SensitiveIntentPrefill } from "../api/readers/intent-prefill.js";
-import { markSensitive } from "../lib/sensitive.js";
+import { markSensitive } from "../lib/brand.js";
 import { anyNumber } from "../lib/matchers.fixtures.js";
 import type { Logger } from "../telemetry/logger.js";
 import { createFormsEngine, E2_WAIT_MS, mandateOf, SCHEMA_WAIT_MS } from "./forms-engine.js";

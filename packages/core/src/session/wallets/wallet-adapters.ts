@@ -2,7 +2,7 @@
 // sheet's request, the token and the answer it gets when the payment ends. The shared flow reads this table and never names
 // a wallet. An adapter reads its own wallet's entry and authorization out of the neutral unions and answers `undefined` for
 // another wallet's, which the callers have already ruled out.
-import type { AppleMerchantSession } from "../../api/readers/session-tokens/apple-pay.js";
+import type { AppleMerchantSession } from "../../lib/brand.js";
 import type { PostSessionTokens } from "../../api/readers/session-tokens/post-session-tokens.js";
 import type { SessionTokenFlow } from "../../api/readers/session-tokens/session-token-entry.js";
 import type { SessionTokens } from "../../api/readers/session-tokens/read-session-tokens.js";
@@ -14,7 +14,7 @@ import {
 } from "../../api/methods/wallet-registry.js";
 import type { WalletToken } from "../../api/requests/confirm/confirm-request-input.js";
 import type { OpErrorCode } from "../../errors/codes.js";
-import { markSensitive, revealSensitive, type Sensitive } from "../../lib/sensitive.js";
+import { markSensitive, revealSensitive, type Sensitive } from "../../lib/brand.js";
 import type { ConfirmResult } from "../../public/payment-session.js";
 import type { SessionTokenEntry } from "../../api/readers/session-tokens/read-session-tokens.js";
 import { type ApplePayAuthorization, appleContacts, appleToken } from "./apple-authorization.js";

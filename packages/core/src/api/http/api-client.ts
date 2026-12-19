@@ -1,6 +1,6 @@
 // Creates the backend HTTP client: headers, timeouts, retries and response parsing.
 import { type Backoff, retry, TimeoutError, timeoutSignal } from "../../lib/async.js";
-import { revealSensitive } from "../../lib/sensitive.js";
+import { revealSensitive } from "../../lib/brand.js";
 import type { ClockPort } from "../../ports/clock.js";
 import type { HttpPort } from "../../ports/http.js";
 import type { Credential } from "../credential.js";

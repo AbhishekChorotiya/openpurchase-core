@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 
 import { SealedValue } from "../../../forms/sealed.js";
-import { markSensitive } from "../../../lib/sensitive.js";
+import { markSensitive } from "../../../lib/brand.js";
 import { collectedWrites } from "./collected-writes.js";
 
 const view = (writes: ReturnType<typeof collectedWrites>) =>

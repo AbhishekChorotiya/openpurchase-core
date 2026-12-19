@@ -95,34 +95,41 @@ export function paymentUpdate(over: Partial<PaymentUpdate> = {}): PaymentUpdate 
 export interface FakeClock extends ClockPort {
   // Runs every timer due within `ms`, in order.
   advance(ms: number): void;
+  // Moves `now()` alone, as a stepped wall clock does (a sync, a manual change): no timer runs and none moves.
+  step(ms: number): void;
 }
 
 export function fakeClock(start = 0): FakeClock {
-  let now = start;
+  // Timers run on elapsed time; `now()` is that plus whatever the wall clock was stepped by.
+  let elapsed = 0;
+  let stepped = 0;
   let nextHandle = 1;
   const timers = new Map<number, { at: number; callback: () => void }>();
   return {
-    now: () => now,
+    now: () => start + elapsed + stepped,
     setTimeout(callback, ms) {
       const handle = nextHandle++;
-      timers.set(handle, { at: now + ms, callback });
+      timers.set(handle, { at: elapsed + ms, callback });
       return handle;
     },
     clearTimeout(handle) {
       if (typeof handle === "number") timers.delete(handle);
     },
+    step(ms) {
+      stepped += ms;
+    },
     advance(ms) {
-      const target = now + ms;
+      const target = elapsed + ms;
       for (;;) {
         const due = [...timers]
           .filter(([, timer]) => timer.at <= target)
           .sort(([, a], [, b]) => a.at - b.at)[0];
         if (due === undefined) break;
         timers.delete(due[0]);
-        now = due[1].at;
+        elapsed = due[1].at;
         due[1].callback();
       }
-      now = target;
+      elapsed = target;
     },
   };
 }

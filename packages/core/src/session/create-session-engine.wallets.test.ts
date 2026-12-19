@@ -3,7 +3,7 @@
 import { describe, expect, it } from "vitest";
 
 import sample from "../api/readers/session-tokens/session-tokens.fixtures.json" with { type: "json" };
-import { markSensitive } from "../lib/sensitive.js";
+import { markSensitive } from "../lib/brand.js";
 import type { HttpRequest, HttpResponse } from "../ports/http.js";
 import type { Logger } from "../telemetry/logger.js";
 import { createSessionEngine, type SessionEngine } from "./create-session-engine.js";

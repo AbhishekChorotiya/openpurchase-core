@@ -3,7 +3,7 @@ import { type ApiFailure, toOpError } from "../../api/map-api-failure.js";
 import type { OpErrorCode } from "../../errors/codes.js";
 import type { OpError } from "../../errors/op-error.js";
 import { timeoutSignal } from "../../lib/async.js";
-import { markSensitive, type Sensitive } from "../../lib/sensitive.js";
+import { markSensitive, type Sensitive } from "../../lib/brand.js";
 import { safe } from "../../telemetry/safe-string.js";
 import type { ConfirmDeps } from "../confirm.js";
 import { chargeTotal } from "./charge-total.js";

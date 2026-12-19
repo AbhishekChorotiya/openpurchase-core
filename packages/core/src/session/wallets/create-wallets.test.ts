@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 
 import { ok } from "../../lib/result.js";
-import { markSensitive } from "../../lib/sensitive.js";
+import { markSensitive } from "../../lib/brand.js";
 import { spec } from "../../forms/forms.fixtures.js";
 import type { GooglePayAuthorization } from "./google-authorization.js";
 import { runConfirm } from "../confirm.js";
@@ -576,6 +576,13 @@ describe("createWallets single flight", () => {
     expect(sheets.find(second, "link-2")?.state.type).toBe("open");
   });
 
+  it("builds no sheet for a link that was released", async () => {
+    const { wallets, sheets } = await twoSheets();
+    wallets.release("link-1");
+    expect(await wallets.sheet("google_pay", OPTIONS, "link-1")).toEqual({ status: "pending" });
+    expect(sheets.isOccupied()).toBe(false);
+  });
+
   it("refuses a click while the session cannot start a flow, and tells the buttons so", async () => {
     const { wallets, first, setPhase, sheets } = await twoSheets();
     expect(wallets.busy.getState()).toBe(false);
@@ -800,6 +807,8 @@ describe("createWallets with Apple Pay", () => {
           },
         });
         const sheet = await appleSheet(wallets);
+        // The validation of an open sheet: Apple asks for it while its sheet is on screen.
+        wallets.openSheet(sheet.id, OWNER);
         expect(
           await wallets.merchantSession(sheet.id, OWNER, new AbortController().signal),
         ).toMatchObject({
@@ -834,6 +843,44 @@ describe("createWallets with Apple Pay", () => {
         expect(confirmCalls).toHaveLength(0);
       },
     );
+
+    it("binds a late failed answer to its own click: a later click is not failed by it", async () => {
+      let count = 0;
+      let answer: (value: ReturnType<typeof transportFailure>) => void = () => undefined;
+      const { wallets } = await appleReady({
+        loadSessionTokens: (input) => {
+          count += 1;
+          return count <= startCalls
+            ? startAnswer(input.wallets)
+            : new Promise((resolve) => {
+                answer = resolve;
+              });
+        },
+      });
+      const sheet = await appleSheet(wallets);
+      wallets.openSheet(sheet.id, OWNER);
+      const late = wallets.merchantSession(sheet.id, OWNER, new AbortController().signal);
+      // The customer closes the sheet and clicks again before the first answer arrives.
+      wallets.closeSheet(sheet.id, OWNER, "cancelled");
+      wallets.openSheet(sheet.id, OWNER);
+      answer(transportFailure());
+      expect(await late).toMatchObject({ kind: "refused", error: { code: "wallet_setup_failed" } });
+      const outcome = await wallets.authorize(
+        {
+          wallet: "apple_pay",
+          sheetId: sheet.id,
+          owner: OWNER,
+          authorization: markSensitive(appleAuthorization),
+        },
+        {
+          reply: () => undefined,
+          signal: new AbortController().signal,
+          flow: () => undefined,
+          held: () => undefined,
+        },
+      );
+      expect(outcome).toMatchObject({ kind: "result" });
+    });
 
     it("has one deadline for the call, on the clock", async () => {
       let count = 0;

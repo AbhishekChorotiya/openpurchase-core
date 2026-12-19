@@ -1,7 +1,7 @@
 // What the Google Pay sheet hands back (the host reduces Google's `PaymentData` to these fields) and its contacts as the
 // neutral `WalletContacts`.
 import type { GooglePayPaymentData } from "../../api/requests/confirm/confirm-request-input.js";
-import { markSensitive, revealSensitive, type Sensitive } from "../../lib/sensitive.js";
+import { markSensitive, revealSensitive, type Sensitive } from "../../lib/brand.js";
 import { bareNumber, type WalletAddress, type WalletContacts } from "./wallet-contacts.js";
 
 interface GooglePayAddress {

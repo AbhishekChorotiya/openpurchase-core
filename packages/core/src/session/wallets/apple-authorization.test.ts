@@ -1,7 +1,7 @@
 // Tests for the Apple sheet's authorization: its contacts as form values and its token as the confirm body's wire form.
 import { describe, expect, it } from "vitest";
 
-import { markSensitive, revealSensitive } from "../../lib/sensitive.js";
+import { markSensitive, revealSensitive } from "../../lib/brand.js";
 import { type ApplePayAuthorization, appleContacts, appleToken } from "./apple-authorization.js";
 import { contactFormValues } from "./wallet-contacts.js";
 

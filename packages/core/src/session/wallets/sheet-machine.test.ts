@@ -3,8 +3,9 @@
 import { describe, expect, it } from "vitest";
 
 import { typedKeys } from "../../lib/narrow.js";
-import { markSensitive } from "../../lib/sensitive.js";
+import { markSensitive } from "../../lib/brand.js";
 import {
+  isCurrentClick,
   isOccupied,
   MAX_ORDERS_PER_SHEET,
   MAX_SHEET_HOLD_MS,
@@ -19,12 +20,20 @@ type EventType = SheetMachineEvent["type"];
 
 // One sample of every state and event. A new member is a compile error until it has a sample and a row below.
 const states = {
-  idle: { type: "idle", orders: 0 },
-  open: { type: "open", orders: 0, orderId: undefined },
-  ordering: { type: "ordering", orders: 1, attempt: 1 },
-  authorized: { type: "authorized", orders: 0 },
-  held: { type: "held", orders: 0, holdId: "h1", holdMs: 1_000, isSheetOpen: false },
-  confirming: { type: "confirming", orders: 0 },
+  idle: { type: "idle", orders: 0, clicks: 0 },
+  open: { type: "open", orders: 0, clicks: 1, orderId: undefined },
+  ordering: { type: "ordering", orders: 1, clicks: 1, attempt: 1 },
+  authorized: { type: "authorized", orders: 0, clicks: 1, isCapDue: false },
+  held: {
+    type: "held",
+    orders: 0,
+    clicks: 1,
+    holdId: "h1",
+    holdMs: 1_000,
+    isSheetOpen: false,
+    isCapDue: false,
+  },
+  confirming: { type: "confirming", orders: 0, clicks: 1, isCapDue: false },
   closed: { type: "closed", reason: "released" },
 } satisfies Record<StateType, SheetMachineState>;
 
@@ -108,7 +117,7 @@ const expected: Record<StateType, Record<EventType, string>> = {
     finish: "idle",
     invalidate: "!authorized",
     destroy: "closed",
-    "cap.due": "!authorized",
+    "cap.due": "authorized",
     "hold.due": "!authorized",
   },
   held: {
@@ -124,7 +133,7 @@ const expected: Record<StateType, Record<EventType, string>> = {
     finish: "idle",
     invalidate: "!held",
     destroy: "closed",
-    "cap.due": "!held",
+    "cap.due": "held",
     "hold.due": "idle",
   },
   confirming: {
@@ -140,7 +149,7 @@ const expected: Record<StateType, Record<EventType, string>> = {
     finish: "idle",
     invalidate: "!confirming",
     destroy: "closed",
-    "cap.due": "!confirming",
+    "cap.due": "confirming",
     "hold.due": "!confirming",
   },
   closed: {
@@ -184,7 +193,7 @@ describe("sheetTransition", () => {
   });
 
   it("stops at the order cap and counts every attempt, failed ones included", () => {
-    let state: SheetMachineState = { type: "idle", orders: 0 };
+    let state: SheetMachineState = { type: "idle", orders: 0, clicks: 0 };
     for (let count = 1; count <= MAX_ORDERS_PER_SHEET; count += 1) {
       const moved = sheetTransition(state, events["order.begin"]);
       if ("refused" in moved) throw new Error("expected an order");
@@ -195,23 +204,28 @@ describe("sheetTransition", () => {
     }
     expect(sheetTransition(state, events["order.begin"])).toEqual({ refused: "limit" });
     expect(
-      sheetTransition({ type: "open", orders: 3, orderId: undefined }, events["order.begin"]),
+      sheetTransition(
+        { type: "open", orders: 3, clicks: 1, orderId: undefined },
+        events["order.begin"],
+      ),
     ).toEqual({
       refused: "limit",
     });
   });
 
   it("refuses an answer to another attempt as stale and keeps the order", () => {
-    const state: SheetMachineState = { type: "ordering", orders: 2, attempt: 2 };
+    const state: SheetMachineState = { type: "ordering", orders: 2, clicks: 1, attempt: 2 };
     expect(sheetTransition(state, events["order.issued"])).toEqual({ refused: "stale" });
     expect(sheetTransition(state, events["order.failed"])).toEqual({ refused: "stale" });
   });
 
   it("keeps the issued order id through a second click and drops it at a cancel", () => {
     const orderId = markSensitive("ORDER");
-    const open: SheetMachineState = { type: "open", orders: 1, orderId };
+    const open: SheetMachineState = { type: "open", orders: 1, clicks: 1, orderId };
     expect(sheetTransition(open, events.click)).toEqual({ to: open });
-    expect(sheetTransition(open, events.cancel)).toEqual({ to: { type: "idle", orders: 1 } });
+    expect(sheetTransition(open, events.cancel)).toEqual({
+      to: { type: "idle", orders: 1, clicks: 1 },
+    });
   });
 
   it("refuses a resume of another hold as stale", () => {
@@ -233,6 +247,41 @@ describe("sheetTransition", () => {
     expect(outcome(states.held, keeps)).toBe("idle");
   });
 
+  it("keeps the click's own cap through Google's invalid-data retry: open again unless the cap ran out under the flow", () => {
+    const keeps: SheetMachineEvent = { type: "finish", keepsSheet: true };
+    for (const type of ["authorized", "confirming"] as const) {
+      expect(sheetTransition(states[type], keeps)).toEqual({ to: states.open });
+      const capped = sheetTransition(states[type], events["cap.due"]);
+      if ("refused" in capped) throw new Error("expected the cap to be remembered");
+      expect(capped.to).toEqual({ ...states[type], isCapDue: true });
+      expect(outcome(capped.to, keeps)).toBe("idle");
+    }
+    const held = sheetTransition(states.held, events["cap.due"]);
+    if ("refused" in held) throw new Error("expected the cap to be remembered");
+    expect(sheetTransition(held.to, events.resume)).toMatchObject({
+      to: { type: "confirming", isCapDue: true },
+    });
+  });
+
+  it("carries the cap from the authorization into a hold and its resume", () => {
+    const held = sheetTransition(states.authorized, events.hold);
+    expect(held).toMatchObject({ to: { type: "held", isCapDue: false, clicks: 1 } });
+    expect(sheetTransition(states.held, events.resume)).toMatchObject({
+      to: { type: "confirming", isCapDue: false },
+    });
+  });
+
+  it("numbers every click and keeps the number through the sheet's states", () => {
+    const again = sheetTransition({ type: "idle", orders: 0, clicks: 4 }, events.click);
+    expect(again).toMatchObject({ to: { type: "open", clicks: 5 } });
+    expect(isCurrentClick(states.open, 1)).toBe(true);
+    expect(isCurrentClick(states.open, 0)).toBe(false);
+    // Cancelled: the late answer of that click is no longer about an open sheet.
+    expect(isCurrentClick(states.idle, 0)).toBe(false);
+    expect(isCurrentClick({ ...states.idle, clicks: 1 }, 1)).toBe(false);
+    expect(isCurrentClick(states.closed, 1)).toBe(false);
+  });
+
   it("counts a sheet as occupied in every state but idle and closed", () => {
     expect(stateTypes.filter((type) => isOccupied(states[type])).sort()).toEqual([
       "authorized",
@@ -251,14 +300,25 @@ describe("sheetTimers", () => {
     ]);
     expect(sheetTimers(states.ordering)).toEqual(sheetTimers(states.open));
     expect(sheetTimers(states.held)).toEqual([
+      ...sheetTimers(states.open),
       { key: "hold", after: 1_000, event: { type: "hold.due" } },
     ]);
   });
 
-  it("names no timer in a state with a flow or none running", () => {
-    for (const type of ["idle", "authorized", "confirming", "closed"] as const) {
-      expect(sheetTimers(states[type])).toEqual([]);
+  it("names no timer in a state with none running", () => {
+    for (const type of ["idle", "closed"] as const) expect(sheetTimers(states[type])).toEqual([]);
+  });
+
+  it("keeps the same cap named while a flow runs, and names none once it ran out", () => {
+    const cap = sheetTimers(states.open);
+    for (const type of ["authorized", "confirming"] as const) {
+      expect(sheetTimers(states[type])).toEqual(cap);
+      expect(sheetTimers({ ...states[type], isCapDue: true })).toEqual([]);
     }
+    expect(sheetTimers(states.held)).toEqual([...cap, ...sheetTimers(states.held).slice(1)]);
+    expect(sheetTimers({ ...states.held, isCapDue: true }).map((timer) => timer.key)).toEqual([
+      "hold",
+    ]);
   });
 
   it("only names a timer its state accepts, and the next state does not name it again", () => {

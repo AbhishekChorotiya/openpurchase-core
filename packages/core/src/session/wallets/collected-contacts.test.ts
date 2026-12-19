@@ -1,7 +1,7 @@
 // Tests for what the merchant's `collect` takes from the sheet's contacts: only what was asked, never a phone or a customer id.
 import { describe, expect, it } from "vitest";
 
-import { markSensitive, revealSensitive } from "../../lib/sensitive.js";
+import { markSensitive, revealSensitive } from "../../lib/brand.js";
 import { collectedContacts } from "./collected-contacts.js";
 
 const VALUES = markSensitive({

@@ -41,11 +41,6 @@ const itemSchema: z.ZodMiniType<CustomerPaymentMethodForClientWire> = z.object({
   ),
 });
 
-// Items are read one by one, so the list schema only checks it is an array.
-export const savedMethodsSchema = z.custom<readonly CustomerPaymentMethodForClientWire[]>(
-  Array.isArray,
-);
-
 export interface SavedMethods {
   readonly methods: readonly SavedPaymentMethod[];
   // `payment_method_type` (`credit` or `debit`) per method id; the public type merges them into `card`.

@@ -12,7 +12,7 @@ import type { PaymentsGateway } from "../../api/payments-gateway.js";
 import { toOpError } from "../../api/map-api-failure.js";
 import type { OpErrorCode } from "../../errors/codes.js";
 import type { OpError } from "../../errors/op-error.js";
-import { markSensitive, revealSensitive } from "../../lib/sensitive.js";
+import { markSensitive, revealSensitive } from "../../lib/brand.js";
 import { timeoutSignal } from "../../lib/async.js";
 import { safe } from "../../telemetry/safe-string.js";
 import type { ConfirmResult } from "../../public/payment-session.js";
@@ -38,6 +38,8 @@ export const RECHECK_TIMEOUT_MS = 5_000;
 // closed); it stays below the sheet's cap (`MAX_SHEET_HOLD_MS`) so the cap never outlives the hold. Google and PayPal wait
 // this long; Apple's sheet is open, so its hold is the shared budget below.
 export const HOLD_MS = 60_000;
+// The precision of the hold's duration in the telemetry.
+const HOLD_TICK_MS = 1_000;
 // A sheet that stays open (Apple's ends within about 30 s of the authorization) gets one budget from the authorization for the
 // hold, the recheck and the confirm. The page's backstop sits above it and this is the controller's deadline, below.
 export const SHEET_BUDGET_MS = 25_000;
@@ -155,7 +157,15 @@ export async function runWalletFlow(
       ? undefined
       : timeoutSignal(SHEET_BUDGET_MS, { clock, signal: port.signal });
     if (holdId !== undefined) {
-      const startedAt = clock.now();
+      // Elapsed time of the injected clock, counted in ticks: the wall clock can step, a timer's span cannot.
+      const waited: { ms: number; handle: unknown } = { ms: 0, handle: undefined };
+      const tick = (): void => {
+        waited.handle = clock.setTimeout(() => {
+          waited.ms += HOLD_TICK_MS;
+          tick();
+        }, HOLD_TICK_MS);
+      };
+      tick();
       logger.log("wallet.hold.started", { "openpurchase.wallet.type": safe(input.wallet) });
       // A closed sheet is answered now and only the host's request waits for the merchant.
       if (adapter.closesAtApproval) {
@@ -171,6 +181,7 @@ export async function runWalletFlow(
       const leaving = sheets.leaveHold(issued.id);
       port.held(holdId);
       const { event } = await leaving;
+      clock.clearTimeout(waited.handle);
       port.signal.removeEventListener("abort", onLinkClosed);
       if (event?.type !== "resume") {
         budget?.clear();
@@ -186,7 +197,7 @@ export async function runWalletFlow(
       isResumed = true;
       logger.log("wallet.hold.resumed", {
         "openpurchase.wallet.type": safe(input.wallet),
-        duration_ms: clock.now() - startedAt,
+        duration_ms: waited.ms,
       });
     }
 

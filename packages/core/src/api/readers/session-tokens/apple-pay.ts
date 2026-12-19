@@ -1,6 +1,7 @@
 // Apple Pay's entry of E3: the sheet, the merchant session and the reader.
 import * as z from "zod/mini";
 
+import { type AppleMerchantSession, mintMerchantSession } from "../../../lib/brand.js";
 import type {
   ApplePayPaymentRequestWire,
   ApplePaySessionTokenWire,
@@ -15,16 +16,6 @@ import {
   type SessionTokenEntryBase,
   unavailable,
 } from "./session-token-entry.js";
-
-declare const merchantSessionBrand: unique symbol;
-
-/**
- * Apple's merchant session, a vendor blob the backend passes through and the wallet page hands to
- * `completeMerchantValidation` unread: only this reader makes one.
- */
-export type AppleMerchantSession = Readonly<Record<string, unknown>> & {
-  readonly [merchantSessionBrand]: true;
-};
 
 // The Apple Pay sheet as E3 describes it.
 export interface ApplePaySheet {
@@ -77,10 +68,6 @@ const applePaySchema: z.ZodMiniType<ApplePaySessionTokenWire> = z.object({
 const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
-// Only here is a merchant session made: a non-empty object without `secrets` (a third-party SDK's), which `readApplePay` checks.
-const isMerchantSession = (value: unknown): value is AppleMerchantSession =>
-  isRecord(value) && Object.keys(value).length > 0 && !("secrets" in value);
-
 export function readApplePay(
   raw: unknown,
   report: ContractReporter,
@@ -98,7 +85,8 @@ export function readApplePay(
   if (!isRecord(session) || Object.keys(session).length === 0) {
     return unavailable("apple_pay", "no_session_token", connector);
   }
-  if (!isMerchantSession(session)) return unavailable("apple_pay", "third_party_sdk", connector);
+  // A third-party SDK's session carries `secrets`; only a session without it is minted as ours.
+  if ("secrets" in session) return unavailable("apple_pay", "third_party_sdk", connector);
   const request = parsed.data.payment_request_data;
   if (!request?.country_code || !request.supported_networks?.length) {
     return unavailable("apple_pay", "incomplete", connector);
@@ -108,7 +96,7 @@ export function readApplePay(
       wallet: "apple_pay",
       connector,
       flow,
-      merchantSession: session,
+      merchantSession: mintMerchantSession(session),
       sheet: {
         countryCode: request.country_code,
         currencyCode: request.currency_code,

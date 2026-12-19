@@ -16,7 +16,7 @@ import type {
   ResponsePaymentMethodsEnabledForClientWire,
 } from "../wire/client-payment-methods-list.js";
 import { readIntentPrefill, type SensitiveIntentPrefill } from "./intent-prefill.js";
-import { readSavedMethods, type SavedMethods, savedMethodsSchema } from "./saved-methods.js";
+import { readSavedMethods, type SavedMethods } from "./saved-methods.js";
 import { readTimestamp } from "../timestamp.js";
 import { type ContractReporter, readEnum, reportSchemaMismatch } from "../tolerant.js";
 
@@ -32,7 +32,7 @@ const methodSchema = z.object({
 // Also exported into contract-manifest.json.
 export const paymentMethodListSchema: z.ZodMiniType<ClientPaymentMethodsListWire> = z.object({
   payment_methods_enabled: z.array(methodSchema),
-  customer_payment_methods: z.optional(savedMethodsSchema),
+  customer_payment_methods: z.optional(z.array(z.unknown())),
   intent_data: z.object({
     payment_id: z.string(),
     status: z.string(),

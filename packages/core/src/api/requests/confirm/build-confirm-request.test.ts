@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { type FormWrite } from "../../../forms/types.js";
 import { SealedValue } from "../../../forms/sealed.js";
 import { objectMatching } from "../../../lib/matchers.fixtures.js";
-import { markSensitive, type Sensitive } from "../../../lib/sensitive.js";
+import { markSensitive, type Sensitive } from "../../../lib/brand.js";
 import { METHOD_ROWS } from "../../methods/registry.js";
 import { APPLE_PAY_ROW, GOOGLE_PAY_ROW } from "../../methods/wallet-registry.js";
 import { buildConfirmRequest, CONFIRM_CONTRIBUTORS } from "./build-confirm-request.js";

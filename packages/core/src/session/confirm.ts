@@ -16,7 +16,7 @@ import { validateForm } from "../forms/validate.js";
 import { type Backoff, retry, pausableTimeoutSignal } from "../lib/async.js";
 import { checkReturnUrl } from "../lib/url-policy.js";
 import { err, type Result } from "../lib/result.js";
-import { markSensitive, type Sensitive } from "../lib/sensitive.js";
+import { markSensitive, type SecureFieldRef, type Sensitive } from "../lib/brand.js";
 import type { ClockPort } from "../ports/clock.js";
 import type { DevicePort } from "../ports/device.js";
 import type { NextActionHost } from "../ports/next-action-host.js";
@@ -34,7 +34,7 @@ import {
 import { type FormsEngine, mandateOf } from "./forms-engine.js";
 import { runNextActions } from "./next-action/run-next-actions.js";
 import { isOutcomeOpen } from "./api-failure.js";
-import type { SecureFieldRef, SecureInputProvider } from "../ports/secure-input.js";
+import type { SecureInputProvider } from "../ports/secure-input.js";
 import type { SessionFlowEvent } from "./session-machine.js";
 import type { StartGate, StartRefusal } from "./start-gate.js";
 import type { ReadableStore } from "./snapshot-store.js";

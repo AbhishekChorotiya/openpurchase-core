@@ -1,6 +1,6 @@
 // Evaluation-context dimensions of a method form (doc 24 §5): the card (Card, Credit, Debit) and the registry methods.
 import type { PaymentKind } from "../../domain/payment.js";
-import { revealSensitive, type Sensitive } from "../../lib/sensitive.js";
+import { revealSensitive, type Sensitive } from "../../lib/brand.js";
 import type { CacContext } from "./cac/evaluate.js";
 import type { ConditionScalar, ConnectorPair, ConnectorRules } from "./types.js";
 

@@ -3,7 +3,7 @@
 // merchant's resume promise. It never logs a state or an event (the order id and the resume fields are sensitive).
 import type { ConfirmResult } from "../../public/payment-session.js";
 import { armTimers, createHolder, type Holder, until } from "../../lib/machine.js";
-import type { Sensitive } from "../../lib/sensitive.js";
+import type { Sensitive } from "../../lib/brand.js";
 import type { ClockPort } from "../../ports/clock.js";
 import type { SheetOccupancy } from "../start-gate.js";
 import type { ChargeQuote, ChargeTotal } from "./charge-total.js";
@@ -13,6 +13,7 @@ import {
   type SheetMachineEvent,
   type SheetMachineRefusal,
   type SheetMachineState,
+  isCurrentClick,
   isOccupied,
   sheetTimers,
   sheetTransition,
@@ -60,12 +61,15 @@ interface Hold {
 }
 
 export interface WalletSheets extends SheetOccupancy {
-  issue(sheet: IssuedSheet, owner: string): void;
+  /** Adds a sheet; refused (false) for a link that was released and after the session ended: such a sheet could never be freed. */
+  issue(sheet: IssuedSheet, owner: string): boolean;
   /** The sheet and its state, only for the link that owns it: an id of another link is an unknown id. */
   find(
     id: string,
     owner: string,
   ): { readonly sheet: IssuedSheet; readonly state: SheetMachineState } | undefined;
+  /** Whether the sheet is open on click `clicks` (its `find` state's `clicks` when it was asked): not for a later click, nor once it closed. */
+  isCurrentClick(id: string, clicks: number): boolean;
   /** Sends an event to a sheet (checked by `find` before): why it was refused, `unknown` for a sheet that is gone, or nothing. */
   dispatch(id: string, event: SheetMachineEvent): SheetMachineRefusal | "unknown" | undefined;
   /** One order at a time, a few in all. `link` is the page's link: its close aborts the attempt. */
@@ -80,7 +84,7 @@ export interface WalletSheets extends SheetOccupancy {
   resume(holdId: string, input: ResumeInput): Promise<ConfirmResult | undefined> | undefined;
   /** The one exit of a flow: ends the authorized or confirming state and answers a merchant's resume. */
   finish(id: string, keepsSheet: boolean, result?: ConfirmResult): void;
-  /** The link closed: its sheets are cancelled and closed, a hold ends; a flow that already runs ends itself. */
+  /** The link closed: its sheets are cancelled and closed, a hold ends; a flow that already runs ends itself, and its sheet closes then. */
   release(owner: string): void;
   /** The payment data was refreshed: every idle sheet is forgotten. */
   invalidate(): void;
@@ -98,6 +102,9 @@ export function createWalletSheets({
   const entries = new Map<string, Entry>();
   const holds = new Map<string, Hold>();
   const listeners = new Set<() => void>();
+  // Links that closed, and the session's end: no sheet is issued for them any more.
+  const released = new Set<string>();
+  const life = { isDisposed: false };
   let holdCount = 0;
   const notify = (): void => {
     for (const listener of [...listeners]) {
@@ -122,8 +129,9 @@ export function createWalletSheets({
 
   return {
     issue(sheet, owner) {
+      if (life.isDisposed || released.has(owner)) return false;
       const holder = createHolder<SheetMachineState, SheetMachineEvent, SheetMachineRefusal>(
-        { type: "idle", orders: 0 },
+        { type: "idle", orders: 0, clicks: 0 },
         sheetTransition,
         onError,
       );
@@ -144,6 +152,11 @@ export function createWalletSheets({
         notify();
       });
       entries.set(sheet.id, entry);
+      return true;
+    },
+    isCurrentClick(id, clicks) {
+      const entry = entries.get(id);
+      return entry !== undefined && isCurrentClick(entry.holder.get(), clicks);
     },
     find(id, owner) {
       const entry = entries.get(id);
@@ -155,9 +168,9 @@ export function createWalletSheets({
       if (entry === undefined) return "unknown";
       const refused = entry.holder.dispatch({ type: "order.begin" });
       if (refused !== undefined) return refused;
-      const state = entry.holder.get();
-      if (state.type !== "ordering") return state.type;
-      const { attempt } = state;
+      const current = entry.holder.get();
+      if (current.type !== "ordering") return current.type;
+      const { attempt } = current;
       const mine = new AbortController();
       const onLink = (): void => {
         mine.abort(link.reason);
@@ -205,9 +218,13 @@ export function createWalletSheets({
     },
     finish(id, keepsSheet, result) {
       dispatch(id, { type: "finish", keepsSheet });
+      // The link closed while the flow ran (a release is refused then): the sheet is freed now, whatever it went back to.
+      const entry = entries.get(id);
+      if (entry !== undefined && released.has(entry.owner)) dispatch(id, { type: "release" });
       settleHolds(id, result);
     },
     release(owner) {
+      released.add(owner);
       for (const [id, entry] of [...entries])
         if (entry.owner === owner) dispatch(id, { type: "release" });
     },
@@ -215,6 +232,7 @@ export function createWalletSheets({
       for (const id of [...entries.keys()]) dispatch(id, { type: "invalidate" });
     },
     dispose() {
+      life.isDisposed = true;
       // Only a hold nothing was sent for is ended here; a confirm already sent is answered by its flow's `finish` with the real result.
       const untouched = [...holds.values()].filter(
         (hold) => entries.get(hold.sheetId)?.holder.get().type === "held",

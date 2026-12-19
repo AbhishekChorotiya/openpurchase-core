@@ -1,7 +1,7 @@
 // What the Apple Pay sheet hands back (the wallet page reduces `ApplePayPayment` to these fields) and its contacts as the
 // neutral `WalletContacts`.
 import type { ApplePayPaymentData } from "../../api/requests/confirm/confirm-request-input.js";
-import { markSensitive, revealSensitive, type Sensitive } from "../../lib/sensitive.js";
+import { markSensitive, revealSensitive, type Sensitive } from "../../lib/brand.js";
 import { bareNumber, type WalletAddress, type WalletContacts } from "./wallet-contacts.js";
 
 // Apple's `ApplePayPaymentContact`, the fields the controller reads. Apple adds keys over time.

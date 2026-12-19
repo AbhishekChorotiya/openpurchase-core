@@ -34,7 +34,7 @@ There is no build: core is TypeScript source that each SDK compiles (doc 29 §3.
 ```
 packages/core/src/            a layer imports only the layers listed (lint: packages/core/eslint.config.js)
   errors/   OpError, IntegrationError, codes, English messages; imports nothing
-  lib/      result, async (sleep, timeout, retry), ids, sensitive, url-policy, base64, machine (transition-table runtime: holder, timers, until)
+  lib/      result, async (sleep, timeout, retry), ids, brand (Sensitive, SafeString, SecureFieldRef, AppleMerchantSession: the one brand module), url-policy, base64, machine (transition-table runtime: holder, timers, until)
   ports/    platform interfaces: http, clock, random, device, telemetry transport, next-action host and presenter, secure input
   domain/   payment summary, status classification, consent rules, card rules (card/: brands, detection, validation, masks, CardBrand)
   public/   merchant-facing types (re-exported by @openpurchase/js); imports errors and domain

@@ -28,8 +28,6 @@ export {
   type CardParts,
   type CollectRequest,
   type FieldErrors,
-  type SecureFieldRef,
   type SecureInputProvider,
-  toSecureFieldRef,
   type ValidationCode,
 } from "./secure-input.js";

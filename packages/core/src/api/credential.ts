@@ -1,7 +1,7 @@
 // Parses and validates the merchant-supplied session credential.
 import { IntegrationError } from "../errors/integration-error.js";
 import { decodeBase64Ascii } from "../lib/base64.js";
-import { markSensitive, type Sensitive } from "../lib/sensitive.js";
+import { markSensitive, type Sensitive } from "../lib/brand.js";
 
 export type Credential =
   | {

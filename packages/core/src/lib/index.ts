@@ -12,7 +12,16 @@ export { createIdGenerator } from "./ids.js";
 export { armTimers, createHolder, type Holder, type Moved, type Timer, until } from "./machine.js";
 export { isOneOf, isRecord, typedKeys } from "./narrow.js";
 export { err, ok, type Result } from "./result.js";
-export { markSensitive, type NoSensitive, revealSensitive, type Sensitive } from "./sensitive.js";
+export {
+  type AppleMerchantSession,
+  markSensitive,
+  type NoSensitive,
+  revealSensitive,
+  type SafeString,
+  type SecureFieldRef,
+  type Sensitive,
+  toSecureFieldRef,
+} from "./brand.js";
 export {
   checkBackendUrl,
   checkReturnUrl,

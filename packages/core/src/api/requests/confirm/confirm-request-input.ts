@@ -1,7 +1,7 @@
 // The input of the E4 confirm request builder.
 import type { CardDetails } from "../../../domain/card/card-details.js";
 import type { FormWrite, PlannedFieldId } from "../../../forms/types.js";
-import type { Sensitive } from "../../../lib/sensitive.js";
+import type { Sensitive } from "../../../lib/brand.js";
 import type { BrowserInfo } from "../../../ports/device.js";
 import type { MethodRow } from "../../methods/registry.js";
 import type { WalletRow } from "../../methods/wallet-registry.js";

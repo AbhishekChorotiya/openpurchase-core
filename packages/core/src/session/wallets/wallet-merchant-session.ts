@@ -1,6 +1,6 @@
 // The merchant session of a sheet (Apple Pay): one E3 call for the sheet's wallet, answered while the wallet's own sheet is open.
 import { toOpError } from "../../api/map-api-failure.js";
-import type { AppleMerchantSession } from "../../api/readers/session-tokens/apple-pay.js";
+import type { AppleMerchantSession } from "../../lib/brand.js";
 import type { OpErrorCode } from "../../errors/codes.js";
 import type { OpError } from "../../errors/op-error.js";
 import { timeoutSignal } from "../../lib/async.js";
@@ -39,8 +39,13 @@ export function createMerchantSession({
       );
     }
     // An unknown id, another link's sheet, or a sheet from before the payment data was refreshed.
-    const mine = sheets.find(sheetId, owner)?.sheet;
-    if (mine === undefined) return refused("wallet_amount_mismatch");
+    const found = sheets.find(sheetId, owner);
+    const mine = found?.sheet;
+    if (found === undefined || mine === undefined || found.state.type === "closed") {
+      return refused("wallet_amount_mismatch");
+    }
+    // The click this answer belongs to: a late answer must not fail a later click.
+    const { clicks } = found.state;
     const pick = WALLET_ADAPTERS[mine.wallet].merchantSession;
     if (pick === undefined) return refused("wallet_unavailable", false);
     const deadline = timeoutSignal(MERCHANT_SESSION_TIMEOUT_MS, { clock: confirm.clock, signal });
@@ -67,7 +72,7 @@ export function createMerchantSession({
       outcome: session === undefined ? "failed" : "ok",
     });
     if (session === undefined) {
-      mine.isValidationFailed = true;
+      if (sheets.isCurrentClick(sheetId, clicks)) mine.isValidationFailed = true;
       return refused("wallet_setup_failed");
     }
     return { kind: "session", merchantSession: session };

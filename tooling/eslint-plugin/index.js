@@ -1,6 +1,7 @@
 // Registers the custom OpenPurchase ESLint rules and the "recommended" config.
 import { messageListenerRequiresHelper } from "./rules/message-listener-requires-helper.js";
 import { navigationOnlyInLoader } from "./rules/navigation-only-in-loader.js";
+import { noBrandOutsideModule } from "./rules/no-brand-outside-module.js";
 import { noDoubleAssertion } from "./rules/no-double-assertion.js";
 import { noEslintDirectives } from "./rules/no-eslint-directives.js";
 import { noFixtureImport } from "./rules/no-fixture-import.js";
@@ -21,6 +22,7 @@ export const rules = {
   "no-fixture-import": noFixtureImport,
   "no-double-assertion": noDoubleAssertion,
   "no-type-assertion": noTypeAssertion,
+  "no-brand-outside-module": noBrandOutsideModule,
 };
 
 export const plugin = {
@@ -44,6 +46,7 @@ export const configs = {
       "openpurchase/no-fixture-import": "error",
       "openpurchase/no-double-assertion": "error",
       "openpurchase/no-type-assertion": "error",
+      "openpurchase/no-brand-outside-module": "error",
     },
   },
 };

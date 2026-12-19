@@ -9,7 +9,7 @@ import {
   type SessionEngine,
   type SessionEngineConfig,
 } from "./create-session-engine.js";
-import { markSensitive } from "../lib/sensitive.js";
+import { markSensitive } from "../lib/brand.js";
 import { ok } from "../lib/result.js";
 import type { CardParts } from "../ports/secure-input.js";
 
