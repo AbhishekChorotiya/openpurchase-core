@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { PaymentUpdate } from "../../api/readers/payment.js";
-import { chargeTotal, formatMajor, parseMinor } from "./charge-total.js";
+import { type ChargeTotal, chargeTotal, formatMajor, parseMinor, priceOf } from "./charge-total.js";
 import { googleEntry, INTENT_AMOUNT, paymentUpdate } from "./wallets.fixtures.js";
 
 const transaction = (over: { currency_code?: string; total_price?: string } = {}) => {
@@ -111,5 +111,54 @@ describe("chargeTotal", () => {
     expect(
       chargeTotal(paymentUpdate({ surchargeAmount: 0 }), transaction(), INTENT_AMOUNT).ok,
     ).toBe(true);
+  });
+});
+
+describe("chargeTotal without a quoted price", () => {
+  it("compares the amounts and the currency only, and has no exponent", () => {
+    const update = paymentUpdate({ shippingCost: 500, netAmount: 7040 });
+    expect(chargeTotal(update, { currencyCode: "usd" }, INTENT_AMOUNT)).toEqual({
+      ok: true,
+      value: { minor: 7040, amount: 6540, shipping: 500, tax: 0 },
+    });
+    expect(chargeTotal(paymentUpdate(), {}, INTENT_AMOUNT).ok).toBe(true);
+  });
+
+  it("still refuses another currency, a surcharge, a missing total and parts that do not add up", () => {
+    const quote = { currencyCode: "USD" };
+    const refusal = (over: Partial<PaymentUpdate>) => {
+      const total = chargeTotal(paymentUpdate(over), quote, INTENT_AMOUNT);
+      return total.ok ? undefined : total.error;
+    };
+    expect(refusal({ currency: "EUR" })).toBe("currency_mismatch");
+    expect(refusal({ surchargeAmount: 100, netAmount: 6640 })).toBe("surcharge");
+    expect(refusal({ shippingCost: 500 })).toBe("total_inconsistent");
+    const noTotal: PaymentUpdate = {
+      status: "requires_confirmation",
+      amount: 6540,
+      currency: "USD",
+    };
+    expect(chargeTotal(noTotal, quote, INTENT_AMOUNT)).toEqual({
+      ok: false,
+      error: "total_unknown",
+    });
+  });
+
+  it("refuses tax only for a wallet whose order cannot carry it", () => {
+    const taxed = paymentUpdate({ orderTaxAmount: 120, netAmount: 6660 });
+    expect(chargeTotal(taxed, { refusesTax: true }, INTENT_AMOUNT)).toEqual({
+      ok: false,
+      error: "tax_unsupported",
+    });
+    expect(chargeTotal(taxed, {}, INTENT_AMOUNT)).toMatchObject({ ok: true, value: { tax: 120 } });
+    expect(chargeTotal(paymentUpdate(), { refusesTax: true }, INTENT_AMOUNT).ok).toBe(true);
+  });
+});
+
+describe("priceOf", () => {
+  it("writes a price with the charge's exponent, and refuses to guess one", () => {
+    const unpriced: ChargeTotal = { minor: 6540, amount: 6540, shipping: 0, tax: 0 };
+    expect(priceOf({ ...unpriced, exponent: 2 }, 6540)).toBe("65.40");
+    expect(() => priceOf(unpriced, 6540)).toThrow("quoted price");
   });
 });

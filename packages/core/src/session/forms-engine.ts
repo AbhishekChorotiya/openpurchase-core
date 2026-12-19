@@ -200,9 +200,11 @@ interface ResolvedMethod {
 // session does not know, whose form is empty. The card has no row: it needs no dimensions.
 function resolveMethod(request: FormRequest, list: PaymentMethodList): ResolvedMethod | undefined {
   if (isCard(request)) return { dimensions: undefined, experience: undefined, banks: [] };
+  const walletRow = findWalletRow(request.category, request.paymentMethod);
   const row =
-    findMethodRow(request.category, request.paymentMethod) ??
-    findWalletRow(request.category, request.paymentMethod);
+    request.experience !== undefined && walletRow?.wireExperience === request.experience
+      ? walletRow
+      : (findMethodRow(request.category, request.paymentMethod) ?? walletRow);
   const listed = list.paymentMethods.find(
     (method) => method.category === request.category && method.type === request.paymentMethod,
   );

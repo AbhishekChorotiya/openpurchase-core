@@ -114,6 +114,8 @@ export interface TelemetryCatalog {
   "wallet.entry.selected": { "openpurchase.wallet.type": string; candidates: number };
   // The merchant validation a wallet's sheet asks for when it opens (Apple Pay): an outcome only, never the session.
   "wallet.merchant_session": { "openpurchase.wallet.type": string; outcome: "ok" | "failed" };
+  // The order a wallet button asked for (PayPal): `ok` or the refusal's error code; never the order id.
+  "wallet.order": { "openpurchase.wallet.type": string; outcome: string };
   "wallet.sheet.opened": WalletAttributes;
   "wallet.sheet.cancelled": WalletAttributes;
   "wallet.sheet.authorized": WalletAttributes;

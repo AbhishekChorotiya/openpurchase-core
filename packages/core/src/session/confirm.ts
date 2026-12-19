@@ -270,6 +270,7 @@ export async function runConfirm(
         category: chosen.category,
         mandateType: mandateOf(list),
         values,
+        experience: wallet?.row.wireExperience,
       },
       { cardType: saved === undefined ? undefined : list.savedWireTypes.get(saved.id) },
     );

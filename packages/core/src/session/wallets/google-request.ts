@@ -1,7 +1,7 @@
 // Builds Google's `PaymentDataRequest` from the E3 entry and the charge total. Pure: the host only calls
 // `loadPaymentData(request)` with what it is given and never changes a value of it.
 import type { GooglePaySheetWire } from "../../api/readers/session-tokens.js";
-import { type ChargeTotal, formatMajor } from "./charge-total.js";
+import { type ChargeTotal, priceOf } from "./charge-total.js";
 import type { ContactNeed } from "./wallet-contacts.js";
 
 // The sheet's contact fields: what the server flags, the form's required fields and the merchant's `collect` ask for.
@@ -140,7 +140,7 @@ export function buildGoogleRequest(input: {
   const item = (label: string, type: DisplayItem["type"], minor: number): DisplayItem => ({
     label,
     type,
-    price: formatMajor(minor, charge.exponent),
+    price: priceOf(charge, minor),
     status: "FINAL",
   });
   const { merchant_id: merchantId, merchant_name: merchantName } = sheet.merchant_info;
@@ -157,7 +157,7 @@ export function buildGoogleRequest(input: {
       ...(transaction.country_code && { countryCode: transaction.country_code }),
       currencyCode: transaction.currency_code,
       totalPriceStatus: "FINAL",
-      totalPrice: formatMajor(charge.minor, charge.exponent),
+      totalPrice: priceOf(charge, charge.minor),
       totalPriceLabel: labels.total,
       // Google asks for the items when authorization callbacks are used; they add up to the total by construction.
       displayItems: [

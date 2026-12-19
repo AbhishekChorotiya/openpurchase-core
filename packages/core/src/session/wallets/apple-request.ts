@@ -2,7 +2,7 @@
 // `new ApplePaySession(version, request)` with what it is given and never changes a value of it. Every field used exists
 // from version 3 on, so the page may pick any version it supports.
 import type { ApplePaySessionTokenEntry } from "../../api/readers/session-tokens.js";
-import { type ChargeTotal, formatMajor } from "./charge-total.js";
+import { type ChargeTotal, priceOf } from "./charge-total.js";
 import type { CollectOptions, SheetLabels } from "./google-request.js";
 import type { ContactNeed } from "./wallet-contacts.js";
 
@@ -66,7 +66,7 @@ export function buildAppleRequest(input: {
   const item = (label: string, minor: number) => ({
     label,
     type: "final" as const,
-    amount: formatMajor(minor, charge.exponent),
+    amount: priceOf(charge, minor),
   });
   // A name goes with an address; an email or a phone alone is a contact row without one.
   const address = (isAsked: boolean): readonly ContactField[] =>

@@ -29,6 +29,7 @@ import {
   type WalletCompletion,
 } from "./wallet-adapters.js";
 import type { Hold, ResumeInput, WalletHolds } from "./wallet-hold.js";
+import type { WalletOrder } from "./wallet-order.js";
 
 // Below the host's own 25 s timer and Google's 30 s limit, measured from the authorization's arrival.
 export const SHEET_DEADLINE_MS = 20_000;
@@ -73,6 +74,8 @@ export interface IssuedSheet {
   readonly charge: ChargeTotal;
   readonly confirmation: Confirmation;
   readonly collect: CollectOptions;
+  // The order this sheet's button creates (only a wallet with `readOrder` ever starts one).
+  readonly order: WalletOrder;
   // Set when the merchant validation of this sheet failed: a payment authorized on it is refused.
   isValidationFailed: boolean;
 }
@@ -116,7 +119,8 @@ export async function runWalletFlow(
   if (state === "busy" || confirm.isRefreshing()) return refuse("wallet_unavailable");
   const issued = deps.issued(input.sheetId);
   // An unknown id, a sheet from before the payment data was refreshed, or one built for another wallet.
-  const opened = issued?.wallet === input.wallet ? adapter.open(input) : undefined;
+  const opened =
+    issued?.wallet === input.wallet ? adapter.open(input, issued.order.id()) : undefined;
   if (issued === undefined || opened === undefined) return refuse("wallet_amount_mismatch");
   // The customer authorized a sheet whose merchant validation failed: nothing can be charged on it, and the merchant is told why.
   if (issued.isValidationFailed) return refuse("wallet_setup_failed", false);

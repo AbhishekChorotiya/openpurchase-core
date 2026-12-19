@@ -129,6 +129,11 @@ export interface FormRequest {
   readonly category: string;
   /** ISO 3166-1 alpha-2 as typed or prefilled; normalised by the engine. */
   readonly billingCountry?: Sensitive<string> | undefined;
+  /**
+   * The wire experience of a wallet sheet. `(category, type)` alone cannot tell PayPal's redirect from its button, so the
+   * wallet row is chosen only when this names it; absent, the method is the registry's.
+   */
+  readonly experience?: string | undefined;
   /** `mandate` for setup and payment-and-save, else `non_mandate`. */
   readonly mandateType: "mandate" | "non_mandate";
   readonly values?: Sensitive<Readonly<Record<PlannedFieldId, string>>> | undefined;

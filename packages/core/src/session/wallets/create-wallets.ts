@@ -12,12 +12,15 @@ import { type ConfirmDeps } from "../confirm.js";
 import { mandateOf } from "../forms-engine.js";
 import { safe } from "../../telemetry/safe-string.js";
 import type { OpErrorCode } from "../../errors/codes.js";
+import type { ApiFailure } from "../../api/map-api-failure.js";
+import { markSensitive, type Sensitive } from "../../lib/sensitive.js";
 import { type ChargeTotalFailure, chargeTotal } from "./charge-total.js";
 import type { CollectOptions, Confirmation, SheetLabels } from "./google-request.js";
 import type { SheetLock } from "./sheet-lock.js";
 import { selectEntry } from "./select-entry.js";
 import {
   type IssuedSheet,
+  RECHECK_TIMEOUT_MS,
   runWalletFlow,
   type WalletFlowInput,
   type WalletFlowOutcome,
@@ -26,12 +29,12 @@ import {
 import {
   type AskedContacts,
   type GateReason,
-  isSupportedWallet,
   type SheetPayload,
   WALLET_ADAPTERS,
 } from "./wallet-adapters.js";
 import { contactNeeds } from "./wallet-contacts.js";
 import { createWalletHolds, type ResumeInput } from "./wallet-hold.js";
+import { createWalletOrder } from "./wallet-order.js";
 import { createWalletTokensSlot, type WalletTokensSlot } from "./wallet-tokens-slot.js";
 
 // Why a wallet cannot be shown. A value, logged as an enum; never an error.
@@ -40,7 +43,6 @@ export type WalletUnavailableReason =
   | ChargeTotalFailure
   | "request_failed"
   | "no_entry"
-  | "unsupported_wallet"
   // A required form field the sheet cannot fill (a customer field, a country code): asking after payment is too late.
   | "contact_not_collectable"
   | GateReason;
@@ -71,6 +73,12 @@ export type WalletSheetResult =
   | { readonly status: "unavailable"; readonly reason: WalletUnavailableReason }
   | { readonly status: "ready"; readonly sheet: WalletSheet };
 
+// The order a wallet's button asked for, or why there is none. A refusal is a value. SECURITY: the id goes to the wallet's
+// own page (W) and nowhere else: not to the merchant page, an event or a log.
+type OrderResult =
+  | { readonly kind: "order"; readonly orderId: Sensitive<string> }
+  | { readonly kind: "refused"; readonly error: OpError };
+
 export interface Wallets {
   // Starts E3 and E5 for these wallets on the first call (a card-only page never calls it).
   prepare(wallets: readonly SessionTokenWallet[]): void;
@@ -84,6 +92,11 @@ export interface Wallets {
   // A wallet that validates the merchant (Apple Pay) asks for a fresh session while its sheet opens: one E3 call for this
   // sheet's wallet, never retried, under one deadline. `signal` is the page's link: it aborts the call when the link closes.
   merchantSession(sheetId: string, signal: AbortSignal): Promise<MerchantSessionResult>;
+  // The wallet's button was clicked and needs an order for its popup (E9). Takes the sheet lock; one order at a time per
+  // sheet, a few in all (`MAX_ORDERS_PER_SHEET`). Before E9 the payment is read again (E5) and compared to the issued
+  // charge, so the popup never opens for a stale amount. `signal` is the page's link: it aborts the call when the link
+  // closes, as does `closeSheet`; a reply that arrives after an abort is ignored.
+  createOrder(sheetId: string, signal: AbortSignal): Promise<OrderResult>;
   // The merchant's explicit confirm of the held authorization `holdId` (from `port.held`). A value in every case:
   // without that live hold (expired, session destroyed, already resumed) it is `requires_payment_method` with a
   // retryable error.
@@ -95,6 +108,9 @@ export interface Wallets {
 
 // The merchant validation is one E3 call, answered while Apple's sheet is open (it waits about 30 s).
 export const MERCHANT_SESSION_TIMEOUT_MS = 15_000;
+// The order is E5 and E9 under one deadline, below the page's own request backstop (25 s). Shorter once the sandbox run
+// shows how long PayPal's loading page waits for the order.
+export const ORDER_TIMEOUT_MS = 20_000;
 
 export function createWallets(deps: {
   readonly confirm: ConfirmDeps;
@@ -129,10 +145,9 @@ export function createWallets(deps: {
     // Only this wallet's own E3 call decides: another wallet's answer or failure never changes it.
     if (state.waiting.includes(wallet)) return { status: "pending" };
     if (state.failed.includes(wallet)) return unavailable(wallet, "request_failed");
-    if (!isSupportedWallet(wallet)) return unavailable(wallet, "unsupported_wallet");
-    const selection = selectEntry(state.tokens, wallet);
-    if (!("entry" in selection)) return unavailable(wallet, selection.reason);
     const adapter = WALLET_ADAPTERS[wallet];
+    const selection = selectEntry(state.tokens, wallet, adapter.entryAction);
+    if (!("entry" in selection)) return unavailable(wallet, selection.reason);
     const plan = adapter.plan(selection.entry);
     if (plan === undefined) return unavailable(wallet, "no_entry");
     logger.log("wallet.entry.selected", {
@@ -153,6 +168,7 @@ export function createWallets(deps: {
         : await forms.compile({
             paymentMethod: adapter.row.type,
             category: adapter.row.category,
+            experience: adapter.row.wireExperience,
             mandateType: mandateOf(list),
           });
     // E3 and E5 were requested again while the form compiled: this answer is for the old payment.
@@ -160,10 +176,15 @@ export function createWallets(deps: {
     const needs = contactNeeds(compiled?.missing ?? []);
     if (needs === undefined) return unavailable(wallet, "contact_not_collectable");
     const collect = options.collect ?? {};
+    // A wallet that hands back no contacts cannot satisfy `collect` or a required contact field: fail closed, now.
+    if (!adapter.canFillContacts && (needs.size > 0 || Object.values(collect).includes(true))) {
+      return unavailable(wallet, "contact_not_collectable");
+    }
     const confirmation = options.confirmation ?? "auto";
     const built = plan.sheet({
       build,
       charge: total.value,
+      currency: state.payment.currency,
       needs,
       collect,
       labels: options.labels,
@@ -178,6 +199,7 @@ export function createWallets(deps: {
       charge: total.value,
       confirmation,
       collect,
+      order: createWalletOrder(),
       isValidationFailed: false,
     });
     logger.log("wallet.availability", {
@@ -234,6 +256,105 @@ export function createWallets(deps: {
     return { kind: "session", merchantSession: session };
   }
 
+  // The order of one click: E5 against the issued charge, then E9, under one deadline. Every refusal is a value; the wallet's
+  // own page learns only that there is no order, the merchant gets the error (the controller reports it).
+  async function createOrder(sheetId: string, signal: AbortSignal): Promise<OrderResult> {
+    const refused = (error: OpError): OrderResult => ({ kind: "refused", error });
+    const refusedWith = (code: OpErrorCode, isRetryable = true): OrderResult =>
+      refused(toOpError(code, confirm.messages, { isRetryable }));
+    const { state, payment } = snapshot.getState();
+    if (state === "expired" || state === "completed" || state === "destroyed") {
+      return refusedWith("wallet_unavailable", false);
+    }
+    // A card confirm, a refresh or a held approval holds the session: single flight.
+    if (state === "busy" || confirm.isRefreshing() || holds.isHeld()) {
+      return refusedWith("wallet_unavailable");
+    }
+    // An unknown id, or a sheet from before the payment data was refreshed.
+    const mine = issued.get(sheetId);
+    if (mine === undefined) return refusedWith("wallet_amount_mismatch");
+    const { readOrder } = WALLET_ADAPTERS[mine.wallet];
+    if (readOrder === undefined) return refusedWith("wallet_unavailable", false);
+    const attempt = mine.order.begin(signal);
+    if (attempt === "busy") return refusedWith("wallet_unavailable");
+    if (attempt === "limit") return refusedWith("wallet_unavailable", false);
+    lock.open();
+    const deadline = timeoutSignal(ORDER_TIMEOUT_MS, {
+      clock: confirm.clock,
+      signal: attempt.signal,
+    });
+    const failure = (failed: ApiFailure): OpError =>
+      failed.kind === "error"
+        ? failed.error
+        : toOpError("wallet_setup_failed", confirm.messages, { isRetryable: false });
+    // A cancel, a closed link or the deadline: nothing more is asked, whatever comes back is ignored, no order is kept.
+    const stopped = (): OrderResult | undefined =>
+      deadline.signal.aborted
+        ? refusedWith(attempt.signal.aborted ? "wallet_cancelled" : "network_timeout")
+        : undefined;
+    const read = async (): Promise<OrderResult> => {
+      const before = stopped();
+      if (before !== undefined) return before;
+      // The amount may have changed since the sheet: the order is made for the payment as it is now, and only if that is
+      // the charge the sheet was issued for.
+      const recheck = timeoutSignal(RECHECK_TIMEOUT_MS, {
+        clock: confirm.clock,
+        signal: deadline.signal,
+      });
+      let current: Awaited<ReturnType<typeof confirm.gateway.retrievePayment>>;
+      try {
+        current = await confirm.gateway.retrievePayment(
+          { forceSync: false, isSingleAttempt: true },
+          { signal: recheck.signal },
+        );
+      } finally {
+        recheck.clear();
+      }
+      const afterRecheck = stopped();
+      if (afterRecheck !== undefined) return afterRecheck;
+      if (!current.ok) return refused(failure(current.error));
+      const total = chargeTotal(current.value, mine.quote, payment.amount);
+      if (!total.ok || total.value.minor !== mine.charge.minor) {
+        return refusedWith("wallet_amount_mismatch");
+      }
+      // Never retried: a repeat makes the backend create another order.
+      const answer = await confirm.gateway.postSessionTokens(
+        { wallet: mine.wallet },
+        { signal: deadline.signal },
+      );
+      const afterOrder = stopped();
+      if (afterOrder !== undefined) return afterOrder;
+      if (!answer.ok) return refused(failure(answer.error));
+      const orderId = readOrder(answer.value);
+      if (orderId === undefined) return refusedWith("wallet_setup_failed", false);
+      if (!attempt.issue(orderId)) return refusedWith("wallet_cancelled");
+      return { kind: "order", orderId: markSensitive(orderId) };
+    };
+    let result: OrderResult;
+    try {
+      result = await read();
+    } catch (error) {
+      // SECURITY: only the error class name; the message may contain anything.
+      logger.log(
+        "exception",
+        { "exception.type": safe(error instanceof Error ? error.name : typeof error) },
+        "ERROR",
+      );
+      result = refusedWith("internal_error");
+    } finally {
+      deadline.clear();
+    }
+    if (result.kind === "refused") {
+      // A newer order owns the lock now: only the current attempt closes it.
+      if (attempt.fail() && !holds.isHeld()) lock.close();
+    }
+    logger.log("wallet.order", {
+      "openpurchase.wallet.type": safe(mine.wallet),
+      outcome: safe(result.kind === "order" ? "ok" : result.error.code),
+    });
+    return result;
+  }
+
   return {
     prepare(wallets) {
       // Nothing is requested for a session that has ended.
@@ -250,26 +371,37 @@ export function createWallets(deps: {
     closeSheet(wallet, reason) {
       // A second click during a hold is refused; its cancel must not release the held authorization's lock.
       if (holds.isHeld()) return;
+      // The popup is gone: a pending order is aborted (its late reply is ignored) and an issued one is spent.
+      for (const one of issued.values()) if (one.wallet === wallet) one.order.cancel();
       lock.close();
       if (reason === "cancelled") {
         logger.log("wallet.sheet.cancelled", { "openpurchase.wallet.type": safe(wallet) });
       }
     },
-    authorize: (input, port) =>
-      runWalletFlow(
-        {
-          confirm,
-          issued: (sheetId) => issued.get(sheetId),
-          // Another authorization's refusal must not release the lock of a held one.
-          closeSheet: () => {
-            if (!holds.isHeld()) lock.close();
+    async authorize(input, port) {
+      // The first authorization of an issued order owns it until the flow ends; the id is spent after that.
+      const { order } = issued.get(input.sheetId) ?? {};
+      const isOwner = order?.claim() === true;
+      try {
+        return await runWalletFlow(
+          {
+            confirm,
+            issued: (sheetId) => issued.get(sheetId),
+            // Another authorization's refusal must not release the lock of a held one.
+            closeSheet: () => {
+              if (!holds.isHeld()) lock.close();
+            },
+            holds,
           },
-          holds,
-        },
-        input,
-        port,
-      ),
+          input,
+          port,
+        );
+      } finally {
+        if (isOwner) order.release();
+      }
+    },
     merchantSession,
+    createOrder,
     async resume(holdId, input) {
       return (
         (await holds.resume(holdId, input)) ?? {
@@ -280,6 +412,7 @@ export function createWallets(deps: {
       );
     },
     restart() {
+      for (const one of issued.values()) one.order.cancel();
       issued.clear();
       slot.restart();
     },
@@ -287,6 +420,7 @@ export function createWallets(deps: {
       holds.drop();
       lock.close();
       slot.dispose();
+      for (const one of issued.values()) one.order.cancel();
       issued.clear();
     },
   };

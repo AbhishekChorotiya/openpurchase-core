@@ -3,12 +3,17 @@
 import { encodeBase64Utf8 } from "../../../../lib/base64.js";
 import { revealSensitive } from "../../../../lib/sensitive.js";
 import type { WalletTokenWire } from "../../../wire/payments.js";
-import type { ApplePayPaymentData, GooglePayPaymentData } from "../confirm-request-input.js";
+import type {
+  ApplePayPaymentData,
+  GooglePayPaymentData,
+  PaypalPaymentData,
+} from "../confirm-request-input.js";
 import type { ConfirmContributor } from "./contributor.js";
 
 interface TokenData {
   google_pay: GooglePayPaymentData;
   apple_pay: ApplePayPaymentData;
+  paypal: PaypalPaymentData;
 }
 
 const googleWire = ({
@@ -55,10 +60,13 @@ const appleWire = ({
   },
 });
 
+const paypalWire = ({ token }: PaypalPaymentData): WalletTokenWire => ({ paypal_sdk: { token } });
+
 // How each wallet's token is written: the one place a wallet's wire shape lives.
 const TOKEN_WIRE: { readonly [W in keyof TokenData]: (data: TokenData[W]) => WalletTokenWire } = {
   google_pay: googleWire,
   apple_pay: appleWire,
+  paypal: paypalWire,
 };
 
 const toWire = <W extends keyof TokenData>(wallet: W, data: TokenData[W]): WalletTokenWire =>

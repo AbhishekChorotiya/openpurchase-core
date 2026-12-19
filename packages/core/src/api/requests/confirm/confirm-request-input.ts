@@ -34,10 +34,16 @@ export interface ApplePayPaymentData {
   readonly transactionIdentifier: string;
 }
 
+// What PayPal hands over for the payment: the id of the order the backend created for it.
+export interface PaypalPaymentData {
+  readonly token: string;
+}
+
 // The token of a wallet sheet, tagged by wallet: the wallet's row says how it is written into the body.
 export type WalletToken =
   | { readonly wallet: "google_pay"; readonly data: GooglePayPaymentData }
-  | { readonly wallet: "apple_pay"; readonly data: ApplePayPaymentData };
+  | { readonly wallet: "apple_pay"; readonly data: ApplePayPaymentData }
+  | { readonly wallet: "paypal"; readonly data: PaypalPaymentData };
 
 export type ConfirmMethodInput =
   | { readonly kind: "newCard"; readonly card: Sensitive<CardDetails> }

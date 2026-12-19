@@ -39,6 +39,7 @@ export type { ApplePayCompletion } from "./wallets/apple-completion.js";
 export type { ApplePayRequest } from "./wallets/apple-request.js";
 export type { GooglePayAuthorization } from "./wallets/google-authorization.js";
 export type { GooglePayCompletion } from "./wallets/google-completion.js";
+export type { PaypalAuthorization, PaypalCompletion } from "./wallets/paypal-authorization.js";
 export type { CollectOptions, GooglePayRequest, SheetLabels } from "./wallets/google-request.js";
 export type { WalletCompletion } from "./wallets/wallet-adapters.js";
 export type {

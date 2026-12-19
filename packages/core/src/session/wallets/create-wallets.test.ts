@@ -204,16 +204,11 @@ describe("createWallets", () => {
     });
   });
 
-  it("is unavailable when E3 or E5 fails, or the wallet has no runtime", async () => {
+  it("is unavailable when E3 or E5 fails", async () => {
     const failed = await ready({ retrievePayment: () => Promise.resolve(transportFailure()) });
     expect(await sheetOf(failed.wallets)).toEqual({
       status: "unavailable",
       reason: "request_failed",
-    });
-    const { wallets } = await ready();
-    expect(await wallets.sheet("paypal", OPTIONS)).toEqual({
-      status: "unavailable",
-      reason: "unsupported_wallet",
     });
   });
 

@@ -6,7 +6,7 @@ import { SealedValue } from "../../../forms/sealed.js";
 import { type FormWrite } from "../../../forms/types.js";
 import { markSensitive } from "../../../lib/sensitive.js";
 import { buildConfirmRequest } from "./build-confirm-request.js";
-import { APPLE_PAY_ROW, GOOGLE_PAY_ROW } from "../../methods/wallet-registry.js";
+import { APPLE_PAY_ROW, GOOGLE_PAY_ROW, PAYPAL_ROW } from "../../methods/wallet-registry.js";
 import type {
   ConfirmIntentInput,
   ConfirmMethodInput,
@@ -73,6 +73,14 @@ const APPLE_PAY: ConfirmMethodInput = {
       transactionIdentifier: "txn_1",
     },
   }),
+};
+
+// The order id is PayPal's (an opaque string); the body names the connector the order was created for.
+const PAYPAL: ConfirmMethodInput = {
+  kind: "wallet",
+  row: PAYPAL_ROW,
+  connector: "paypal",
+  payment: markSensitive({ wallet: "paypal", data: { token: "ORDER_1" } }),
 };
 
 const PLAIN: ConfirmIntentInput = {
@@ -185,6 +193,7 @@ const CASES: Case[] = [
   ["google pay", { method: GOOGLE_PAY }],
   ["google pay with billing", { method: GOOGLE_PAY, form: BILLING }],
   ["apple pay", { method: APPLE_PAY }],
+  ["paypal", { method: PAYPAL }],
   ["apple pay with collected contacts", { method: APPLE_PAY, form: COLLECTED }],
   ["google pay with collected contacts", { method: GOOGLE_PAY, form: COLLECTED }],
   [

@@ -125,7 +125,14 @@ type WalletDataWire =
 
 /** What a wallet sheet's token becomes in `payment_method_data.wallet`: one variant, written by the wallet's adapter. */
 export type WalletTokenWire =
-  { readonly google_pay: GooglePayWalletDataWire } | { readonly apple_pay: ApplePayWalletDataWire };
+  | { readonly google_pay: GooglePayWalletDataWire }
+  | { readonly apple_pay: ApplePayWalletDataWire }
+  | { readonly paypal_sdk: PaypalSdkWalletDataWire };
+
+// The backend's `PayPalWalletData` (api_models payments.rs): `token` is the PayPal order id the connector captures or authorizes.
+interface PaypalSdkWalletDataWire {
+  readonly token: string;
+}
 
 // The backend's `ApplePayWalletData` (api_models payments.rs). `payment_data` is the encrypted variant of
 // `ApplePayPaymentData`: the base64 of the JSON text of the token's `paymentData`, which the connector decodes. The

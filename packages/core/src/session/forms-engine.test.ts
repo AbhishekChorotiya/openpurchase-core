@@ -471,6 +471,27 @@ describe("createFormsEngine for a registry method", () => {
     });
   });
 
+  it("tells PayPal's redirect from its button by the experience the request names", async () => {
+    const paypal = {
+      type: "paypal",
+      category: "wallet",
+      saveSupport: "no",
+      experience: ["redirect", "sdk"],
+    } as const;
+    const { engine, requests } = recording(listOf({ paymentMethods: [paypal] }));
+    const base = { paymentMethod: "paypal", category: "wallet" };
+    await engine.compile(request(base));
+    await engine.compile(request({ ...base, experience: "invoke_sdk_client" }));
+    await engine.compile(request({ ...base, experience: "redirect_to_url" }));
+    expect(requests.map(({ experience }) => experience)).toEqual([
+      "redirect_to_url",
+      "invoke_sdk_client",
+      "redirect_to_url",
+    ]);
+    // Both rows are the field config's `Wallet` / `Paypal`.
+    expect(requests[1]?.dimensions).toEqual(requests[0]?.dimensions);
+  });
+
   it("asks the card with no dimensions and no banks", async () => {
     const { engine, requests } = recording(listOf({ paymentMethods: [ideal] }));
     await engine.compile(request());

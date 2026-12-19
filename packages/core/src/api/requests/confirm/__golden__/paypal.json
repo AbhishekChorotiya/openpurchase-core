@@ -1,0 +1,26 @@
+{
+  "payment_method": "wallet",
+  "return_url": "https://merchant.test/return",
+  "browser_info": {
+    "user_agent": "fake-agent",
+    "accept_header": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+    "language": "en",
+    "color_depth": 24,
+    "screen_height": 900,
+    "screen_width": 1440,
+    "time_zone": -60,
+    "java_enabled": false,
+    "java_script_enabled": true,
+    "accept_language": "de"
+  },
+  "payment_method_type": "paypal",
+  "payment_experience": "invoke_sdk_client",
+  "connector": ["paypal"],
+  "payment_method_data": {
+    "wallet": {
+      "paypal_sdk": {
+        "token": "ORDER_1"
+      }
+    }
+  }
+}

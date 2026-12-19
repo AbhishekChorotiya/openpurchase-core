@@ -8,6 +8,8 @@ import type { PaymentUpdate } from "../../api/readers/payment.js";
 import {
   type ApplePaySessionTokenEntry,
   type GooglePaySessionTokenEntry,
+  type PaypalSessionTokenEntry,
+  type PostSessionTokens,
   readSessionTokens,
   type SessionTokens,
 } from "../../api/readers/session-tokens.js";
@@ -48,6 +50,27 @@ export function appleEntry(over: object = {}): ApplePaySessionTokenEntry {
   if (entry?.wallet !== "apple_pay") throw new Error("the fake entry must be Apple Pay");
   return entry;
 }
+
+export const paypalEntryBody = sample.session_token.find(
+  ({ wallet_name: name }) => name === "paypal",
+);
+
+export function paypalEntry(over: object = {}): PaypalSessionTokenEntry {
+  const [entry] = tokensOf({ ...paypalEntryBody, ...over }).entries;
+  if (entry?.wallet !== "paypal") throw new Error("the fake entry must be PayPal");
+  return entry;
+}
+
+// E9's answer for a PayPal order: the order id and the action that tells the page to confirm.
+export const ORDER_REPLY: PostSessionTokens = {
+  status: "requires_confirmation",
+  nextAction: "confirm",
+  orderId: "ORDER_1",
+};
+
+export const postedOrder = (
+  over: Partial<PostSessionTokens> = {},
+): Result<PostSessionTokens, never> => ok({ ...ORDER_REPLY, ...over });
 
 export function googleEntry(over: object = {}): GooglePaySessionTokenEntry {
   const [entry] = tokensOf({ ...googleEntryBody, ...over }).entries;
@@ -139,6 +162,7 @@ export interface FixtureOptions {
   readonly confirmPayment?: PaymentsGateway["confirmPayment"];
   readonly retrievePayment?: PaymentsGateway["retrievePayment"];
   readonly loadSessionTokens?: PaymentsGateway["loadSessionTokens"];
+  readonly postSessionTokens?: PaymentsGateway["postSessionTokens"];
   readonly state?: SessionSnapshot["state"];
   readonly isRefreshing?: boolean;
   // Wraps the real form engine, e.g. to hold or change a compile.
@@ -162,11 +186,13 @@ export function createConfirmFixture(over: FixtureOptions = {}) {
   const events: SessionFlowEvent[] = [];
   const confirmCalls: Parameters<PaymentsGateway["confirmPayment"]>[0][] = [];
   const retrieveCalls: Parameters<PaymentsGateway["retrievePayment"]>[0][] = [];
+  const postCalls: Parameters<PaymentsGateway["postSessionTokens"]>[0][] = [];
   const list: PaymentMethodList = {
     payment: PAYMENT,
     paymentMethods: [
       { type: "google_pay", category: "wallet", saveSupport: "no", experience: ["sdk"] },
       { type: "apple_pay", category: "wallet", saveSupport: "no", experience: ["sdk"] },
+      { type: "paypal", category: "wallet", saveSupport: "no", experience: ["sdk", "redirect"] },
     ],
     savedPaymentMethods: [],
     savedWireTypes: new Map(),
@@ -197,7 +223,10 @@ export function createConfirmFixture(over: FixtureOptions = {}) {
     loadSdkConfig: unused("loadSdkConfig"),
     loadSessionTokens: (input, options) =>
       over.loadSessionTokens?.(input, options) ?? Promise.resolve(ok(tokensOf(googleEntryBody))),
-    postSessionTokens: unused("postSessionTokens"),
+    postSessionTokens: (input, options) => {
+      postCalls.push(input);
+      return over.postSessionTokens?.(input, options) ?? unused("postSessionTokens")();
+    },
   };
   const sdkConfig = readSdkConfig(SDK_CONFIG_BODY, () => undefined);
   const realForms = createFormsEngine({
@@ -264,5 +293,5 @@ export function createConfirmFixture(over: FixtureOptions = {}) {
     signal: new AbortController().signal,
     forms: over.forms?.(realForms) ?? realForms,
   };
-  return { clock, logs, events, confirmCalls, retrieveCalls, list, confirm };
+  return { clock, logs, events, confirmCalls, retrieveCalls, postCalls, list, confirm };
 }

@@ -11,6 +11,7 @@ import type { ApplePayAuthorization } from "./apple-authorization.js";
 import type { GooglePayAuthorization } from "./google-authorization.js";
 import type { CollectOptions, Confirmation } from "./google-request.js";
 import { createWalletHolds, type ResumeInput } from "./wallet-hold.js";
+import { createWalletOrder } from "./wallet-order.js";
 import type { WalletAuthorization, WalletCompletion } from "./wallet-adapters.js";
 import {
   HOLD_MS,
@@ -96,6 +97,7 @@ function setup(
     charge: { minor: 6540, amount: 6540, shipping: 0, tax: 0, exponent: 2 as const },
     confirmation: over.confirmation ?? "auto",
     collect: over.collect ?? {},
+    order: createWalletOrder(),
   };
   const holds = createWalletHolds();
   let heldCalls = 0;

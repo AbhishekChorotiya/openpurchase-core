@@ -1,20 +1,30 @@
 // Tests for the wallet adapter table: each wallet's plan, gate, authorization and answers, read from the table the shared flow reads.
 import { describe, expect, it } from "vitest";
 
-import { APPLE_PAY_ROW, GOOGLE_PAY_ROW } from "../../api/methods/wallet-registry.js";
+import { APPLE_PAY_ROW, GOOGLE_PAY_ROW, PAYPAL_ROW } from "../../api/methods/wallet-registry.js";
+import { toOpError } from "../../api/map-api-failure.js";
+import type { PaymentSummary } from "../../domain/payment.js";
 import { markSensitive, revealSensitive } from "../../lib/sensitive.js";
 import type { ChargeTotal } from "./charge-total.js";
-import { isSupportedWallet, WALLET_ADAPTERS } from "./wallet-adapters.js";
-import { appleEntry, googleEntry } from "./wallets.fixtures.js";
+import { WALLET_ADAPTERS } from "./wallet-adapters.js";
+import { appleEntry, googleEntry, paypalEntry, ORDER_REPLY } from "./wallets.fixtures.js";
 
 const messages = (code: string): string => `msg:${code}`;
 const LABELS = { total: "Total", subtotal: "Subtotal", shipping: "Shipping", tax: "Tax" };
 const CHARGE: ChargeTotal = { minor: 6540, amount: 6540, shipping: 0, tax: 0, exponent: 2 };
+const CHARGE_PAYMENT: PaymentSummary = {
+  id: "pay_1",
+  status: "requires_payment_method",
+  amount: 6540,
+  currency: "USD",
+  kind: "payment",
+};
 const TEST = { build: "test", publishableKey: "pk_prd_1" } as const;
 const PRODUCTION = { build: "production", publishableKey: "pk_prd_1" } as const;
 const sheetInput = (over: object = {}) => ({
   build: TEST,
   charge: CHARGE,
+  currency: "USD",
   needs: new Set<never>(),
   collect: {},
   labels: LABELS,
@@ -24,11 +34,7 @@ const sheetInput = (over: object = {}) => ({
 
 describe("wallet adapters", () => {
   it("lists the wallets that have a sheet runtime", () => {
-    expect(Object.keys(WALLET_ADAPTERS)).toEqual(["google_pay", "apple_pay"]);
-    expect(isSupportedWallet("google_pay")).toBe(true);
-    expect(isSupportedWallet("apple_pay")).toBe(true);
-    expect(isSupportedWallet("paypal")).toBe(false);
-    expect(isSupportedWallet("toString")).toBe(false);
+    expect(Object.keys(WALLET_ADAPTERS)).toEqual(["google_pay", "apple_pay", "paypal"]);
   });
 
   it("reads only its own wallet's entry and authorization", () => {
@@ -172,6 +178,109 @@ describe("wallet adapters", () => {
         data: { transactionIdentifier: "txn" },
       });
       expect(JSON.stringify(revealSensitive(opened.token))).not.toContain("a@example.test");
+    });
+  });
+
+  describe("paypal", () => {
+    const adapter = WALLET_ADAPTERS.paypal;
+    const plan = adapter.plan(paypalEntry());
+    const authorization = (orderId: string) => ({
+      wallet: "paypal" as const,
+      authorization: markSensitive({ orderId }),
+    });
+
+    it("runs from the entry that asks for an order, and reads only its own", () => {
+      expect(adapter.row).toBe(PAYPAL_ROW);
+      expect(adapter.entryAction).toBe("post_session_tokens");
+      expect(adapter.plan(googleEntry())).toBeUndefined();
+      expect(WALLET_ADAPTERS.google_pay.plan(paypalEntry())).toBeUndefined();
+    });
+
+    it("quotes no price, only the entry's currency, and refuses tax", () => {
+      expect(plan?.quote).toEqual({ currencyCode: "USD", refusesTax: true });
+      const noCurrency = adapter.plan(paypalEntry({ currency: null }));
+      expect(noCurrency?.quote).toEqual({ refusesTax: true });
+      expect(plan?.gate(PRODUCTION)).toBeUndefined();
+    });
+
+    it("builds the page's sheet from the build only, and asks for no contact", () => {
+      const built = plan?.sheet(sheetInput());
+      expect(built?.payload).toEqual({
+        wallet: "paypal",
+        environment: "TEST",
+        clientId: paypalEntry().clientId,
+        currency: "USD",
+      });
+      expect(built?.contacts).toEqual({
+        email: false,
+        phone: false,
+        billingAddress: false,
+        shippingAddress: false,
+      });
+      // The publishable key does not pick the PayPal host: the build does.
+      expect(
+        plan?.sheet(sheetInput({ build: { build: "production", publishableKey: "pk_snd_1" } }))
+          .payload,
+      ).toMatchObject({ environment: "PRODUCTION" });
+      expect(plan?.sheet(sheetInput({ build: TEST })).payload).toMatchObject({
+        environment: "TEST",
+      });
+      expect(adapter.canFillContacts).toBe(false);
+    });
+
+    it("turns the authorization of the issued order into its token, with no contacts", () => {
+      const opened = adapter.open(authorization("ORDER_1"), "ORDER_1");
+      if (opened === undefined) throw new Error("expected the PayPal authorization to open");
+      expect(revealSensitive(opened.token)).toEqual({
+        wallet: "paypal",
+        data: { token: "ORDER_1" },
+      });
+      expect(revealSensitive(opened.contacts)).toEqual({});
+    });
+
+    it("refuses another order id, a missing order and another wallet's authorization", () => {
+      expect(adapter.open(authorization("ORDER_2"), "ORDER_1")).toBeUndefined();
+      expect(adapter.open(authorization("ORDER_1"), undefined)).toBeUndefined();
+      expect(
+        adapter.open(
+          {
+            wallet: "apple_pay",
+            authorization: markSensitive({
+              paymentData: "{}",
+              paymentMethod: { displayName: "", network: "", type: "" },
+              transactionIdentifier: "t",
+            }),
+          },
+          "ORDER_1",
+        ),
+      ).toBeUndefined();
+    });
+
+    it("reads an order only from an answer that tells the page to confirm", () => {
+      const read = adapter.readOrder;
+      expect(read?.(ORDER_REPLY)).toBe("ORDER_1");
+      expect(read?.({ status: "requires_confirmation", nextAction: "confirm" })).toBeUndefined();
+      expect(read?.({ status: "requires_confirmation", orderId: "ORDER_1" })).toBeUndefined();
+      expect(read?.({ ...ORDER_REPLY, nextAction: "complete_authorize" })).toBeUndefined();
+      expect(WALLET_ADAPTERS.google_pay.readOrder).toBeUndefined();
+      expect(WALLET_ADAPTERS.apple_pay.readOrder).toBeUndefined();
+    });
+
+    it("has a neutral answer that only says whether the payment went through", () => {
+      expect(adapter.closesAtApproval).toBe(true);
+      const { answer } = adapter;
+      expect(answer.ok()).toEqual({ completion: { isOk: true }, keepsSheet: false });
+      expect(answer.error("network_timeout", messages).completion).toEqual({ isOk: false });
+      expect(answer.onActionRequired().completion).toEqual({ isOk: true });
+      const result = { status: "succeeded" as const, payment: CHARGE_PAYMENT };
+      expect(answer.fromResult(result, messages).completion).toEqual({ isOk: true });
+      const declined = {
+        status: "requires_payment_method" as const,
+        payment: CHARGE_PAYMENT,
+        error: toOpError("card_declined", messages),
+      };
+      expect(answer.fromResult(declined, messages).completion).toEqual({ isOk: false });
+      expect(adapter.merchantSession).toBeUndefined();
     });
   });
 });
