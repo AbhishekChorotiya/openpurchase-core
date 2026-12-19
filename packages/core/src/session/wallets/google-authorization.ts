@@ -62,3 +62,23 @@ export function googleContacts(
     ...(revealed.email && { email: revealed.email }),
   });
 }
+
+// SECURITY: the token without the contacts (`info.billingAddress` is one); it leaves the SDK in the confirm body only.
+export function googleToken(
+  authorization: Sensitive<GooglePayAuthorization>,
+): GooglePayPaymentData {
+  const { type, description, info, tokenizationData } =
+    revealSensitive(authorization).paymentMethodData;
+  const { cardNetwork, cardDetails, assuranceDetails, cardFundingSource } = info;
+  return {
+    type,
+    description,
+    info: {
+      cardNetwork,
+      cardDetails,
+      ...(assuranceDetails && { assuranceDetails }),
+      ...(cardFundingSource && { cardFundingSource }),
+    },
+    tokenizationData,
+  };
+}

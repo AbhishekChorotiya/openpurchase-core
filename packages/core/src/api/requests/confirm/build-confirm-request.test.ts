@@ -586,7 +586,11 @@ describe("mergeKeys", () => {
     const dup: ConfirmContributor = {
       name: "dup",
       mergeKeys: ["payment_method_data"],
-      build: () => ({ payment_method_data: { card: { card_number: "1" } as never } }),
+      build: () => ({
+        payment_method_data: {
+          card: { card_number: "1", card_exp_month: "1", card_exp_year: "2", card_cvc: "3" },
+        },
+      }),
     };
     withContributors([dup], () => {
       expect(() => build()).toThrow(

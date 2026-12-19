@@ -19,6 +19,8 @@ const defaultExportBan = {
   message: "Use named exports (doc 04 §1).",
 };
 
+export const allowDefaultExport = { "no-restricted-syntax": ["error", enumBan] };
+
 const namingConvention = [
   "error",
   {
@@ -109,6 +111,13 @@ export function createConfig({ tsconfigRootDir }) {
       },
     },
     {
+      // Shipped and support code. Type information exists for TypeScript sources only (not ambient declarations or config files).
+      // Tests and fixtures are a category (see `testFiles`): negative tests pass wrong types on purpose.
+      files: ["**/*.{ts,tsx}"],
+      ignores: [...testFiles, "**/*.d.ts", "**/*.config.ts"],
+      rules: { "openpurchase/no-unsound-assertion": "error" },
+    },
+    {
       files: testFiles,
       rules: {
         "@typescript-eslint/ban-ts-comment": [
@@ -120,20 +129,40 @@ export function createConfig({ tsconfigRootDir }) {
             "ts-check": true,
           },
         ],
-        "openpurchase/no-html-sinks": "off",
+        // Tests assign `innerHTML` to hydrate server output; every other sink stays banned.
+        "openpurchase/no-html-sinks": ["error", { allowedSinks: ["htmlProperty"] }],
       },
     },
     {
-      // Ambient declarations describe platform names we do not choose.
+      // Ambient declarations name platform globals we do not choose (`__OP_FLAG__`); every other name keeps its format.
       files: ["**/*.d.ts"],
       extends: [tseslint.configs.disableTypeChecked],
-      rules: { "@typescript-eslint/naming-convention": "off" },
+      rules: {
+        "@typescript-eslint/naming-convention": [
+          "error",
+          { selector: "variable", format: null },
+          ...namingConvention.filter(
+            (entry) => typeof entry !== "string" && entry.selector !== "variable",
+          ),
+        ],
+      },
     },
     {
+      // Config files must export their config by default; the enum ban stays. The naming rule keeps its name formats and
+      // drops only the selector that needs types, which `disableTypeChecked` removes for these files. ESLint rule visitors
+      // are methods named after ESTree nodes (`CallExpression`), which we do not choose.
       files: ["**/*.js", "**/*.config.ts"],
       extends: [tseslint.configs.disableTypeChecked],
       languageOptions: { globals: globals.node },
-      rules: { "no-restricted-syntax": "off", "@typescript-eslint/naming-convention": "off" },
+      rules: {
+        "no-restricted-syntax": ["error", enumBan],
+        "@typescript-eslint/naming-convention": [
+          ...namingConvention.filter(
+            (entry) => typeof entry === "string" || entry.types === undefined,
+          ),
+          { selector: "objectLiteralMethod", format: null },
+        ],
+      },
     },
     prettier,
   );

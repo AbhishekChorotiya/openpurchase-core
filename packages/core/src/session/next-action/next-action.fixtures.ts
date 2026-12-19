@@ -66,7 +66,7 @@ function manualClock() {
       return lastId;
     },
     clearTimeout: (handle) => {
-      timers.delete(handle as number);
+      if (typeof handle === "number") timers.delete(handle);
     },
   };
   return {

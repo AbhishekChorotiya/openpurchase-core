@@ -60,7 +60,9 @@ const appleWire = ({
   },
 });
 
-const paypalWire = ({ token }: PaypalPaymentData): WalletTokenWire => ({ paypal_sdk: { token } });
+const paypalWire = ({ orderId }: PaypalPaymentData): WalletTokenWire => ({
+  paypal_sdk: { token: orderId },
+});
 
 // How each wallet's token is written: the one place a wallet's wire shape lives.
 const TOKEN_WIRE: { readonly [W in keyof TokenData]: (data: TokenData[W]) => WalletTokenWire } = {

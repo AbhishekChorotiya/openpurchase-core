@@ -3,8 +3,9 @@
 // a wallet. An adapter reads its own wallet's entry and authorization out of the neutral unions and answers `undefined` for
 // another wallet's, which the callers have already ruled out.
 import type {
+  AppleMerchantSession,
   PostSessionTokens,
-  SessionTokenEntry,
+  SessionTokenFlow,
   SessionTokens,
 } from "../../api/readers/session-tokens.js";
 import {
@@ -17,26 +18,30 @@ import type { WalletToken } from "../../api/requests/confirm/confirm-request-inp
 import type { OpErrorCode } from "../../errors/codes.js";
 import { markSensitive, revealSensitive, type Sensitive } from "../../lib/sensitive.js";
 import type { ConfirmResult } from "../../public/payment-session.js";
+import type { SessionTokenEntry } from "../../api/readers/session-tokens.js";
 import { type ApplePayAuthorization, appleContacts, appleToken } from "./apple-authorization.js";
 import { type ApplePayCompletion, appleError, toAppleCompletion } from "./apple-completion.js";
 import { type ApplePayRequest, appleSheetContacts, buildAppleRequest } from "./apple-request.js";
 import type { ChargeQuote, ChargeTotal } from "./charge-total.js";
-import { type GooglePayAuthorization, googleContacts } from "./google-authorization.js";
 import {
-  type PaypalAuthorization,
-  type PaypalCompletion,
-  toPaypalCompletion,
-} from "./paypal-authorization.js";
+  type GooglePayAuthorization,
+  googleContacts,
+  googleToken,
+} from "./google-authorization.js";
+import type { PaypalAuthorization } from "./paypal-authorization.js";
+import { type PaypalCompletion, toPaypalCompletion } from "./paypal-completion.js";
 import { googleError, type GooglePayCompletion, toGoogleCompletion } from "./google-completion.js";
+import { buildGoogleRequest, type GooglePayRequest, sheetContacts } from "./google-request.js";
 import {
-  buildGoogleRequest,
+  type AskedContacts,
+  type BuildInfo,
   type CollectOptions,
   type Confirmation,
-  type GooglePayRequest,
-  googleEnvironment,
+  NO_CONTACTS,
   type SheetLabels,
-  sheetContacts,
-} from "./google-request.js";
+  walletEnvironment,
+  type WalletEnvironment,
+} from "./sheet-options.js";
 import type { ContactNeed, WalletContacts } from "./wallet-contacts.js";
 
 type Messages = (code: OpErrorCode) => string;
@@ -48,28 +53,20 @@ export type WalletAuthorization =
   | { readonly wallet: "paypal"; readonly authorization: Sensitive<PaypalAuthorization> };
 
 // What the page opens a sheet with. Google needs the environment of its script; Apple's session has none; PayPal's
-// needs its client id, the currency its eligibility is asked for and the environment (from the build only).
+// needs its client id, the currency its eligibility is asked for and the environment.
 export type SheetPayload =
   | {
       readonly wallet: "google_pay";
-      readonly environment: "TEST" | "PRODUCTION";
+      readonly environment: WalletEnvironment;
       readonly request: GooglePayRequest;
     }
   | { readonly wallet: "apple_pay"; readonly request: ApplePayRequest }
   | {
       readonly wallet: "paypal";
-      readonly environment: "TEST" | "PRODUCTION";
+      readonly environment: WalletEnvironment;
       readonly clientId: string;
       readonly currency: string;
     };
-
-// What the sheet collects, from the flags and the form: not what the customer answered.
-export interface AskedContacts {
-  readonly email: boolean;
-  readonly phone: boolean;
-  readonly billingAddress: boolean;
-  readonly shippingAddress: boolean;
-}
 
 export type WalletCompletion = GooglePayCompletion | ApplePayCompletion | PaypalCompletion;
 
@@ -80,7 +77,7 @@ export interface SheetAnswer {
 }
 
 // Why an entry cannot run in this build.
-export type GateReason = "merchant_id_missing" | "recurring_unsupported" | "incomplete";
+export type GateReason = "merchant_id_missing" | "recurring_unsupported";
 
 // Everything one E3 entry decides about its sheet.
 interface EntryPlan {
@@ -101,15 +98,10 @@ interface EntryPlan {
   }): { readonly payload: SheetPayload; readonly contacts: AskedContacts };
 }
 
-interface BuildInfo {
-  readonly build: "production" | "test";
-  readonly publishableKey: string;
-}
-
 export interface WalletAdapter {
   readonly row: WalletRow;
-  /** The next action of the E3 entry this wallet runs from: `confirm`, or `post_session_tokens` when the button creates an order. */
-  readonly entryAction: SessionTokenEntry["nextAction"];
+  /** The flow of the E3 entry this wallet runs from: `direct`, or `order` when the button creates an order (E9). */
+  readonly entryFlow: SessionTokenFlow;
   /** Whether the sheet can hand back contacts. A wallet that cannot is unavailable when the merchant collects or the form needs any. */
   readonly canFillContacts: boolean;
   /** The plan of this wallet's own entry. */
@@ -135,8 +127,7 @@ export interface WalletAdapter {
   readonly closesAtApproval: boolean;
   /** A fresh merchant session of the issued connector out of a new E3 answer; only a wallet that validates the merchant has it. */
   readonly merchantSession?:
-    | ((tokens: SessionTokens, connector: string) => Readonly<Record<string, unknown>> | undefined)
-    | undefined;
+    ((tokens: SessionTokens, connector: string) => AppleMerchantSession | undefined) | undefined;
   /** The order id out of the backend's answer to E9, or none when it is not a usable order. Only a wallet that creates orders has it. */
   readonly readOrder?: ((reply: PostSessionTokens) => string | undefined) | undefined;
   readonly answer: {
@@ -150,19 +141,19 @@ export interface WalletAdapter {
 
 const googlePay: WalletAdapter = {
   row: GOOGLE_PAY_ROW,
-  entryAction: "confirm",
+  entryFlow: "direct",
   canFillContacts: true,
   plan(entry) {
     if (entry.wallet !== "google_pay") return undefined;
     const { sheet } = entry;
     return {
       quote: {
-        totalPrice: sheet.transaction_info.total_price,
-        currencyCode: sheet.transaction_info.currency_code,
+        totalPrice: sheet.totalPrice,
+        currencyCode: sheet.currencyCode,
       },
       gate(build) {
         // PRODUCTION needs the merchant's Google merchant id, which E3 may not carry.
-        return googleEnvironment(build) === "PRODUCTION" && !sheet.merchant_info.merchant_id
+        return walletEnvironment(build) === "PRODUCTION" && !sheet.merchantId
           ? "merchant_id_missing"
           : undefined;
       },
@@ -171,14 +162,15 @@ const googlePay: WalletAdapter = {
         return {
           payload: {
             wallet: "google_pay",
-            environment: googleEnvironment(build),
+            environment: walletEnvironment(build),
             request: buildGoogleRequest({ sheet, charge, contacts, labels, confirmation }),
           },
+          // Only what the merchant is told: Google's own per-address phone flags stay in the request.
           contacts: {
             email: contacts.email,
-            phone: contacts.billingPhone || contacts.shippingPhone,
-            billingAddress: contacts.billing,
-            shippingAddress: contacts.shipping,
+            phone: contacts.phone,
+            billingAddress: contacts.billingAddress,
+            shippingAddress: contacts.shippingAddress,
           },
         };
       },
@@ -188,11 +180,7 @@ const googlePay: WalletAdapter = {
     input.wallet === "google_pay"
       ? {
           contacts: googleContacts(input.authorization),
-          // SECURITY: the token goes to the confirm body only; the contacts go through the form engine.
-          token: markSensitive({
-            wallet: "google_pay",
-            data: revealSensitive(input.authorization).paymentMethodData,
-          }),
+          token: markSensitive({ wallet: "google_pay", data: googleToken(input.authorization) }),
         }
       : undefined,
   closesAtApproval: true,
@@ -215,31 +203,21 @@ const googlePay: WalletAdapter = {
 
 const applePay: WalletAdapter = {
   row: APPLE_PAY_ROW,
-  entryAction: "confirm",
+  entryFlow: "direct",
   canFillContacts: true,
   plan(entry) {
     if (entry.wallet !== "apple_pay") return undefined;
-    const wire = entry.paymentRequest;
+    const { sheet } = entry;
     return {
-      quote: { totalPrice: wire.total.amount, currencyCode: wire.currency_code },
-      gate() {
-        // A recurring request needs a newer session version and its own sheet items; it is not modelled, so it fails closed.
-        if (
-          wire.recurring_payment_request !== undefined &&
-          wire.recurring_payment_request !== null
-        ) {
-          return "recurring_unsupported";
-        }
-        return wire.country_code === "" || !wire.supported_networks?.length
-          ? "incomplete"
-          : undefined;
-      },
+      quote: { totalPrice: sheet.totalAmount, currencyCode: sheet.currencyCode },
+      // A recurring request needs a newer session version and its own sheet items; it is not modelled, so it fails closed.
+      gate: () => (sheet.isRecurring ? "recurring_unsupported" : undefined),
       sheet({ charge, needs, collect, labels }) {
-        const contacts = appleSheetContacts(wire, needs, collect);
+        const contacts = appleSheetContacts(sheet, needs, collect);
         return {
           payload: {
             wallet: "apple_pay",
-            request: buildAppleRequest({ wire, charge, contacts, labels }),
+            request: buildAppleRequest({ sheet, charge, contacts, labels }),
           },
           contacts,
         };
@@ -280,7 +258,7 @@ const applePay: WalletAdapter = {
 // decides), which is why a payment with tax is refused here and the confirm pins the connector of the E3 entry.
 const paypalPay: WalletAdapter = {
   row: PAYPAL_ROW,
-  entryAction: "post_session_tokens",
+  entryFlow: "order",
   canFillContacts: false,
   plan(entry) {
     if (entry.wallet !== "paypal") return undefined;
@@ -290,12 +268,11 @@ const paypalPay: WalletAdapter = {
       sheet: ({ build, currency }) => ({
         payload: {
           wallet: "paypal",
-          // The build only: nothing the page or the backend sends picks the PayPal host.
-          environment: build.build === "production" ? "PRODUCTION" : "TEST",
+          environment: walletEnvironment(build),
           clientId: entry.clientId,
           currency,
         },
-        contacts: { email: false, phone: false, billingAddress: false, shippingAddress: false },
+        contacts: NO_CONTACTS,
       }),
     };
   },
@@ -306,12 +283,12 @@ const paypalPay: WalletAdapter = {
       ? {
           contacts: markSensitive({}),
           // SECURITY: the token is the controller's own order id, never the page's copy.
-          token: markSensitive({ wallet: "paypal", data: { token: orderId } }),
+          token: markSensitive({ wallet: "paypal", data: { orderId } }),
         }
       : undefined,
   // The popup is gone at the approval: nothing waits open, so a manual hold and its deadline work as for Google.
   closesAtApproval: true,
-  readOrder: (reply) => (reply.nextAction === "confirm" ? reply.orderId : undefined),
+  readOrder: (reply) => reply.orderId,
   answer: {
     ok: () => ({ completion: { isOk: true }, keepsSheet: false }),
     error: () => ({ completion: { isOk: false }, keepsSheet: false }),

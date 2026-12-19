@@ -3,13 +3,15 @@
 import { describe, expect, it } from "vitest";
 
 import type { ApiFailure } from "../../api/map-api-failure.js";
+import type { PaymentsGateway } from "../../api/payments-gateway.js";
 import type { PaymentUpdate } from "../../api/readers/payment.js";
+import { collectedWrites } from "../../api/requests/confirm/collected-writes.js";
 import { ok, type Result } from "../../lib/result.js";
 import { spec } from "../../forms/forms.fixtures.js";
 import { markSensitive, revealSensitive } from "../../lib/sensitive.js";
 import type { ApplePayAuthorization } from "./apple-authorization.js";
 import type { GooglePayAuthorization } from "./google-authorization.js";
-import type { CollectOptions, Confirmation } from "./google-request.js";
+import type { CollectOptions, Confirmation } from "./sheet-options.js";
 import { createWalletHolds, type ResumeInput } from "./wallet-hold.js";
 import { createWalletOrder } from "./wallet-order.js";
 import type { WalletAuthorization, WalletCompletion } from "./wallet-adapters.js";
@@ -81,7 +83,7 @@ function setup(
   const { confirm, ...fixture } = createConfirmFixture(over);
   const { sheet } = googleEntry();
   const wallet = over.wallet ?? "google_pay";
-  const apple = appleEntry().paymentRequest;
+  const apple = appleEntry().sheet;
   const issued = {
     id: "sheet-1",
     wallet,
@@ -89,11 +91,8 @@ function setup(
     isValidationFailed: over.isValidationFailed ?? false,
     quote:
       wallet === "apple_pay"
-        ? { totalPrice: apple.total.amount, currencyCode: apple.currency_code }
-        : {
-            totalPrice: sheet.transaction_info.total_price,
-            currencyCode: sheet.transaction_info.currency_code,
-          },
+        ? { totalPrice: apple.totalAmount, currencyCode: apple.currencyCode }
+        : { totalPrice: sheet.totalPrice, currencyCode: sheet.currencyCode },
     charge: { minor: 6540, amount: 6540, shipping: 0, tax: 0, exponent: 2 as const },
     confirmation: over.confirmation ?? "auto",
     collect: over.collect ?? {},
@@ -633,13 +632,18 @@ describe("runWalletFlow", () => {
   describe("collect", () => {
     const paths = (form: readonly { path: readonly (string | number)[] }[] | undefined) =>
       (form ?? []).map(({ path }) => path.join(".")).sort();
+    // What the confirm builder writes into the body: the form's writes and the collected contacts the form did not write.
+    const bodyWrites = (call: Parameters<PaymentsGateway["confirmPayment"]>[0] | undefined) => [
+      ...(call?.form ?? []),
+      ...collectedWrites(call?.collected, call?.form ?? []),
+    ];
 
     it("writes the collected email and addresses even where the form lists nothing", async () => {
       const { run, confirmCalls } = setup({
         collect: { email: true, billingAddress: true, shippingAddress: true },
       });
       await run();
-      expect(paths(confirmCalls[0]?.form)).toEqual(
+      expect(paths(bodyWrites(confirmCalls[0]))).toEqual(
         [
           "email",
           "payment_method_data.billing.address.country",
@@ -653,8 +657,8 @@ describe("runWalletFlow", () => {
     it("writes nothing that was not collected, and never a customer id", async () => {
       const { run, confirmCalls } = setup({ collect: { email: true } });
       await run();
-      expect(paths(confirmCalls[0]?.form)).toEqual(["email"]);
-      expect(JSON.stringify(paths(confirmCalls[0]?.form))).not.toContain("customer");
+      expect(paths(bodyWrites(confirmCalls[0]))).toEqual(["email"]);
+      expect(JSON.stringify(paths(bodyWrites(confirmCalls[0])))).not.toContain("customer");
     });
 
     it("leaves a target the form writes to the form", async () => {
@@ -663,7 +667,7 @@ describe("runWalletFlow", () => {
         fieldSpecs: [spec("billing.address.line1")],
       });
       await run();
-      const writes = confirmCalls[0]?.form ?? [];
+      const writes = bodyWrites(confirmCalls[0]);
       expect(
         writes.filter(({ path }) => path.join(".").endsWith("billing.address.line1")),
       ).toHaveLength(1);
@@ -674,6 +678,7 @@ describe("runWalletFlow", () => {
       const { run, confirmCalls } = setup();
       await run();
       expect(confirmCalls[0]?.form).toBeUndefined();
+      expect(bodyWrites(confirmCalls[0])).toEqual([]);
     });
   });
 });
@@ -761,10 +766,10 @@ describe("runWalletFlow with a sheet that stays open (Apple Pay)", () => {
       collect: { email: true, billingAddress: true, shippingAddress: true },
     });
     await run();
-    const writes = (confirmCalls[0]?.form ?? []).map(({ path, value }) => [
-      path.join("."),
-      value.reveal(),
-    ]);
+    const writes = [
+      ...(confirmCalls[0]?.form ?? []),
+      ...collectedWrites(confirmCalls[0]?.collected, confirmCalls[0]?.form ?? []),
+    ].map(({ path, value }) => [path.join("."), value.reveal()]);
     expect(writes).toEqual(
       expect.arrayContaining([
         ["email", "sentinel.jane@example.test"],

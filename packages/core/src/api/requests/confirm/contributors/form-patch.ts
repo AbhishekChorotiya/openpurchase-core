@@ -1,6 +1,8 @@
-// Confirm request contributor: the billing, shipping, email and document values collected by the form engine.
+// Confirm request contributor: the billing, shipping, email and document values collected by the form engine, and the
+// sheet's contacts the merchant's `collect` asked for.
 import { type FormWrite } from "../../../../forms/types.js";
 import { isAllowedWritePath } from "../../../../forms/write-path.js";
+import { collectedWrites } from "../collected-writes.js";
 import type { ConfirmMethodInput } from "../confirm-request-input.js";
 import type { ConfirmContributor } from "./contributor.js";
 
@@ -58,8 +60,9 @@ export const formPatchContributor: ConfirmContributor = {
   name: "formPatch",
   mergeKeys: ["payment_method_data"],
   build({ input }) {
-    const writes = input.form;
-    if (writes === undefined || writes.length === 0) return undefined;
+    const written = input.form ?? [];
+    const writes = [...written, ...collectedWrites(input.collected, written)];
+    if (writes.length === 0) return undefined;
     const hasEmail = input.intent.hasEmail === true;
     const body: Record<string, unknown> = {};
     for (const write of writes) {

@@ -773,7 +773,7 @@ describe("runConfirm", () => {
           now: () => 0,
           setTimeout: (callback, ms) => timers.push({ ms, callback, isCleared: false }) - 1,
           clearTimeout: (handle) => {
-            const timer = timers[handle as number];
+            const timer = typeof handle === "number" ? timers[handle] : undefined;
             if (timer !== undefined) timer.isCleared = true;
           },
         },

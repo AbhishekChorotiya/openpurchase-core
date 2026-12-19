@@ -71,6 +71,52 @@ describe("wallet adapters", () => {
       expect(noMerchant?.gate(TEST)).toBeUndefined();
     });
 
+    it("reports only the four asked contacts, not Google's per-address phone flags", () => {
+      const built = plan?.sheet(
+        sheetInput({ needs: new Set(["billingPhone", "shippingPhone"]), collect: { email: true } }),
+      );
+      expect(built?.contacts).toStrictEqual({
+        email: true,
+        phone: true,
+        billingAddress: true,
+        shippingAddress: true,
+      });
+    });
+
+    it("turns the authorization into contacts and a token that keeps no contact", () => {
+      const opened = adapter.open({
+        wallet: "google_pay",
+        authorization: markSensitive({
+          paymentMethodData: {
+            type: "CARD",
+            description: "Visa •••• 1111",
+            info: {
+              cardNetwork: "VISA",
+              cardDetails: "1111",
+              cardFundingSource: "CREDIT",
+              billingAddress: { name: "Jane Doe", address1: "1 Main St" },
+            },
+            tokenizationData: { type: "PAYMENT_GATEWAY", token: "tok_SENTINEL" },
+          },
+          email: "a@example.test",
+        }),
+      });
+      if (opened === undefined) throw new Error("expected the Google authorization to open");
+      const contacts = revealSensitive(opened.contacts);
+      expect(contacts).toMatchObject({ email: "a@example.test", billing: { line1: "1 Main St" } });
+      expect(JSON.stringify(contacts)).not.toContain("tok_SENTINEL");
+      expect(revealSensitive(opened.token)).toEqual({
+        wallet: "google_pay",
+        data: {
+          type: "CARD",
+          description: "Visa •••• 1111",
+          info: { cardNetwork: "VISA", cardDetails: "1111", cardFundingSource: "CREDIT" },
+          tokenizationData: { type: "PAYMENT_GATEWAY", token: "tok_SENTINEL" },
+        },
+      });
+      expect(JSON.stringify(revealSensitive(opened.token))).not.toContain("1 Main St");
+    });
+
     it("closes its sheet at the approval and keeps it open only for a declined card", () => {
       expect(adapter.closesAtApproval).toBe(true);
       const { answer } = adapter;
@@ -109,30 +155,11 @@ describe("wallet adapters", () => {
       });
     });
 
-    it("fails closed on a recurring request, and ignores the backend's null for it", () => {
-      const withRecurring = (recurring: unknown) =>
-        adapter
-          .plan(
-            appleEntry({
-              payment_request_data: {
-                ...appleEntry().paymentRequest,
-                recurring_payment_request: recurring,
-              },
-            }),
-          )
-          ?.gate(TEST);
-      expect(withRecurring({ payment_description: "x" })).toBe("recurring_unsupported");
-      expect(withRecurring(null)).toBeUndefined();
-    });
-
-    it.each([
-      ["no country", { country_code: "" }],
-      ["no networks", { supported_networks: [] }],
-    ])("fails closed on an entry with %s", (...[, extra]) => {
-      const entry = appleEntry({
-        payment_request_data: { ...appleEntry().paymentRequest, ...extra },
-      });
-      expect(adapter.plan(entry)?.gate(TEST)).toBe("incomplete");
+    it("fails closed on a recurring request", () => {
+      const entry = appleEntry();
+      const recurring = { ...entry, sheet: { ...entry.sheet, isRecurring: true } };
+      expect(adapter.plan(recurring)?.gate(TEST)).toBe("recurring_unsupported");
+      expect(plan?.gate(TEST)).toBeUndefined();
     });
 
     it("keeps its sheet open until the payment ends, and closes it on every answer", () => {
@@ -191,7 +218,7 @@ describe("wallet adapters", () => {
 
     it("runs from the entry that asks for an order, and reads only its own", () => {
       expect(adapter.row).toBe(PAYPAL_ROW);
-      expect(adapter.entryAction).toBe("post_session_tokens");
+      expect(adapter.entryFlow).toBe("order");
       expect(adapter.plan(googleEntry())).toBeUndefined();
       expect(WALLET_ADAPTERS.google_pay.plan(paypalEntry())).toBeUndefined();
     });
@@ -217,13 +244,13 @@ describe("wallet adapters", () => {
         billingAddress: false,
         shippingAddress: false,
       });
-      // The publishable key does not pick the PayPal host: the build does.
+      // The same rule as every wallet: the build and a production key.
       expect(
         plan?.sheet(sheetInput({ build: { build: "production", publishableKey: "pk_snd_1" } }))
           .payload,
-      ).toMatchObject({ environment: "PRODUCTION" });
-      expect(plan?.sheet(sheetInput({ build: TEST })).payload).toMatchObject({
-        environment: "TEST",
+      ).toMatchObject({ environment: "TEST" });
+      expect(plan?.sheet(sheetInput({ build: PRODUCTION })).payload).toMatchObject({
+        environment: "PRODUCTION",
       });
       expect(adapter.canFillContacts).toBe(false);
     });
@@ -233,7 +260,7 @@ describe("wallet adapters", () => {
       if (opened === undefined) throw new Error("expected the PayPal authorization to open");
       expect(revealSensitive(opened.token)).toEqual({
         wallet: "paypal",
-        data: { token: "ORDER_1" },
+        data: { orderId: "ORDER_1" },
       });
       expect(revealSensitive(opened.contacts)).toEqual({});
     });
@@ -256,12 +283,10 @@ describe("wallet adapters", () => {
       ).toBeUndefined();
     });
 
-    it("reads an order only from an answer that tells the page to confirm", () => {
+    it("reads an order only from an answer that carries one", () => {
       const read = adapter.readOrder;
       expect(read?.(ORDER_REPLY)).toBe("ORDER_1");
-      expect(read?.({ status: "requires_confirmation", nextAction: "confirm" })).toBeUndefined();
-      expect(read?.({ status: "requires_confirmation", orderId: "ORDER_1" })).toBeUndefined();
-      expect(read?.({ ...ORDER_REPLY, nextAction: "complete_authorize" })).toBeUndefined();
+      expect(read?.({ status: "requires_confirmation" })).toBeUndefined();
       expect(WALLET_ADAPTERS.google_pay.readOrder).toBeUndefined();
       expect(WALLET_ADAPTERS.apple_pay.readOrder).toBeUndefined();
     });

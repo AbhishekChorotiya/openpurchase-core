@@ -1,65 +1,44 @@
 // Builds Google's `PaymentDataRequest` from the E3 entry and the charge total. Pure: the host only calls
 // `loadPaymentData(request)` with what it is given and never changes a value of it.
-import type { GooglePaySheetWire } from "../../api/readers/session-tokens.js";
+import type { GooglePayMethod, GooglePaySheet } from "../../api/readers/session-tokens.js";
 import { type ChargeTotal, priceOf } from "./charge-total.js";
+import type { AskedContacts, CollectOptions, Confirmation, SheetLabels } from "./sheet-options.js";
 import type { ContactNeed } from "./wallet-contacts.js";
 
 // The sheet's contact fields: what the server flags, the form's required fields and the merchant's `collect` ask for.
-export interface SheetContacts {
-  readonly email: boolean;
-  readonly billing: boolean;
+// Google's phone belongs to an address, so it also says which address carries it.
+export interface GoogleSheetContacts extends AskedContacts {
   readonly billingPhone: boolean;
-  readonly shipping: boolean;
   readonly shippingPhone: boolean;
 }
 
-// The merchant's `collect` option of the express element. There is no phone key: the backend's phone format is not
-// verified, so a phone is asked for only where the server's flags or the form need it.
-export interface CollectOptions {
-  readonly email?: boolean;
-  readonly billingAddress?: boolean;
-  readonly shippingAddress?: boolean;
-}
-
-// Whether the sheet pays at once (`auto`, the authorization callback answers inside the sheet) or closes and leaves the
-// token to the merchant's confirm (`manual`).
-export type Confirmation = "auto" | "manual";
-
-// Customer-facing texts of the sheet, in the session locale (the controller's catalog).
-export interface SheetLabels {
-  readonly total: string;
-  readonly subtotal: string;
-  readonly shipping: string;
-  readonly tax: string;
-}
-
 export function sheetContacts(
-  sheet: GooglePaySheetWire,
+  sheet: GooglePaySheet,
   needs: ReadonlySet<ContactNeed>,
   collect: CollectOptions,
-): SheetContacts {
-  const methods = sheet.allowed_payment_methods.map((method) => method.parameters);
+): GoogleSheetContacts {
+  const methods = sheet.allowedPaymentMethods;
   const hasBillingPhone =
-    needs.has("billingPhone") ||
-    methods.some((parameters) => parameters.billing_address_parameters?.phone_number_required);
+    needs.has("billingPhone") || methods.some((method) => method.isBillingPhoneRequired);
   const hasShipping =
     needs.has("shippingPhone") ||
     needs.has("shipping") ||
     collect.shippingAddress === true ||
-    sheet.shipping_address_required;
+    sheet.isShippingAddressRequired;
+  const hasShippingPhone =
+    hasShipping && (needs.has("shippingPhone") || sheet.isShippingPhoneRequired);
   return {
-    email: needs.has("email") || collect.email === true || sheet.email_required,
+    email: needs.has("email") || collect.email === true || sheet.isEmailRequired,
+    phone: hasBillingPhone || hasShippingPhone,
     // A phone number is a part of the billing address in Google's sheet.
-    billing:
+    billingAddress:
       hasBillingPhone ||
       needs.has("billing") ||
       collect.billingAddress === true ||
-      methods.some((parameters) => parameters.billing_address_required === true),
+      methods.some((method) => method.billingAddressRequired === true),
     billingPhone: hasBillingPhone,
-    shipping: hasShipping,
-    shippingPhone:
-      hasShipping &&
-      (needs.has("shippingPhone") || sheet.shipping_address_parameters.phone_number_required),
+    shippingAddress: hasShipping,
+    shippingPhone: hasShippingPhone,
   };
 }
 
@@ -89,40 +68,29 @@ export interface GooglePayRequest {
   readonly shippingAddressParameters?: { readonly phoneNumberRequired: boolean };
 }
 
-// An optional wire value as a key of Google's object; the backend's null (an absent optional) is left out, as Google does not take it.
-const given = <V>(key: string, value: V | null | undefined): Record<string, V> =>
-  value === null || value === undefined ? {} : { [key]: value };
-
-// Google's `allowedPaymentMethods` entry, key by key. The billing address parameters come from `contacts`, which already
-// reads the server's own flags.
-function toGoogleMethod(
-  method: GooglePaySheetWire["allowed_payment_methods"][number],
-  contacts: SheetContacts,
-) {
-  const { parameters, tokenization_specification: tokenization } = method;
-  const gateway = tokenization.parameters;
+// Google's `allowedPaymentMethods` entry. The billing address parameters come from `contacts`, which already reads the
+// server's own flags.
+function toGoogleMethod(method: GooglePayMethod, contacts: GoogleSheetContacts) {
   return {
     type: method.type,
     parameters: {
-      allowedAuthMethods: parameters.allowed_auth_methods,
-      allowedCardNetworks: parameters.allowed_card_networks,
-      ...given("billingAddressRequired", parameters.billing_address_required),
-      ...given("assuranceDetailsRequired", parameters.assurance_details_required),
-      ...given("allowCreditCards", parameters.allow_credit_cards),
-      ...(contacts.billing && {
+      allowedAuthMethods: method.allowedAuthMethods,
+      allowedCardNetworks: method.allowedCardNetworks,
+      ...(method.billingAddressRequired !== undefined && {
+        billingAddressRequired: method.billingAddressRequired,
+      }),
+      ...(method.assuranceDetailsRequired !== undefined && {
+        assuranceDetailsRequired: method.assuranceDetailsRequired,
+      }),
+      ...(method.allowCreditCards !== undefined && { allowCreditCards: method.allowCreditCards }),
+      ...(contacts.billingAddress && {
         billingAddressRequired: true,
         billingAddressParameters: { format: "FULL", phoneNumberRequired: contacts.billingPhone },
       }),
     },
     tokenizationSpecification: {
-      type: tokenization.type,
-      parameters: {
-        ...given("gateway", gateway.gateway),
-        ...given("gatewayMerchantId", gateway.gateway_merchant_id),
-        ...given("stripe:version", gateway["stripe:version"]),
-        ...given("stripe:publishableKey", gateway["stripe:publishableKey"]),
-        ...given("protocolVersion", gateway.protocol_version),
-      },
+      type: method.tokenizationType,
+      parameters: method.tokenizationParameters,
     },
   };
 }
@@ -130,9 +98,9 @@ function toGoogleMethod(
 type DisplayItem = GooglePayRequest["transactionInfo"]["displayItems"][number];
 
 export function buildGoogleRequest(input: {
-  readonly sheet: GooglePaySheetWire;
+  readonly sheet: GooglePaySheet;
   readonly charge: ChargeTotal;
-  readonly contacts: SheetContacts;
+  readonly contacts: GoogleSheetContacts;
   readonly labels: SheetLabels;
   readonly confirmation: Confirmation;
 }): GooglePayRequest {
@@ -143,19 +111,18 @@ export function buildGoogleRequest(input: {
     price: priceOf(charge, minor),
     status: "FINAL",
   });
-  const { merchant_id: merchantId, merchant_name: merchantName } = sheet.merchant_info;
-  const transaction = sheet.transaction_info;
+  const { merchantId, merchantName } = sheet;
   return {
     apiVersion: 2,
     apiVersionMinor: 0,
-    allowedPaymentMethods: sheet.allowed_payment_methods.map((method) =>
+    allowedPaymentMethods: sheet.allowedPaymentMethods.map((method) =>
       toGoogleMethod(method, contacts),
     ),
     merchantInfo: { merchantName, ...(merchantId && { merchantId }) },
     transactionInfo: {
       // The backend sends an empty string when the payment has no country; Google takes none better than a blank one.
-      ...(transaction.country_code && { countryCode: transaction.country_code }),
-      currencyCode: transaction.currency_code,
+      ...(sheet.countryCode && { countryCode: sheet.countryCode }),
+      currencyCode: sheet.currencyCode,
       totalPriceStatus: "FINAL",
       totalPrice: priceOf(charge, charge.minor),
       totalPriceLabel: labels.total,
@@ -168,19 +135,9 @@ export function buildGoogleRequest(input: {
     },
     callbackIntents: confirmation === "manual" ? [] : ["PAYMENT_AUTHORIZATION"],
     ...(contacts.email && { emailRequired: true }),
-    ...(contacts.shipping && {
+    ...(contacts.shippingAddress && {
       shippingAddressRequired: true,
       shippingAddressParameters: { phoneNumberRequired: contacts.shippingPhone },
     }),
   };
-}
-
-// PRODUCTION needs the build to say so and a production key; anything else is TEST (m3 decision 8).
-export function googleEnvironment(input: {
-  readonly build: "production" | "test";
-  readonly publishableKey: string;
-}): "PRODUCTION" | "TEST" {
-  return input.build === "production" && input.publishableKey.startsWith("pk_prd_")
-    ? "PRODUCTION"
-    : "TEST";
 }

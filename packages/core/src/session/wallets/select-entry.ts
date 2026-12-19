@@ -2,6 +2,7 @@
 // the first usable one, so the same response always gives the same connector. There is no fail-over to a second one.
 import type {
   SessionTokenEntry,
+  SessionTokenFlow,
   SessionTokens,
   SessionTokenUnavailableReason,
 } from "../../api/readers/session-tokens.js";
@@ -11,14 +12,14 @@ export type EntrySelection =
   | { readonly entry: SessionTokenEntry; readonly candidates: number }
   | { readonly reason: SessionTokenUnavailableReason | "no_entry" };
 
-// `action` is the next action the wallet's adapter runs from; an entry with another one is not a candidate.
+// `flow` is the one the wallet's adapter runs from; an entry with another one is not a candidate.
 export function selectEntry(
   tokens: SessionTokens,
   wallet: SupportedWallet,
-  action: SessionTokenEntry["nextAction"],
+  flow: SessionTokenFlow,
 ): EntrySelection {
   const candidates = tokens.entries.filter(
-    (entry) => entry.wallet === wallet && entry.nextAction === action && entry.connector !== "",
+    (entry) => entry.wallet === wallet && entry.flow === flow && entry.connector !== "",
   );
   const [entry] = candidates;
   if (entry !== undefined) return { entry, candidates: candidates.length };

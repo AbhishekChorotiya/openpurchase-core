@@ -24,7 +24,12 @@ const output = resolve(
 
 const recorded = JSON.parse(readFileSync(input, "utf8"));
 const body = recorded.body ?? recorded;
-const { raw_configs: raw, context_used: used, payment_methods: methods, account_config } = body;
+const {
+  raw_configs: raw,
+  context_used: used,
+  payment_methods: methods,
+  account_config: accountConfig,
+} = body;
 
 const KEPT_BASES = ["billing.", "shipping.", "email.", "customer.", "description.", "card."];
 const PREFIX = "dynamic_fields.";
@@ -60,7 +65,7 @@ for (const context of raw.contexts.filter(isCardContext)) {
 }
 
 const trimmed = {
-  account_config,
+  account_config: accountConfig,
   context_used: used,
   payment_methods: methods.filter((entry) => entry.payment_method === "card"),
   raw_configs: {

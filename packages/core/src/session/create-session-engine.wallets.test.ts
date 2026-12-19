@@ -10,7 +10,7 @@ import { createSessionEngine, type SessionEngine } from "./create-session-engine
 import { SDK_CONFIG_BODY } from "./sdk-config.fixtures.js";
 import type { ApplePayAuthorization } from "./wallets/apple-authorization.js";
 import type { GooglePayAuthorization } from "./wallets/google-authorization.js";
-import type { SheetOptions } from "./wallets/create-wallets.js";
+import type { SheetOptions } from "./wallets/wallet-sheet.js";
 import { fakeClock, flush } from "./wallets/wallets.fixtures.js";
 
 const API = "https://api.example.test";

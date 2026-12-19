@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import fixture from "../field-config/superposition/sdk-config-card.fixtures.json" with { type: "json" };
 import { METHOD_ROWS } from "../api/methods/registry.js";
 import { revealSensitive } from "../lib/sensitive.js";
+import { readPaymentMethodList } from "../api/readers/payment-method-list.js";
 import { createFormApi } from "./form-api.js";
 import { e1Body, e2Body, json, startEngine } from "./forms.fixtures.js";
 
@@ -229,11 +230,8 @@ describe("formProjection of a method", () => {
   const withIdeal = (): ReturnType<typeof json> => {
     const body = e1Body();
     return json(200, {
-      ...(body as object),
-      payment_methods_enabled: [
-        ...(body as { payment_methods_enabled: object[] }).payment_methods_enabled,
-        ideal,
-      ],
+      ...body,
+      payment_methods_enabled: [...body.payment_methods_enabled, ideal],
     });
   };
   const method = (type: string, category: string) => ({ mode: "method", type, category }) as const;
@@ -369,7 +367,7 @@ describe("formProjection", () => {
 describe("non-card methods", () => {
   const rows = METHOD_ROWS.map((row) => [row.type, row] as const);
   const withMethods = (): ReturnType<typeof json> => {
-    const body = e1Body() as { payment_methods_enabled: object[] };
+    const body = e1Body();
     return json(200, {
       ...body,
       payment_methods_enabled: [
@@ -462,6 +460,22 @@ describe("non-card methods", () => {
 });
 
 describe("the saved card's type", () => {
+  const body = e1Body({}, [saved]);
+  const list = readPaymentMethodList(
+    {
+      ...body,
+      payment_methods_enabled: [
+        ...body.payment_methods_enabled,
+        ...METHOD_ROWS.map((row) => ({
+          payment_method: row.category,
+          payment_method_type: row.type,
+          customer_acceptance_support: "unsupported",
+        })),
+      ],
+    },
+    () => undefined,
+    0,
+  );
   const compiledWith = async (type: string): Promise<unknown> => {
     let seen: unknown;
     const api = createFormApi({
@@ -472,13 +486,7 @@ describe("the saved card's type", () => {
         },
       },
       slot: { state: () => ({ status: "pending" }) },
-      getList: () =>
-        ({
-          paymentMethods: [{ type, category: type }],
-          savedPaymentMethods: [{ id: "token_1" }],
-          savedWireTypes: new Map([["token_1", "credit"]]),
-          payment: {},
-        }) as never,
+      getList: () => list,
       state: () => "ready",
       logger: { log: () => undefined, flush: () => undefined, destroy: () => undefined },
     });

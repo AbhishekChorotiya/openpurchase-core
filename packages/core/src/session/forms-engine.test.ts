@@ -208,12 +208,12 @@ describe("createFormsEngine", () => {
     await engine.compile(request());
     const diagnostics = logs.find((record) => record.name === "forms.cac_diagnostics");
     expect(diagnostics?.attributes).toEqual({
-      unsupported_conditions: expect.any(Number) as number,
+      unsupported_conditions: expect.any(Number) as unknown,
       non_regular_dimensions: 0,
-      options_conflicts: expect.any(Number) as number,
-      dropped_countries: expect.any(Number) as number,
-      dropped_regexes: expect.any(Number) as number,
-      rejected_targets: expect.any(Number) as number,
+      options_conflicts: expect.any(Number) as unknown,
+      dropped_countries: expect.any(Number) as unknown,
+      dropped_regexes: expect.any(Number) as unknown,
+      rejected_targets: expect.any(Number) as unknown,
     });
   });
 

@@ -18,9 +18,9 @@ import { safe } from "../../telemetry/safe-string.js";
 import type { ConfirmResult } from "../../public/payment-session.js";
 import { type ConfirmDeps, runConfirm, type WalletConfirm } from "../confirm.js";
 import { type ChargeQuote, type ChargeTotal, chargeTotal } from "./charge-total.js";
-import { collectedWrites } from "./collected-writes.js";
+import { collectedContacts } from "./collected-contacts.js";
 import { contactFormValues } from "./wallet-contacts.js";
-import type { CollectOptions, Confirmation } from "./google-request.js";
+import type { CollectOptions, Confirmation } from "./sheet-options.js";
 import {
   type SheetAnswer,
   type SupportedWallet,
@@ -232,7 +232,7 @@ export async function runWalletFlow(
     onActionRequired: () => {
       reply(answer.onActionRequired());
     },
-    collected: (written) => collectedWrites(values, issued.collect, written),
+    collected: collectedContacts(values, issued.collect),
   };
 
   port.flow("started");

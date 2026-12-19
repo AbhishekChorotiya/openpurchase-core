@@ -5,17 +5,22 @@ export { CONTRACT } from "./contract.js";
 export { type Credential, type CredentialInput, parseCredential } from "./credential.js";
 export { createV1Gateway, type PaymentsGateway } from "./payments-gateway.js";
 export type { PaymentUpdate } from "./readers/payment.js";
-export type {
-  ApplePaySessionTokenEntry,
-  GooglePaySessionTokenEntry,
-  GooglePaySheetWire,
-  PaypalSessionTokenEntry,
-  PostSessionTokens,
-  SessionTokenEntry,
-  SessionTokens,
-  SessionTokenUnavailableReason,
-  SessionTokenWallet,
-  UnavailableSessionToken,
+export {
+  type AppleMerchantSession,
+  type ApplePaySessionTokenEntry,
+  type ApplePaySheet,
+  type GooglePayMethod,
+  type GooglePaySessionTokenEntry,
+  type GooglePaySheet,
+  type PaypalSessionTokenEntry,
+  type PostSessionTokens,
+  readSessionTokens,
+  type SessionTokenEntry,
+  type SessionTokenFlow,
+  type SessionTokens,
+  type SessionTokenUnavailableReason,
+  type SessionTokenWallet,
+  type UnavailableSessionToken,
 } from "./readers/session-tokens.js";
 export {
   type HiddenIframeInvoke,

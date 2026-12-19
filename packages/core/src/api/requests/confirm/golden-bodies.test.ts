@@ -80,7 +80,7 @@ const PAYPAL: ConfirmMethodInput = {
   kind: "wallet",
   row: PAYPAL_ROW,
   connector: "paypal",
-  payment: markSensitive({ wallet: "paypal", data: { token: "ORDER_1" } }),
+  payment: markSensitive({ wallet: "paypal", data: { orderId: "ORDER_1" } }),
 };
 
 const PLAIN: ConfirmIntentInput = {

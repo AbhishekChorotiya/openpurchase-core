@@ -64,7 +64,6 @@ export function paypalEntry(over: object = {}): PaypalSessionTokenEntry {
 // E9's answer for a PayPal order: the order id and the action that tells the page to confirm.
 export const ORDER_REPLY: PostSessionTokens = {
   status: "requires_confirmation",
-  nextAction: "confirm",
   orderId: "ORDER_1",
 };
 

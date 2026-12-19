@@ -424,7 +424,7 @@ describe("postSessionTokens (E9)", () => {
 
     expect(result).toEqual({
       ok: true,
-      value: { status: "requires_confirmation", nextAction: "confirm", orderId: "ORDER-1" },
+      value: { status: "requires_confirmation", orderId: "ORDER-1" },
     });
     expect(requests).toHaveLength(1);
     expect(requests[0]).toMatchObject({

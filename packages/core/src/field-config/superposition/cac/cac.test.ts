@@ -3,14 +3,13 @@ import { describe, expect, it } from "vitest";
 
 import type { RawCacConfig } from "../types.js";
 import { compileCac } from "./compile.js";
-import { evaluateCac } from "./evaluate.js";
+import { type CacContext, evaluateCac } from "./evaluate.js";
 
 const REQUIRED = "dynamic_fields.billing.address.city._is_required";
 const LABEL = "dynamic_fields.billing.address.city._label";
 
-function raw(
-  partial: Omit<Partial<RawCacConfig>, "contexts"> & { contexts: unknown[] },
-): RawCacConfig {
+// Fields are `unknown` so tests can hand the compiler malformed input.
+function raw(partial: { [Field in keyof RawCacConfig]?: unknown }): RawCacConfig {
   return {
     overrides: {},
     default_configs: { [REQUIRED]: false, [LABEL]: "City" },
@@ -19,8 +18,8 @@ function raw(
   } as RawCacConfig;
 }
 
-const required = (config: RawCacConfig, ctx: Record<string, string | boolean | number>) =>
-  evaluateCac(compileCac(config), ctx).get("billing.address.city", "_is_required");
+const required = (config: RawCacConfig, ctx: Readonly<Record<string, unknown>>) =>
+  evaluateCac(compileCac(config), ctx as CacContext).get("billing.address.city", "_is_required");
 
 describe("compileCac", () => {
   it("splits keys on the last ._ and ignores checkout_sdk keys", () => {
@@ -79,9 +78,7 @@ describe("compileCac", () => {
   });
 
   it("tolerates garbage input without throwing", () => {
-    const garbage = JSON.parse(
-      '{"contexts":1,"overrides":2,"default_configs":3,"dimensionEnums":4}',
-    ) as RawCacConfig;
+    const garbage = raw({ contexts: 1, overrides: 2, default_configs: 3, dimensionEnums: 4 });
     expect(() => compileCac(garbage)).not.toThrow();
   });
 });
@@ -184,8 +181,7 @@ describe("evaluateCac", () => {
       overrides,
     });
     expect(required(config, { country: "US" })).toBe(false);
-    const arrayValue = JSON.parse('{"country":["US"]}') as Record<string, string>;
-    expect(required(config, arrayValue)).toBe(false);
+    expect(required(config, { country: ["US"] })).toBe(false);
   });
 
   it("does not leak between evaluations and ignores prototype keys", () => {

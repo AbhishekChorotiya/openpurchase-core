@@ -17,9 +17,11 @@ export default [
   ...createConfig({ tsconfigRootDir: import.meta.dirname }),
   { files: ["src/**/*.ts"], ...platformNeutral },
   {
-    // Anti-corruption layer: only `src/api` knows the backend's wire format.
+    // Anti-corruption layer: only the code that reads or writes the backend's format (`api/wire`, the readers, the request
+    // builders and the method registries) knows the wire types. Everything else, the rest of `api` included, takes the SDK's
+    // own types: the reader maps, so no `*Wire` name, whether through the path or re-exported, goes past it (doc 28 §2).
     files: ["src/**/*.ts"],
-    ignores: ["src/api/**"],
+    ignores: ["src/api/{wire,readers,requests,methods}/**"],
     rules: {
       "no-restricted-imports": [
         "error",
@@ -27,7 +29,14 @@ export default [
           patterns: [
             {
               group: ["**/api/wire", "**/api/wire/*"],
-              message: "Only src/api may use wire types; use domain types (doc 28 §2).",
+              message:
+                "Only the readers and request builders use wire types; use SDK types (doc 28 §2).",
+            },
+            {
+              group: ["./**", "../**"],
+              importNamePattern: "Wire$",
+              message:
+                "A `*Wire` type is the backend's shape: read it in api/readers, never use it here (doc 28 §2).",
             },
           ],
         },

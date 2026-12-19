@@ -64,8 +64,9 @@ describe("isAllowedWritePath", () => {
   });
 
   it("rejects segments that are neither strings nor numbers", () => {
-    const withNull = JSON.parse('["shipping",null]') as (string | number)[];
-    const withObject = JSON.parse('["shipping",{}]') as (string | number)[];
+    // The runtime checks segments the type already forbids.
+    const withNull = ["shipping", null] as (string | number)[];
+    const withObject = ["shipping", {}] as (string | number)[];
     expect(isAllowedWritePath(withNull, NO_EMAIL)).toBe(false);
     expect(isAllowedWritePath(withObject, NO_EMAIL)).toBe(false);
   });

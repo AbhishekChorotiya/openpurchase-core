@@ -54,9 +54,9 @@ describe("readIntentPrefill", () => {
   });
 
   it("ignores odd and prototype keys", () => {
-    const billing = JSON.parse(
+    const billing: unknown = JSON.parse(
       '{"__proto__":{"x":"v"},"constructor":"v","a.b":"v","address":{"prototype":"v","city":"ok"}}',
-    ) as unknown;
+    );
     const prefill = readIntentPrefill(intent({ billing }));
     expect(prefill.size).toBe(1);
     expect(prefill.has("billing.address.city")).toBe(true);

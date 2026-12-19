@@ -12,7 +12,10 @@ Our ESLint rules (`eslint-plugin-openpurchase` in doc 20 §2). `@repo/eslint-con
 | `no-eslint-directives`             | yes              | Every ESLint directive comment: `eslint-disable`, `-line`, `-next-line`, `eslint-enable`, `/* eslint rule: … */`, `/* global */`, `/* exported */` (ADR-043)                                             |
 | `no-fixture-import`                | yes              | An import or re-export of a `*.fixtures.*` module (`./sdk-config.fixtures.js`, `./x.fixtures.json`) from any file that is not a `*.test.*`, `*.stories.*` or `*.fixtures.*` file                         |
 | `no-double-assertion`              | yes              | `x as unknown as T`, also through `any`, `never`, `object`, `{}`, `satisfies`, and `<T><unknown>x` (ADR-043)                                                                                             |
+| `no-unsound-assertion`             | yes              | `as never`, `as any`, and an assertion on a value typed `unknown` or `any` (parse it instead, ADR-043)                                                                                                   |
 | `navigation-only-in-loader`        | no               | `location.assign` / `replace`, `location = …`, `location.href = …`, `window.open` outside `allowedFiles`. Turn it on for code that runs in SDK frames                                                    |
+
+`no-html-sinks` takes `{ allowedSinks: ["htmlProperty"] }`: the listed sink may be used in the matching files and every other sink stays banned (tests assign `innerHTML` to hydrate server output).
 
 `message-listener-requires-helper` and `navigation-only-in-loader` take `{ allowedFiles: string[] }`. Each entry is a glob; a relative glob matches the end of the file path (`src/shared/protocol/**` means `**/src/shared/protocol/**`). Example from `apps/sdk/eslint.config.js` in the web SDK:
 

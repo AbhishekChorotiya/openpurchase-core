@@ -33,6 +33,10 @@ import {
 import type { ContractReporter } from "./tolerant.js";
 import type { ConfirmRequestInput } from "./requests/confirm/confirm-request-input.js";
 import { buildConfirmRequest } from "./requests/confirm/build-confirm-request.js";
+import {
+  buildPostSessionTokensRequest,
+  buildSessionTokensRequest,
+} from "./requests/session-tokens-request.js";
 
 // Marks a confirm sent by the SDK (as opposed to a merchant server).
 const CONFIRM_SOURCE_HEADER = "X-Payment-Confirm-Source";
@@ -199,7 +203,7 @@ export function createV1Gateway(config: PaymentsGatewayConfig): PaymentsGateway 
             "sessionTokens",
             {},
             {
-              body: { payment_id: credential.paymentId, wallets },
+              body: buildSessionTokensRequest(credential.paymentId, wallets),
               headers: walletHeaders,
               signal,
             },
@@ -211,7 +215,7 @@ export function createV1Gateway(config: PaymentsGatewayConfig): PaymentsGateway 
       return call(
         () =>
           client.send("postSessionTokens", paymentParams, {
-            body: { payment_method_type: wallet, payment_method: "wallet" },
+            body: buildPostSessionTokensRequest(wallet),
             headers: walletHeaders,
             signal,
           }),

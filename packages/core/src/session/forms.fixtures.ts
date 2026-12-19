@@ -1,6 +1,8 @@
 // Test harness: a real session engine over a fake HttpPort with the recorded (trimmed) E2 config. Not shipped; only
 // `*.test.ts` files import it.
 // The recorded fixture is test data of the forms layer, not part of its public surface.
+import * as z from "zod/mini";
+
 import fixture from "../field-config/superposition/sdk-config-card.fixtures.json" with { type: "json" };
 import { markSensitive } from "../lib/sensitive.js";
 import { ok } from "../lib/result.js";
@@ -28,7 +30,13 @@ const NETWORKS = [
   "CartesBancaires",
 ];
 
-export function e1Body(intent: object = {}, saved: unknown[] = []): unknown {
+interface E1Body {
+  readonly payment_methods_enabled: readonly object[];
+  readonly customer_payment_methods: readonly unknown[];
+  readonly intent_data: object;
+}
+
+export function e1Body(intent: object = {}, saved: unknown[] = []): E1Body {
   return {
     payment_methods_enabled: ["credit", "debit"].map((type) => ({
       payment_method: "card",
@@ -167,9 +175,11 @@ function defaultE1(): HttpResponse {
   return json(200, e1Body());
 }
 
+const bodySchema = z.record(z.string(), z.unknown());
+
 /** The E4 request bodies (everything that is not a GET). */
 export function confirmBodies(requests: readonly HttpRequest[]): Record<string, unknown>[] {
   return requests
     .filter((request) => request.method !== "GET")
-    .map((request) => JSON.parse(String(request.body)) as Record<string, unknown>);
+    .map((request) => bodySchema.parse(JSON.parse(String(request.body))));
 }

@@ -20,12 +20,22 @@ export const noHtmlSinks = createRule({
       functionConstructor: "Do not use the Function constructor (doc 09).",
       stringTimer: "Pass a function to {{name}}, not a string (doc 09).",
     },
-    schema: [],
+    schema: [
+      {
+        type: "object",
+        properties: {
+          // Message ids of the sinks a file may use; every other sink stays banned there.
+          allowedSinks: { type: "array", items: { enum: ["htmlProperty"] } },
+        },
+        additionalProperties: false,
+      },
+    ],
+    defaultOptions: [{ allowedSinks: [] }],
   },
-  create(context) {
+  create(context, [{ allowedSinks = [] }]) {
     return {
       AssignmentExpression(node) {
-        if (node.left.type !== "MemberExpression") return;
+        if (node.left.type !== "MemberExpression" || allowedSinks.includes("htmlProperty")) return;
         const name = propertyName(context, node.left);
         if (name !== null && HTML_PROPERTIES.has(name)) {
           context.report({ node: node.left, messageId: "htmlProperty", data: { name } });

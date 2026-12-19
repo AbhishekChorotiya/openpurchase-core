@@ -26,21 +26,23 @@ export {
 export type { SdkConfigState } from "./sdk-config-slot.js";
 export type { ReadableStore } from "./snapshot-store.js";
 export { deriveSessionEvents, type SessionEvent } from "./session-events.js";
+export type { Wallets } from "./wallets/create-wallets.js";
+export type { MerchantSessionResult } from "./wallets/wallet-merchant-session.js";
 export {
-  type MerchantSessionResult,
   type SheetOptions,
   type WalletSheet,
   type WalletSheetResult,
-  type Wallets,
   type WalletUnavailableReason,
-} from "./wallets/create-wallets.js";
+} from "./wallets/wallet-sheet.js";
 export type { ApplePayAuthorization } from "./wallets/apple-authorization.js";
 export type { ApplePayCompletion } from "./wallets/apple-completion.js";
 export type { ApplePayRequest } from "./wallets/apple-request.js";
 export type { GooglePayAuthorization } from "./wallets/google-authorization.js";
 export type { GooglePayCompletion } from "./wallets/google-completion.js";
-export type { PaypalAuthorization, PaypalCompletion } from "./wallets/paypal-authorization.js";
-export type { CollectOptions, GooglePayRequest, SheetLabels } from "./wallets/google-request.js";
+export type { PaypalAuthorization } from "./wallets/paypal-authorization.js";
+export type { PaypalCompletion } from "./wallets/paypal-completion.js";
+export type { GooglePayRequest } from "./wallets/google-request.js";
+export type { CollectOptions, SheetLabels } from "./wallets/sheet-options.js";
 export type { WalletCompletion } from "./wallets/wallet-adapters.js";
 export type {
   WalletFlowInput,

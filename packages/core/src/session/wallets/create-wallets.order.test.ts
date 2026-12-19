@@ -8,15 +8,12 @@ import type { PostSessionTokens } from "../../api/readers/session-tokens.js";
 import { spec } from "../../forms/forms.fixtures.js";
 import { err, ok } from "../../lib/result.js";
 import { markSensitive, revealSensitive } from "../../lib/sensitive.js";
-import {
-  createWallets,
-  ORDER_TIMEOUT_MS,
-  type SheetOptions,
-  type Wallets,
-} from "./create-wallets.js";
+import { createWallets, type Wallets } from "./create-wallets.js";
 import { RECHECK_TIMEOUT_MS } from "./run-wallet-flow.js";
 import { createSheetLock } from "./sheet-lock.js";
+import { ORDER_TIMEOUT_MS } from "./wallet-create-order.js";
 import { MAX_ORDERS_PER_SHEET } from "./wallet-order.js";
+import type { SheetOptions } from "./wallet-sheet.js";
 import {
   createConfirmFixture,
   deferred,
@@ -34,7 +31,11 @@ const OPTIONS: SheetOptions = { labels: LABELS };
 const MANUAL: SheetOptions = { labels: LABELS, confirmation: "manual" };
 
 async function ready(
-  over: FixtureOptions & { entry?: object; walletEnvironment?: "production" | "test" } = {},
+  over: FixtureOptions & {
+    entry?: object;
+    walletEnvironment?: "production" | "test";
+    publishableKey?: string;
+  } = {},
 ) {
   const fixture = createConfirmFixture({
     postSessionTokens: () => Promise.resolve(postedOrder()),
@@ -54,7 +55,7 @@ async function ready(
   const wallets = createWallets({
     confirm,
     lock,
-    publishableKey: "pk_snd_123",
+    publishableKey: over.publishableKey ?? "pk_snd_123",
     walletEnvironment: over.walletEnvironment ?? "test",
   });
   wallets.prepare(["paypal"]);
@@ -124,9 +125,11 @@ describe("PayPal sheet", () => {
     expect(JSON.stringify(logs)).not.toContain(sheet.clientId);
   });
 
-  it("takes its environment from the build only", async () => {
-    const { wallets } = await ready({ walletEnvironment: "production" });
-    expect(await issuedSheet(wallets)).toMatchObject({ environment: "PRODUCTION" });
+  it("is live only for a production build with a production key, like every wallet", async () => {
+    const sandbox = await ready({ walletEnvironment: "production" });
+    expect(await issuedSheet(sandbox.wallets)).toMatchObject({ environment: "TEST" });
+    const live = await ready({ walletEnvironment: "production", publishableKey: "pk_prd_123" });
+    expect(await issuedSheet(live.wallets)).toMatchObject({ environment: "PRODUCTION" });
   });
 
   it("is unavailable for a Braintree-style entry, which confirms with a client token", async () => {
@@ -305,19 +308,10 @@ describe("createOrder", () => {
   });
 
   describe("E9's answer", () => {
-    it.each([
-      [
-        "no order id",
-        ok<PostSessionTokens>({ status: "requires_confirmation", nextAction: "confirm" }),
-      ],
-      ["a next action that is not confirm", postedOrder({ nextAction: "complete_authorize" })],
-      [
-        "no next action",
-        ok<PostSessionTokens>({ status: "requires_confirmation", orderId: "ORDER_1" }),
-      ],
-    ])("is wallet_setup_failed for a 200 with %s, and releases the lock", async (...[, reply]) => {
+    it("is wallet_setup_failed for a 200 with no order id, and releases the lock", async () => {
       const { wallets, lock, logs } = await ready({
-        postSessionTokens: () => Promise.resolve(reply),
+        postSessionTokens: () =>
+          Promise.resolve(ok<PostSessionTokens>({ status: "requires_confirmation" })),
       });
       const sheet = await issuedSheet(wallets);
       const result = await wallets.createOrder(sheet.id, link().signal);
@@ -598,7 +592,7 @@ describe("authorize with an order", () => {
     expect(call.method).toMatchObject({ connector: "paypal", row: { type: "paypal" } });
     expect(revealSensitive(call.method.payment)).toEqual({
       wallet: "paypal",
-      data: { token: "ORDER_1" },
+      data: { orderId: "ORDER_1" },
     });
     expect(output.replies).toEqual([{ isOk: true }]);
     expect(lock.isOpen()).toBe(false);
@@ -655,10 +649,13 @@ describe("authorize with an order", () => {
   });
 
   it("holds the approval in manual mode, answers the page at once and confirms on the explicit resume", async () => {
-    const { wallets, sheet, confirmCalls, lock } = await ordered({}, {
-      ...OPTIONS,
-      confirmation: "manual",
-    } as never);
+    const { wallets, sheet, confirmCalls, lock } = await ordered(
+      {},
+      {
+        ...OPTIONS,
+        confirmation: "manual",
+      },
+    );
     const output = port();
     const held: string[] = [];
     const running = wallets.authorize(

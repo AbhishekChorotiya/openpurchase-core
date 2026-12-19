@@ -2,6 +2,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { SensitiveIntentPrefill } from "../api/readers/intent-prefill.js";
+import type { HttpResponse } from "../ports/http.js";
 import type { FormError } from "../forms/types.js";
 import { markSensitive } from "../lib/sensitive.js";
 import { confirmBodies, e1Body, e2Body, json, startEngine } from "./forms.fixtures.js";
@@ -382,7 +383,7 @@ describe("saved card", () => {
 describe("E2 and prefill lifecycle", () => {
   it("waits for a late E2 up to the cap, then confirms without extra fields", async () => {
     const { engine, requests } = await startEngine({
-      e2: new Promise(() => undefined) as never,
+      e2: new Promise<HttpResponse>(() => undefined),
     });
     // The harness clock fires the 1.5 s wait at once, so a pending E2 means an empty form.
     const result = await engine.confirm({ forms: { values: values() } });
@@ -448,9 +449,9 @@ describe("confirm with a registry method", () => {
   const listed = (): ReturnType<typeof json> => {
     const body = e1Body({ return_url: "https://merchant.test/return" });
     return json(200, {
-      ...(body as object),
+      ...body,
       payment_methods_enabled: [
-        ...(body as { payment_methods_enabled: object[] }).payment_methods_enabled,
+        ...body.payment_methods_enabled,
         {
           payment_method: "bank_redirect",
           payment_method_type: "ideal",
@@ -500,7 +501,7 @@ describe("confirm with a registry method", () => {
     const { engine, requests } = await startEngine({
       e1: () =>
         json(200, {
-          ...(body as object),
+          ...body,
           payment_methods_enabled: [
             {
               payment_method: "bank_redirect",

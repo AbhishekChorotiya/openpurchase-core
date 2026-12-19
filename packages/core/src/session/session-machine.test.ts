@@ -22,7 +22,7 @@ function firingClock() {
       return nextId;
     },
     clearTimeout: (handle) => {
-      timers.delete(handle as number);
+      if (typeof handle === "number") timers.delete(handle);
     },
   };
   const advanceTo = (ms: number): void => {

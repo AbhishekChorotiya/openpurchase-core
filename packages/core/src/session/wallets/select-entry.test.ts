@@ -15,7 +15,7 @@ describe("selectEntry", () => {
     const entries = [forConnector("stripe"), forConnector("adyen"), forConnector("cybersource")];
     const orders = [entries, [...entries].reverse(), [entries[1], entries[2], entries[0]]];
     for (const order of orders) {
-      const selection = selectEntry(tokensOf(...order), "google_pay", "confirm");
+      const selection = selectEntry(tokensOf(...order), "google_pay", "direct");
       expect(selection).toMatchObject({ entry: { connector: "adyen" }, candidates: 3 });
     }
   });
@@ -27,7 +27,7 @@ describe("selectEntry", () => {
     const selection = selectEntry(
       tokensOf(eligibility, forConnector("stripe")),
       "google_pay",
-      "confirm",
+      "direct",
     );
     expect(selection).toMatchObject({ entry: { connector: "stripe" }, candidates: 1 });
   });
@@ -39,29 +39,29 @@ describe("selectEntry", () => {
       delayed_session_token: true,
       sdk_next_action: { next_action: "confirm" },
     };
-    expect(selectEntry(tokensOf(delayed), "google_pay", "confirm")).toEqual({
+    expect(selectEntry(tokensOf(delayed), "google_pay", "direct")).toEqual({
       reason: "delayed_session",
     });
   });
 
   it("says no_entry for a response without the wallet", () => {
-    expect(selectEntry(tokensOf(), "google_pay", "confirm")).toEqual({ reason: "no_entry" });
+    expect(selectEntry(tokensOf(), "google_pay", "direct")).toEqual({ reason: "no_entry" });
   });
 
-  it("takes the entries of the next action the wallet's adapter runs from", () => {
+  it("takes the entries of the flow the wallet's adapter runs from", () => {
     const braintree = {
       ...paypalEntryBody,
       connector: "braintree",
       sdk_next_action: { next_action: "confirm" },
     };
     const tokens = tokensOf(braintree, paypalEntryBody);
-    expect(selectEntry(tokens, "paypal", "post_session_tokens")).toMatchObject({
+    expect(selectEntry(tokens, "paypal", "order")).toMatchObject({
       entry: { connector: "paypal" },
       candidates: 1,
     });
-    expect(selectEntry(tokensOf(braintree), "paypal", "post_session_tokens")).toEqual({
+    expect(selectEntry(tokensOf(braintree), "paypal", "order")).toEqual({
       reason: "no_entry",
     });
-    expect(selectEntry(tokens, "google_pay", "confirm")).toEqual({ reason: "no_entry" });
+    expect(selectEntry(tokens, "google_pay", "direct")).toEqual({ reason: "no_entry" });
   });
 });

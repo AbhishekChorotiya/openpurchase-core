@@ -20,6 +20,19 @@ function recorded(walletName: string): Record<string, unknown> {
   return found;
 }
 
+function objectAt(entry: Record<string, unknown>, key: string): object {
+  const value = entry[key];
+  if (typeof value !== "object" || value === null) throw new Error(`the sample has no ${key}`);
+  return value;
+}
+
+function firstOf(entry: Record<string, unknown>, key: string): object {
+  const list = entry[key];
+  const first: unknown = Array.isArray(list) ? list[0] : undefined;
+  if (typeof first !== "object" || first === null) throw new Error(`the sample has no ${key}`);
+  return first;
+}
+
 const recordedGoogle = recorded("google_pay");
 const recordedApple = recorded("apple_pay");
 const recordedPaypal = recorded("paypal");
@@ -44,35 +57,90 @@ describe("readSessionTokens on the recorded response", () => {
     ]);
   });
 
-  it("keeps Apple's merchant session and payment request as sent", () => {
+  it("maps Apple's entry to the SDK's sheet and keeps the merchant session as sent", () => {
     const apple = read(sample).tokens?.entries.find(({ wallet }) => wallet === "apple_pay");
     expect(apple).toEqual({
       wallet: "apple_pay",
       connector: "stripe",
-      nextAction: "confirm",
+      flow: "direct",
       merchantSession: recordedApple["session_token_data"],
-      paymentRequest: recordedApple["payment_request_data"],
+      sheet: {
+        countryCode: "US",
+        currencyCode: "USD",
+        totalLabel: "applepay",
+        totalAmount: "65.40",
+        merchantCapabilities: ["supports3DS"],
+        supportedNetworks: ["visa", "masterCard", "amex", "discover"],
+        requiredBillingContactFields: [],
+        requiredShippingContactFields: [],
+        isRecurring: false,
+      },
     });
   });
 
-  it("keeps the Google Pay sheet keys as sent and leaves secrets and routing fields out", () => {
+  it("maps Google's entry to camelCase and a generic tokenization record, leaving secrets out", () => {
     const google = read(sample).tokens?.entries.find(({ wallet }) => wallet === "google_pay");
-    expect(google).toMatchObject({ wallet: "google_pay", connector: "stripe" });
-    const sheet = google?.wallet === "google_pay" ? google.sheet : undefined;
-    expect(Object.keys(sheet ?? {}).sort()).toEqual([
-      "allowed_payment_methods",
-      "email_required",
-      "merchant_info",
-      "shipping_address_parameters",
-      "shipping_address_required",
-      "transaction_info",
-    ]);
-    expect(sheet?.allowed_payment_methods[0]?.tokenization_specification.parameters).toEqual({
-      gateway: "stripe",
-      "stripe:version": "2018-10-31",
-      "stripe:publishableKey": "mock_stripe:publishableKey",
+    expect(google).toEqual({
+      wallet: "google_pay",
+      connector: "stripe",
+      flow: "direct",
+      sheet: {
+        merchantName: "stripe",
+        merchantId: "mock_merchant_id",
+        isShippingAddressRequired: false,
+        isShippingPhoneRequired: false,
+        isEmailRequired: false,
+        allowedPaymentMethods: [
+          {
+            type: "CARD",
+            allowedAuthMethods: ["PAN_ONLY", "CRYPTOGRAM_3DS"],
+            allowedCardNetworks: ["AMEX", "DISCOVER", "INTERAC", "JCB", "MASTERCARD", "VISA"],
+            billingAddressRequired: false,
+            isBillingPhoneRequired: false,
+            tokenizationType: "PAYMENT_GATEWAY",
+            tokenizationParameters: {
+              gateway: "stripe",
+              "stripe:version": "2018-10-31",
+              "stripe:publishableKey": "mock_stripe:publishableKey",
+            },
+          },
+        ],
+        countryCode: "US",
+        currencyCode: "USD",
+        totalPrice: "65.40",
+      },
     });
-    expect(sheet?.transaction_info.total_price).toBe("65.40");
+  });
+
+  it("renames the other tokenization parameters and leaves out the backend's nulls", () => {
+    const method = firstOf(recordedGoogle, "allowed_payment_methods");
+    const entry = {
+      ...recordedGoogle,
+      allowed_payment_methods: [
+        {
+          ...method,
+          tokenization_specification: {
+            type: "PAYMENT_GATEWAY",
+            parameters: {
+              gateway: "adyen",
+              gateway_merchant_id: "m1",
+              protocol_version: "ECv2",
+              "stripe:version": null,
+            },
+          },
+        },
+      ],
+    };
+    const google = read(envelope(entry)).tokens?.entries[0];
+    expect(google?.wallet === "google_pay" && google.sheet.allowedPaymentMethods[0]).toMatchObject({
+      tokenizationParameters: {
+        gateway: "adyen",
+        gatewayMerchantId: "m1",
+        protocolVersion: "ECv2",
+      },
+    });
+    expect(JSON.stringify(google)).not.toContain("null");
+    expect(JSON.stringify(google)).not.toContain("stripe:version");
   });
 
   it("reads the PayPal client id from session_token, with currency and intent", () => {
@@ -80,7 +148,7 @@ describe("readSessionTokens on the recorded response", () => {
     expect(paypal).toEqual({
       wallet: "paypal",
       connector: "paypal",
-      nextAction: "post_session_tokens",
+      flow: "order",
       clientId: recordedPaypal["session_token"],
       currency: "USD",
       intent: "capture",
@@ -206,9 +274,10 @@ describe("readSessionTokens unavailable entries", () => {
     expect(issues).toEqual([]);
   });
 
-  it("marks Apple Pay without a merchant session, with a third-party SDK secret, or without a request", () => {
+  it("marks Apple Pay without a merchant session, with a third-party SDK secret, or without a usable request", () => {
     const withoutSession = without(recordedApple, "session_token_data");
     const withoutRequest = without(recordedApple, "payment_request_data");
+    const request = objectAt(recordedApple, "payment_request_data");
     const { tokens } = read(
       envelope(
         withoutSession,
@@ -216,6 +285,16 @@ describe("readSessionTokens unavailable entries", () => {
         { ...recordedApple, connector: "c", session_token_data: {} },
         { ...recordedApple, connector: "d", session_token_data: { secrets: { display: "x" } } },
         { ...withoutRequest, connector: "e" },
+        {
+          ...recordedApple,
+          connector: "f",
+          payment_request_data: { ...request, country_code: "" },
+        },
+        {
+          ...recordedApple,
+          connector: "g",
+          payment_request_data: { ...request, supported_networks: [] },
+        },
       ),
     );
     expect(tokens?.entries).toEqual([]);
@@ -224,8 +303,25 @@ describe("readSessionTokens unavailable entries", () => {
       ["c", "no_session_token"],
       ["d", "third_party_sdk"],
       ["e", "incomplete"],
+      ["f", "incomplete"],
+      ["g", "incomplete"],
       ["stripe", "no_session_token"],
     ]);
+  });
+
+  it("reads a recurring request as a flag, and ignores the backend's null for it", () => {
+    const request = objectAt(recordedApple, "payment_request_data");
+    const recurring = (value: unknown) =>
+      read(
+        envelope({
+          ...recordedApple,
+          payment_request_data: { ...request, recurring_payment_request: value },
+        }),
+      ).tokens?.entries[0];
+    const flag = (entry: ReturnType<typeof recurring>) =>
+      entry?.wallet === "apple_pay" && entry.sheet.isRecurring;
+    expect(flag(recurring({ payment_description: "x" }))).toBe(true);
+    expect(flag(recurring(null))).toBe(false);
   });
 
   it("marks eligibility_check and deny as unavailable without reporting a contract issue", () => {
@@ -278,7 +374,7 @@ describe("readPostSessionTokens", () => {
     return { result: readPostSessionTokens(body, (issue) => issues.push(issue)), issues };
   };
 
-  it("reads the order id and next action of invoke_sdk_client as sent", () => {
+  it("reads the order id of invoke_sdk_client when it says to confirm", () => {
     const { result, issues } = readPost({
       ...postBase,
       next_action: {
@@ -286,12 +382,19 @@ describe("readPostSessionTokens", () => {
         next_action_data: { next_action: "confirm", order_id: "ORDER-1" },
       },
     });
-    expect(result).toEqual({
-      status: "requires_confirmation",
-      nextAction: "confirm",
-      orderId: "ORDER-1",
-    });
+    expect(result).toEqual({ status: "requires_confirmation", orderId: "ORDER-1" });
     expect(issues).toEqual([]);
+  });
+
+  it("gives no order id for another next action, whatever the id", () => {
+    const { result } = readPost({
+      ...postBase,
+      next_action: {
+        type: "invoke_sdk_client",
+        next_action_data: { next_action: "complete_authorize", order_id: "ORDER-1" },
+      },
+    });
+    expect(result).toEqual({ status: "requires_confirmation" });
   });
 
   it("returns no order id when next_action is absent, null or another type", () => {

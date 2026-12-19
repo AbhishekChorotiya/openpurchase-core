@@ -1,6 +1,6 @@
 // The input of the E4 confirm request builder.
 import type { CardDetails } from "../../../domain/card/card-details.js";
-import type { FormWrite } from "../../../forms/types.js";
+import type { FormWrite, PlannedFieldId } from "../../../forms/types.js";
 import type { Sensitive } from "../../../lib/sensitive.js";
 import type { BrowserInfo } from "../../../ports/device.js";
 import type { MethodRow } from "../../methods/registry.js";
@@ -36,7 +36,7 @@ export interface ApplePayPaymentData {
 
 // What PayPal hands over for the payment: the id of the order the backend created for it.
 export interface PaypalPaymentData {
-  readonly token: string;
+  readonly orderId: string;
 }
 
 // The token of a wallet sheet, tagged by wallet: the wallet's row says how it is written into the body.
@@ -87,6 +87,9 @@ export interface ConfirmRequestInput {
   readonly intent: ConfirmIntentInput;
   // Writes from the form engine (sensitive values); absent when nothing was collected.
   readonly form?: readonly FormWrite[];
+  // The sheet's contacts the merchant's `collect` asked for, by form field id (sensitive values); a target the form
+  // already writes is left to the form.
+  readonly collected?: Sensitive<Readonly<Record<PlannedFieldId, string>>>;
   // The "save my card" tick; the method's `saveSupport` comes from the payment methods list.
   readonly saveConsent: {
     readonly isChecked: boolean;

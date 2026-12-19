@@ -125,8 +125,8 @@ describe("privacy sentinels", () => {
     } catch (error) {
       thrown = error;
     }
-    expect(thrown).toBeInstanceOf(Error);
-    expectNoSentinel("thrown message", (thrown as Error).message);
+    if (!(thrown instanceof Error)) throw new Error("expected an Error");
+    expectNoSentinel("thrown message", thrown.message);
     expectNoSentinel("thrown object", JSON.stringify(thrown, Object.getOwnPropertyNames(thrown)));
     expectNoSentinel("logs", logs);
     engine.destroy();
@@ -203,8 +203,8 @@ describe("privacy sentinels", () => {
     } catch (error) {
       thrown = error;
     }
-    expect(thrown).toBeInstanceOf(Error);
-    expectNoSentinel("thrown", (thrown as Error).message);
+    if (!(thrown instanceof Error)) throw new Error("expected an Error");
+    expectNoSentinel("thrown", thrown.message);
     expectNoSentinel("logs", logs);
     engine.destroy();
   });

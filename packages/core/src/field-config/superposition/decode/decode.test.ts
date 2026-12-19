@@ -253,7 +253,7 @@ describe("decodeFields", () => {
       const result = rulesOf({ validation_rule_type: "date_of_birth" });
       expect(result.fields[0]?.rules).toEqual([
         { rule: "required" },
-        { rule: "max_length", value: expect.any(Number) as number },
+        { rule: "max_length", value: expect.any(Number) as unknown },
         { rule: "date_of_birth" },
       ]);
       expect(result.unknownRules).toBe(0);

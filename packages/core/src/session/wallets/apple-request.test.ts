@@ -1,28 +1,28 @@
 // Tests for Apple's payment request: the charge total as the sheet's total, items that add up, and the contact fields.
 import { describe, expect, it } from "vitest";
 
-import type { ApplePaySessionTokenEntry } from "../../api/readers/session-tokens.js";
+import type { ApplePaySheet } from "../../api/readers/session-tokens.js";
 import { appleSheetContacts, buildAppleRequest } from "./apple-request.js";
 import type { ChargeTotal } from "./charge-total.js";
+import { NO_CONTACTS } from "./sheet-options.js";
 import { appleEntry } from "./wallets.fixtures.js";
 
 const LABELS = { total: "Total", subtotal: "Subtotal", shipping: "Shipping", tax: "Tax" };
 const CHARGE: ChargeTotal = { minor: 7160, amount: 6540, shipping: 500, tax: 120, exponent: 2 };
-type AppleEntryRequest = ApplePaySessionTokenEntry["paymentRequest"];
-const wire = (over: Partial<AppleEntryRequest> = {}): AppleEntryRequest => ({
-  ...appleEntry().paymentRequest,
+const sheet = (over: Partial<ApplePaySheet> = {}): ApplePaySheet => ({
+  ...appleEntry().sheet,
   ...over,
 });
-const NONE = { email: false, phone: false, billingAddress: false, shippingAddress: false };
+const NONE = NO_CONTACTS;
 
 describe("appleSheetContacts", () => {
   it("asks for nothing when nothing needs it", () => {
-    expect(appleSheetContacts(wire(), new Set(), {})).toEqual(NONE);
+    expect(appleSheetContacts(sheet(), new Set(), {})).toEqual(NONE);
   });
 
   it("follows the merchant's collect, which never asks for a phone", () => {
     expect(
-      appleSheetContacts(wire(), new Set(), {
+      appleSheetContacts(sheet(), new Set(), {
         email: true,
         billingAddress: true,
         shippingAddress: true,
@@ -33,9 +33,9 @@ describe("appleSheetContacts", () => {
   it("follows the backend's flags, and reads a phone or email in either list", () => {
     expect(
       appleSheetContacts(
-        wire({
-          required_billing_contact_fields: ["postalAddress"],
-          required_shipping_contact_fields: ["phone", "email"],
+        sheet({
+          requiredBillingContactFields: ["postalAddress"],
+          requiredShippingContactFields: ["phone", "email"],
         }),
         new Set(),
         {},
@@ -44,12 +44,12 @@ describe("appleSheetContacts", () => {
   });
 
   it("follows the form's required fields, a phone of either kind included", () => {
-    expect(appleSheetContacts(wire(), new Set(["billingPhone"]), {}).phone).toBe(true);
-    expect(appleSheetContacts(wire(), new Set(["shippingPhone", "shipping"]), {})).toMatchObject({
+    expect(appleSheetContacts(sheet(), new Set(["billingPhone"]), {}).phone).toBe(true);
+    expect(appleSheetContacts(sheet(), new Set(["shippingPhone", "shipping"]), {})).toMatchObject({
       phone: true,
       shippingAddress: true,
     });
-    expect(appleSheetContacts(wire(), new Set(["email", "billing"]), {})).toMatchObject({
+    expect(appleSheetContacts(sheet(), new Set(["email", "billing"]), {})).toMatchObject({
       email: true,
       billingAddress: true,
     });
@@ -57,8 +57,8 @@ describe("appleSheetContacts", () => {
 });
 
 describe("buildAppleRequest", () => {
-  const build = (over: Partial<AppleEntryRequest> = {}, charge = CHARGE) =>
-    buildAppleRequest({ wire: wire(over), charge, contacts: NONE, labels: LABELS });
+  const build = (over: Partial<ApplePaySheet> = {}, charge = CHARGE) =>
+    buildAppleRequest({ sheet: sheet(over), charge, contacts: NONE, labels: LABELS });
 
   it("quotes the charge total, not E3's, with the merchant's label as sent", () => {
     expect(build()).toMatchObject({
@@ -86,16 +86,14 @@ describe("buildAppleRequest", () => {
   });
 
   it("falls back to the catalog's total label, and to 3-D Secure for the merchant capabilities", () => {
-    expect(
-      build({ total: { label: "", amount: "65.40" }, merchant_capabilities: null }),
-    ).toMatchObject({
+    expect(build({ totalLabel: "", merchantCapabilities: [] })).toMatchObject({
       total: { label: "Total" },
       merchantCapabilities: ["supports3DS"],
     });
   });
 
   it("passes the networks and capabilities as sent, and leaves the merchant identifier out", () => {
-    const request = build({ merchant_capabilities: ["supports3DS", "supportsDebit"] });
+    const request = build({ merchantCapabilities: ["supports3DS", "supportsDebit"] });
     expect(request.supportedNetworks).toEqual(["visa", "masterCard", "amex", "discover"]);
     expect(request.merchantCapabilities).toEqual(["supports3DS", "supportsDebit"]);
     expect(JSON.stringify(request)).not.toContain("merchant_identifier");
@@ -105,7 +103,7 @@ describe("buildAppleRequest", () => {
   it("names the contact fields, a name with an address and email or phone alone", () => {
     const ask = (contacts: Partial<typeof NONE>) =>
       buildAppleRequest({
-        wire: wire(),
+        sheet: sheet(),
         charge: CHARGE,
         contacts: { ...NONE, ...contacts },
         labels: LABELS,

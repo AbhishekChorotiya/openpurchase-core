@@ -6,9 +6,10 @@ import { markSensitive } from "../../lib/sensitive.js";
 import { spec } from "../../forms/forms.fixtures.js";
 import type { GooglePayAuthorization } from "./google-authorization.js";
 import { runConfirm } from "../confirm.js";
-import { createWallets, type SheetOptions, type Wallets } from "./create-wallets.js";
+import { createWallets, type Wallets } from "./create-wallets.js";
 import type { ApplePayAuthorization } from "./apple-authorization.js";
-import { MERCHANT_SESSION_TIMEOUT_MS } from "./create-wallets.js";
+import { MERCHANT_SESSION_TIMEOUT_MS } from "./wallet-merchant-session.js";
+import type { SheetOptions } from "./wallet-sheet.js";
 import { HOLD_MS, SHEET_BUDGET_MS } from "./run-wallet-flow.js";
 import { createSheetLock, MAX_SHEET_HOLD_MS } from "./sheet-lock.js";
 import {

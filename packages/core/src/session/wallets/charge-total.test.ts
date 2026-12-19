@@ -5,9 +5,9 @@ import type { PaymentUpdate } from "../../api/readers/payment.js";
 import { type ChargeTotal, chargeTotal, formatMajor, parseMinor, priceOf } from "./charge-total.js";
 import { googleEntry, INTENT_AMOUNT, paymentUpdate } from "./wallets.fixtures.js";
 
-const transaction = (over: { currency_code?: string; total_price?: string } = {}) => {
-  const wire = { ...googleEntry().sheet.transaction_info, ...over };
-  return { totalPrice: wire.total_price, currencyCode: wire.currency_code };
+const transaction = (over: { currencyCode?: string; totalPrice?: string } = {}) => {
+  const { totalPrice, currencyCode } = googleEntry().sheet;
+  return { totalPrice, currencyCode, ...over };
 };
 
 describe("formatMajor", () => {
@@ -52,19 +52,19 @@ describe("chargeTotal", () => {
 
   it("derives zero decimals from E3's own string", () => {
     const update = paymentUpdate({ amount: 6540, netAmount: 6540, currency: "JPY" });
-    const jpy = transaction({ currency_code: "JPY", total_price: "6540" });
+    const jpy = transaction({ currencyCode: "JPY", totalPrice: "6540" });
     expect(chargeTotal(update, jpy, 6540)).toMatchObject({ ok: true, value: { exponent: 0 } });
   });
 
   it("is unavailable for a three-decimal currency, which Google cannot show", () => {
     const update = paymentUpdate({ amount: 6540, netAmount: 6540, currency: "KWD" });
-    const kwd = transaction({ currency_code: "KWD", total_price: "6.540" });
+    const kwd = transaction({ currencyCode: "KWD", totalPrice: "6.540" });
     expect(chargeTotal(update, kwd, 6540)).toEqual({ ok: false, error: "currency_unsupported" });
   });
 
   it("fails closed when E3's string does not read back as the intent amount", () => {
     // "6540.00" for a zero-decimal currency would be 100 times wrong.
-    const jpy = transaction({ currency_code: "JPY", total_price: "6540.00" });
+    const jpy = transaction({ currencyCode: "JPY", totalPrice: "6540.00" });
     expect(chargeTotal(paymentUpdate({ currency: "JPY" }), jpy, 6540)).toEqual({
       ok: false,
       error: "currency_mismatch",

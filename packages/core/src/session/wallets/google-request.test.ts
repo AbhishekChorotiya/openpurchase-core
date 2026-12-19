@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 
 import { chargeTotal } from "./charge-total.js";
-import { buildGoogleRequest, googleEnvironment, sheetContacts } from "./google-request.js";
+import { buildGoogleRequest, sheetContacts } from "./google-request.js";
 import { googleEntry, INTENT_AMOUNT, paymentUpdate } from "./wallets.fixtures.js";
 
 const LABELS = { total: "Total", subtotal: "Subtotal", shipping: "Shipping", tax: "Tax" };
@@ -17,10 +17,7 @@ function request(
   } = {},
 ) {
   const { sheet } = googleEntry(over.entry);
-  const quote = {
-    totalPrice: sheet.transaction_info.total_price,
-    currencyCode: sheet.transaction_info.currency_code,
-  };
+  const quote = { totalPrice: sheet.totalPrice, currencyCode: sheet.currencyCode };
   const charge = chargeTotal(paymentUpdate(over.update), quote, INTENT_AMOUNT);
   if (!charge.ok) throw new Error(charge.error);
   const needs = new Set(over.needs as never[] | undefined);
@@ -113,9 +110,15 @@ describe("buildGoogleRequest", () => {
 
 describe("buildGoogleRequest country", () => {
   it("leaves the country out when the backend has none", () => {
-    const { sheet } = googleEntry();
     const { request: built } = request({
-      entry: { transaction_info: { ...sheet.transaction_info, country_code: "" } },
+      entry: {
+        transaction_info: {
+          country_code: "",
+          currency_code: "USD",
+          total_price_status: "Final",
+          total_price: "65.40",
+        },
+      },
     });
     expect(built.transactionInfo).not.toHaveProperty("countryCode");
   });
@@ -125,9 +128,10 @@ describe("sheetContacts", () => {
   it("asks for nothing the flags and the form do not need", () => {
     expect(request().contacts).toEqual({
       email: false,
-      billing: false,
+      phone: false,
+      billingAddress: false,
       billingPhone: false,
-      shipping: false,
+      shippingAddress: false,
       shippingPhone: false,
     });
   });
@@ -140,7 +144,7 @@ describe("sheetContacts", () => {
         shipping_address_parameters: { phone_number_required: true },
       },
     });
-    expect(contacts).toMatchObject({ email: true, shipping: true, shippingPhone: true });
+    expect(contacts).toMatchObject({ email: true, shippingAddress: true, shippingPhone: true });
     expect(built).toMatchObject({
       emailRequired: true,
       shippingAddressRequired: true,
@@ -165,8 +169,8 @@ describe("sheetContacts", () => {
     });
     expect(contacts).toMatchObject({
       email: true,
-      billing: true,
-      shipping: false,
+      billingAddress: true,
+      shippingAddress: false,
       shippingPhone: false,
     });
   });
@@ -175,7 +179,7 @@ describe("sheetContacts", () => {
 describe("sheetContacts collect", () => {
   it("asks for a shipping address, with its phone only where the server or the form needs it", () => {
     const { contacts } = request({ collect: { shippingAddress: true } });
-    expect(contacts).toMatchObject({ shipping: true, shippingPhone: false });
+    expect(contacts).toMatchObject({ shippingAddress: true, shippingPhone: false });
     const withPhone = request({
       collect: { shippingAddress: true },
       entry: { shipping_address_parameters: { phone_number_required: true } },
@@ -190,17 +194,5 @@ describe("sheetContacts collect", () => {
   it("never asks for a phone because of collect", () => {
     const { contacts } = request({ collect: { email: true, billingAddress: true } });
     expect(contacts).toMatchObject({ billingPhone: false, shippingPhone: false });
-  });
-});
-
-describe("googleEnvironment", () => {
-  it.each([
-    ["production", "pk_prd_abc", "PRODUCTION"],
-    ["production", "pk_snd_abc", "TEST"],
-    ["production", "pk_dev_abc", "TEST"],
-    ["test", "pk_prd_abc", "TEST"],
-    ["test", "pk_snd_abc", "TEST"],
-  ] as const)("a %s build with %s runs %s", (build, publishableKey, expected) => {
-    expect(googleEnvironment({ build, publishableKey })).toBe(expected);
   });
 });
