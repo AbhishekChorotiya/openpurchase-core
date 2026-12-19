@@ -12,8 +12,7 @@ import { markSensitive, revealSensitive } from "../../lib/sensitive.js";
 import type { ApplePayAuthorization } from "./apple-authorization.js";
 import type { GooglePayAuthorization } from "./google-authorization.js";
 import type { CollectOptions, Confirmation } from "./sheet-options.js";
-import { createWalletHolds, type ResumeInput } from "./wallet-hold.js";
-import { createWalletOrder } from "./wallet-order.js";
+import type { ResumeInput } from "./sheet-machine.js";
 import type { WalletAuthorization, WalletCompletion } from "./wallet-adapters.js";
 import {
   HOLD_MS,
@@ -80,7 +79,7 @@ function setup(
     collect?: CollectOptions;
   } = {},
 ) {
-  const { confirm, ...fixture } = createConfirmFixture(over);
+  const { confirm, sheets, ...fixture } = createConfirmFixture(over);
   const { sheet } = googleEntry();
   const wallet = over.wallet ?? "google_pay";
   const apple = appleEntry().sheet;
@@ -96,29 +95,25 @@ function setup(
     charge: { minor: 6540, amount: 6540, shipping: 0, tax: 0, exponent: 2 as const },
     confirmation: over.confirmation ?? "auto",
     collect: over.collect ?? {},
-    order: createWalletOrder(),
   };
-  const holds = createWalletHolds();
+  const owner = "link-1";
+  sheets.issue(issued, owner);
+  const isHeld = (): boolean => sheets.find(issued.id, owner)?.state.type === "held";
+  // Whether the sheet still keeps a click, a refresh and a merchant confirm out.
+  const isOccupied = (): boolean => sheets.isOccupied();
   let heldCalls = 0;
   let holdId = "";
   const link = new AbortController();
   const replies: WalletCompletion[] = [];
   const flow: string[] = [];
-  let sheetCloses = 0;
   const run = (
-    input: { sheetId?: string; authorization?: WalletAuthorization } = {},
+    input: { sheetId?: string; owner?: string; authorization?: WalletAuthorization } = {},
   ): Promise<WalletFlowOutcome> =>
     runWalletFlow(
-      {
-        confirm,
-        issued: (sheetId) => (sheetId === issued.id ? issued : undefined),
-        closeSheet: () => {
-          sheetCloses += 1;
-        },
-        holds,
-      },
+      { confirm, sheets },
       {
         sheetId: input.sheetId ?? over.sheetId ?? "sheet-1",
+        owner: input.owner ?? owner,
         ...(input.authorization ??
           (wallet === "apple_pay"
             ? { wallet, authorization: markSensitive(appleAuthorization) }
@@ -136,14 +131,16 @@ function setup(
     );
   return {
     ...fixture,
+    confirm,
     link,
     replies,
     flow,
     run,
-    holds,
-    closes: () => sheetCloses,
+    sheets,
+    isHeld,
+    isOccupied,
     held: () => heldCalls,
-    resumeHold: (resume: ResumeInput = {}) => holds.resume(holdId, resume),
+    resumeHold: (resume: ResumeInput = {}) => sheets.resume(holdId, resume),
     holdId: () => holdId,
   };
 }
@@ -155,13 +152,13 @@ const expectNoPii = (...values: unknown[]): void => {
 
 describe("runWalletFlow", () => {
   it("pays with the sheet's token and connector, and tells the sheet SUCCESS", async () => {
-    const { run, confirmCalls, retrieveCalls, replies, flow, events, logs, closes } = setup();
+    const { run, confirmCalls, retrieveCalls, replies, flow, events, logs, isOccupied } = setup();
     const outcome = await run();
     expect(outcome).toMatchObject({ kind: "result", result: { status: "succeeded" } });
     expect(replies).toEqual([{ transactionState: "SUCCESS" }]);
     expect(flow).toEqual(["started", "ended"]);
     expect(events.map((event) => event.type)).toEqual(["flow.start", "flow.end"]);
-    expect(closes()).toBe(1);
+    expect(isOccupied()).toBe(false);
     expect(confirmCalls).toHaveLength(1);
     expect(confirmCalls[0]).toMatchObject({
       method: { kind: "wallet", connector: "stripe", row: { type: "google_pay" } },
@@ -192,12 +189,12 @@ describe("runWalletFlow", () => {
 
   it("keeps the sheet's hold after a decline that leaves the sheet open, and ends it at a final answer", async () => {
     const declined = paymentUpdate({ status: "requires_payment_method", declineMessage: "x" });
-    const { run, replies, closes, confirmCalls } = setup({
+    const { run, replies, isOccupied, confirmCalls } = setup({
       confirmPayment: () => Promise.resolve(ok(declined)),
     });
     await run();
     expect(replies).toMatchObject([{ error: { reason: "PAYMENT_DATA_INVALID" } }]);
-    expect(closes()).toBe(0);
+    expect(isOccupied()).toBe(true);
     expect(confirmCalls).toHaveLength(1);
   });
 
@@ -471,17 +468,17 @@ describe("runWalletFlow", () => {
 
     // The sheet reply and the lock of a held authorization: the page's host is answered at once, the lock stays.
     it("holds the token before any request, answers the host, and keeps the lock", async () => {
-      const { run, holds, resumeHold, replies, flow, held, closes, confirmCalls } = setup({
+      const { run, isHeld, resumeHold, replies, flow, held, isOccupied, confirmCalls } = setup({
         confirmation: "manual",
       });
       const running = run();
       await flush();
-      expect(holds.isHeld()).toBe(true);
+      expect(isHeld()).toBe(true);
       expect(held()).toBe(1);
       expect(replies).toEqual([{ transactionState: "SUCCESS" }]);
       expect(confirmCalls).toHaveLength(0);
       expect(flow).toEqual([]);
-      expect(closes()).toBe(0);
+      expect(isOccupied()).toBe(true);
       const resumed = resumeHold({});
       expect(await running).toMatchObject({
         kind: "result",
@@ -491,25 +488,25 @@ describe("runWalletFlow", () => {
       expect(await resumed).toMatchObject({ status: "succeeded" });
       expect(confirmCalls).toHaveLength(1);
       expect(flow).toEqual(["started", "ended"]);
-      expect(closes()).toBe(1);
+      expect(isOccupied()).toBe(false);
       expect(replies).toHaveLength(1);
-      expect(holds.isHeld()).toBe(false);
+      expect(isHeld()).toBe(false);
     });
 
     it("ends the hold at HOLD_MS with nothing sent, and a late resume finds none", async () => {
-      const { run, holds, resumeHold, clock, closes, confirmCalls, flow, logs } = setup({
+      const { run, isHeld, resumeHold, clock, isOccupied, confirmCalls, flow, logs } = setup({
         confirmation: "manual",
       });
       const running = run();
       await flush();
       clock.advance(HOLD_MS - 1);
-      expect(holds.isHeld()).toBe(true);
-      expect(closes()).toBe(0);
+      expect(isHeld()).toBe(true);
+      expect(isOccupied()).toBe(true);
       clock.advance(1);
       expect(await running).toEqual({ kind: "expired" });
-      expect(holds.isHeld()).toBe(false);
+      expect(isHeld()).toBe(false);
       expect(resumeHold({})).toBeUndefined();
-      expect(closes()).toBe(1);
+      expect(isOccupied()).toBe(false);
       expect(confirmCalls).toHaveLength(0);
       expect(flow).toEqual([]);
       expect(logs.map((log) => log.name)).toContain("wallet.hold.expired");
@@ -527,7 +524,9 @@ describe("runWalletFlow", () => {
     });
 
     it("refuses a second authorization during the hold and keeps the first hold and lock", async () => {
-      const { run, holds, resumeHold, replies, closes, held } = setup({ confirmation: "manual" });
+      const { run, isHeld, resumeHold, replies, isOccupied, held } = setup({
+        confirmation: "manual",
+      });
       const first = run();
       await flush();
       expect(await run()).toMatchObject({
@@ -536,14 +535,14 @@ describe("runWalletFlow", () => {
       });
       expect(replies).toHaveLength(2);
       expect(held()).toBe(1);
-      expect(closes()).toBe(0);
-      expect(holds.isHeld()).toBe(true);
+      expect(isOccupied()).toBe(true);
+      expect(isHeld()).toBe(true);
       void resumeHold({});
       expect(await first).toMatchObject({ kind: "result" });
     });
 
     it("drops the hold when the link closes, without an expiry", async () => {
-      const { run, resumeHold, link, closes, confirmCalls } = setup({
+      const { run, resumeHold, link, isOccupied, confirmCalls } = setup({
         confirmation: "manual",
       });
       const running = run();
@@ -551,7 +550,7 @@ describe("runWalletFlow", () => {
       link.abort();
       expect(await running).toMatchObject({ kind: "refused", error: { code: "wallet_cancelled" } });
       expect(resumeHold({})).toBeUndefined();
-      expect(closes()).toBe(1);
+      expect(isOccupied()).toBe(false);
       expect(confirmCalls).toHaveLength(0);
     });
 
@@ -565,10 +564,10 @@ describe("runWalletFlow", () => {
     });
 
     it("resumes only the hold whose id the event carried", async () => {
-      const { run, holds, holdId, resumeHold } = setup({ confirmation: "manual" });
+      const { run, sheets, holdId, resumeHold } = setup({ confirmation: "manual" });
       const running = run();
       await flush();
-      expect(holds.resume("hold_other", {})).toBeUndefined();
+      expect(sheets.resume("hold_other", {})).toBeUndefined();
       expect(holdId()).toMatch(/^hold_/);
       expect(resumeHold()).toBeDefined();
       await running;
@@ -717,7 +716,7 @@ describe("runWalletFlow with a sheet that stays open (Apple Pay)", () => {
 
   it("tells the sheet a failure with the catalog text, and closes it", async () => {
     const declined = paymentUpdate({ status: "failed", declineMessage: "backend text" });
-    const { run, replies, closes } = setup({
+    const { run, replies, isOccupied } = setup({
       ...opened,
       confirmPayment: () => Promise.resolve(ok(declined)),
     });
@@ -725,7 +724,7 @@ describe("runWalletFlow with a sheet that stays open (Apple Pay)", () => {
     expect(replies).toEqual([
       { status: "failure", errors: [{ code: "unknown", message: "msg:card_declined" }] },
     ]);
-    expect(closes()).toBe(1);
+    expect(isOccupied()).toBe(false);
   });
 
   it("closes the sheet with success before a next action runs, then reports the real result", async () => {
@@ -783,22 +782,22 @@ describe("runWalletFlow with a sheet that stays open (Apple Pay)", () => {
 
   describe("manual confirmation", () => {
     it("holds the token with the sheet still open: no answer until the payment ends", async () => {
-      const { run, holds, resumeHold, replies, held, closes, confirmCalls } = setup({
+      const { run, isHeld, resumeHold, replies, held, isOccupied, confirmCalls } = setup({
         ...opened,
         confirmation: "manual",
       });
       const running = run();
       await flush();
-      expect(holds.isHeld()).toBe(true);
+      expect(isHeld()).toBe(true);
       expect(held()).toBe(1);
       expect(replies).toEqual([]);
-      expect(closes()).toBe(0);
+      expect(isOccupied()).toBe(true);
       expect(confirmCalls).toHaveLength(0);
       void resumeHold({});
       expect(await running).toMatchObject({ kind: "result", isResumed: true });
       expect(replies).toEqual([{ status: "success" }]);
       expect(confirmCalls).toHaveLength(1);
-      expect(closes()).toBe(1);
+      expect(isOccupied()).toBe(false);
     });
 
     it("gives the hold, the recheck and the confirm one budget, not a deadline after the resume", async () => {
@@ -839,7 +838,7 @@ describe("runWalletFlow with a sheet that stays open (Apple Pay)", () => {
     });
 
     it("tells the sheet a failure when nobody confirms in time, with nothing sent", async () => {
-      const { run, holds, resumeHold, clock, replies, closes, confirmCalls, logs } = setup({
+      const { run, isHeld, resumeHold, clock, replies, isOccupied, confirmCalls, logs } = setup({
         ...opened,
         confirmation: "manual",
       });
@@ -850,20 +849,20 @@ describe("runWalletFlow with a sheet that stays open (Apple Pay)", () => {
       expect(replies).toEqual([
         { status: "failure", errors: [{ code: "unknown", message: "msg:wallet_cancelled" }] },
       ]);
-      expect(holds.isHeld()).toBe(false);
+      expect(isHeld()).toBe(false);
       expect(resumeHold({})).toBeUndefined();
-      expect(closes()).toBe(1);
+      expect(isOccupied()).toBe(false);
       expect(confirmCalls).toHaveLength(0);
       expect(logs.map((log) => log.name)).toContain("wallet.hold.expired");
     });
 
     it("answers a refused second authorization and keeps the first hold", async () => {
-      const { run, holds, resumeHold, replies } = setup({ ...opened, confirmation: "manual" });
+      const { run, isHeld, resumeHold, replies } = setup({ ...opened, confirmation: "manual" });
       const first = run();
       await flush();
       expect(await run()).toMatchObject({ kind: "refused", error: { code: "wallet_unavailable" } });
       expect(replies).toHaveLength(1);
-      expect(holds.isHeld()).toBe(true);
+      expect(isHeld()).toBe(true);
       void resumeHold({});
       await first;
     });
@@ -890,5 +889,143 @@ describe("runWalletFlow with a sheet that stays open (Apple Pay)", () => {
       expect(outcome).toMatchObject({ kind: "refused", error: { code: "wallet_amount_mismatch" } });
       expect(confirmCalls).toHaveLength(0);
     });
+  });
+});
+
+describe("single flight and the sheet's exits", () => {
+  const apple = { wallet: "apple_pay", isValidationFailed: false } as const;
+
+  it("ends a manual hold at once when the customer closes Apple's own sheet, and the merchant gets a cancel", async () => {
+    const { run, sheets, replies, resumeHold, isOccupied } = setup({
+      ...apple,
+      confirmation: "manual",
+    });
+    const running = run();
+    await flush();
+    const resumed = resumeHold;
+    expect(sheets.dispatch("sheet-1", { type: "cancel" })).toBeUndefined();
+    expect(await running).toMatchObject({ kind: "refused", error: { code: "wallet_cancelled" } });
+    expect(isOccupied()).toBe(false);
+    expect(resumed()).toBeUndefined();
+    expect(replies).toMatchObject([{ status: "failure" }]);
+  });
+
+  it("keeps a closed wallet's hold when its page cancels about a click the gate refused", async () => {
+    const { run, sheets, resumeHold, isHeld } = setup({ confirmation: "manual" });
+    const running = run();
+    await flush();
+    expect(sheets.dispatch("sheet-1", { type: "cancel" })).toBe("held");
+    expect(isHeld()).toBe(true);
+    void resumeHold({});
+    expect(await running).toMatchObject({ kind: "result" });
+  });
+
+  it("refuses the authorization of a second sheet while the first is held, answering it to its page", async () => {
+    const { run, sheets, replies, resumeHold } = setup({ confirmation: "manual" });
+    sheets.issue(
+      {
+        id: "sheet-2",
+        wallet: "google_pay",
+        connector: "stripe",
+        quote: { totalPrice: "65.40", currencyCode: "USD" },
+        charge: { minor: 6540, amount: 6540, shipping: 0, tax: 0, exponent: 2 },
+        confirmation: "auto",
+        collect: {},
+        isValidationFailed: false,
+      },
+      "link-2",
+    );
+    const first = run();
+    await flush();
+    expect(await run({ sheetId: "sheet-2", owner: "link-2" })).toMatchObject({
+      kind: "refused",
+      error: { code: "wallet_unavailable", isRetryable: true },
+    });
+    expect(replies).toHaveLength(2);
+    expect(sheets.find("sheet-2", "link-2")?.state.type).toBe("idle");
+    void resumeHold({});
+    expect(await first).toMatchObject({ kind: "result" });
+  });
+
+  it("refuses a sheet of another link as an unknown sheet", async () => {
+    const { run, sheets } = setup();
+    expect(await run({ owner: "link-9" })).toMatchObject({
+      kind: "refused",
+      error: { code: "wallet_amount_mismatch" },
+    });
+    expect(sheets.isOccupied()).toBe(false);
+  });
+
+  it("ends the hold in the same turn as a destroyed session, without waiting for the flow", async () => {
+    const { run, sheets, isOccupied } = setup({ confirmation: "manual" });
+    const running = run();
+    await flush();
+    sheets.dispose();
+    expect(isOccupied()).toBe(false);
+    expect(await running).toMatchObject({ kind: "refused", error: { code: "wallet_cancelled" } });
+  });
+
+  it("answers a merchant's resume with the flow's final result, once the flow ended", async () => {
+    const { run, resumeHold, flow } = setup({ confirmation: "manual" });
+    const running = run();
+    await flush();
+    const resumed = resumeHold({});
+    const outcome = await running;
+    expect(flow).toEqual(["started", "ended"]);
+    expect(await resumed).toBe(outcome.kind === "result" ? outcome.result : undefined);
+  });
+
+  it("leaves the sheet free when the hold's announcement throws", async () => {
+    const harness = setup({ confirmation: "manual" });
+    const { sheets, isOccupied, link, replies } = harness;
+    const outcome = runWalletFlow(
+      { confirm: harness.confirm, sheets },
+      {
+        wallet: "google_pay",
+        sheetId: "sheet-1",
+        owner: "link-1",
+        authorization: markSensitive(AUTHORIZATION),
+      },
+      {
+        reply: (completion) => replies.push(completion),
+        signal: link.signal,
+        flow: () => undefined,
+        held: () => {
+          throw new Error("the page is gone");
+        },
+      },
+    );
+    await expect(outcome).rejects.toThrow("the page is gone");
+    expect(isOccupied()).toBe(false);
+  });
+
+  it("leaves the sheet free after every way the flow can end", async () => {
+    const declined = paymentUpdate({ status: "failed", declineMessage: "x" });
+    const scenarios: FixtureOptions[] = [
+      {},
+      { confirmPayment: () => Promise.resolve(ok(declined)) },
+      { confirmPayment: () => Promise.reject(new Error("boom")) },
+      { retrievePayment: () => Promise.resolve(transportFailure()) },
+    ];
+    for (const over of scenarios) {
+      const { run, isOccupied } = setup(over);
+      await run();
+      expect(isOccupied()).toBe(false);
+    }
+  });
+
+  it("keeps the sheet open for another try only while its link lives", async () => {
+    const invalid = paymentUpdate({ status: "requires_payment_method", declineMessage: "x" });
+    const open = setup({ confirmPayment: () => Promise.resolve(ok(invalid)) });
+    await open.run();
+    expect(open.sheets.find("sheet-1", "link-1")?.state.type).toBe("open");
+    const closed = setup({
+      confirmPayment: () => {
+        closed.link.abort();
+        return Promise.resolve(ok(invalid));
+      },
+    });
+    await closed.run();
+    expect(closed.isOccupied()).toBe(false);
   });
 });

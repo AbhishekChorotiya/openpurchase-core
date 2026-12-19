@@ -6,7 +6,7 @@ import type { OpError } from "../../errors/op-error.js";
 import { timeoutSignal } from "../../lib/async.js";
 import { safe } from "../../telemetry/safe-string.js";
 import type { ConfirmDeps } from "../confirm.js";
-import type { IssuedSheet } from "./run-wallet-flow.js";
+import type { WalletSheets } from "./wallet-sheets.js";
 import { WALLET_ADAPTERS } from "./wallet-adapters.js";
 
 // The merchant session of a sheet for `completeMerchantValidation`, or why there is none. A refusal is a value.
@@ -19,23 +19,27 @@ export const MERCHANT_SESSION_TIMEOUT_MS = 15_000;
 
 export function createMerchantSession({
   confirm,
-  issued,
+  sheets,
 }: {
   readonly confirm: ConfirmDeps;
-  readonly issued: ReadonlyMap<string, IssuedSheet>;
-}): (sheetId: string, signal: AbortSignal) => Promise<MerchantSessionResult> {
-  const { snapshot, logger } = confirm;
-  return async (sheetId, signal) => {
+  readonly sheets: WalletSheets;
+}): (sheetId: string, owner: string, signal: AbortSignal) => Promise<MerchantSessionResult> {
+  const { logger } = confirm;
+  return async (sheetId, owner, signal) => {
     const refused = (code: OpErrorCode, isRetryable = true): MerchantSessionResult => ({
       kind: "refused",
       error: toOpError(code, confirm.messages, { isRetryable }),
     });
-    const { state } = snapshot.getState();
-    if (state === "expired" || state === "completed" || state === "destroyed") {
-      return refused("wallet_unavailable", false);
+    // The sheet is open for a customer who cannot pay now (a flow runs, the session ended, another sheet is in the way).
+    const refusal = confirm.gate.check("validate", sheetId);
+    if (refusal !== undefined) {
+      return refused(
+        "wallet_unavailable",
+        refusal === "busy" || refusal === "refreshing" || refusal === "sheet",
+      );
     }
-    // An unknown id, or a sheet from before the payment data was refreshed.
-    const mine = issued.get(sheetId);
+    // An unknown id, another link's sheet, or a sheet from before the payment data was refreshed.
+    const mine = sheets.find(sheetId, owner)?.sheet;
     if (mine === undefined) return refused("wallet_amount_mismatch");
     const pick = WALLET_ADAPTERS[mine.wallet].merchantSession;
     if (pick === undefined) return refused("wallet_unavailable", false);

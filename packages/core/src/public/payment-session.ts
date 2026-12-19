@@ -180,7 +180,9 @@ export interface PaymentSession {
    * Fetches the payment's methods again, after the merchant changed the payment on its server.
    * A failure keeps the lists you already have.
    * @since 0.1.0
-   * @throws IntegrationError `flow_in_progress` while a confirm or another refresh is running
+   * Refused, and nothing changes, while a confirm, another refresh or an express wallet sheet is running: an open sheet, an
+   * approved payment or a manual-confirmation hold. Wait for it to end (or for the customer to close the sheet) and call again.
+   * @throws IntegrationError `flow_in_progress` while a confirm, another refresh or an express wallet sheet or hold is running
    * @example
    * ```ts
    * const { error } = await session.refresh();

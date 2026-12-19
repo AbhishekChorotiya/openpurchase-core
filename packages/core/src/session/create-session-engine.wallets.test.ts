@@ -22,6 +22,7 @@ const json = (status: number, body: unknown): HttpResponse => ({
   body: JSON.stringify(body),
 });
 
+const OWNER = "link-1";
 const OPTIONS: SheetOptions = {
   labels: { total: "Total", subtotal: "Subtotal", shipping: "Shipping", tax: "Tax" },
 };
@@ -192,7 +193,7 @@ describe("a session engine's wallets", () => {
     });
     engine.wallets.prepare(["google_pay"]);
     await flush();
-    const result = await engine.wallets.sheet("google_pay", OPTIONS);
+    const result = await engine.wallets.sheet("google_pay", OPTIONS, OWNER);
     expect(result).toMatchObject({
       status: "ready",
       sheet: {
@@ -212,7 +213,7 @@ describe("a session engine's wallets", () => {
     });
     engine.wallets.prepare(["google_pay"]);
     await flush();
-    expect(await engine.wallets.sheet("google_pay", OPTIONS)).toEqual({
+    expect(await engine.wallets.sheet("google_pay", OPTIONS, OWNER)).toEqual({
       status: "unavailable",
       reason: "surcharge",
     });
@@ -231,7 +232,9 @@ describe("a session engine's wallets", () => {
     await flush();
     expect(sent("/payments/session_tokens")).toHaveLength(2);
     expect(changes).toBeGreaterThan(0);
-    expect(await engine.wallets.sheet("google_pay", OPTIONS)).toMatchObject({ status: "ready" });
+    expect(await engine.wallets.sheet("google_pay", OPTIONS, OWNER)).toMatchObject({
+      status: "ready",
+    });
     engine.destroy();
   });
 
@@ -239,14 +242,15 @@ describe("a session engine's wallets", () => {
     const { engine, sent, logs } = await start();
     engine.wallets.prepare(["google_pay"]);
     await flush();
-    const result = await engine.wallets.sheet("google_pay", OPTIONS);
+    const result = await engine.wallets.sheet("google_pay", OPTIONS, OWNER);
     if (result.status !== "ready") throw new Error("expected a sheet");
     const replies: unknown[] = [];
-    engine.wallets.openSheet("google_pay");
+    engine.wallets.openSheet(result.sheet.id, OWNER);
     const outcome = await engine.wallets.authorize(
       {
         wallet: "google_pay",
         sheetId: result.sheet.id,
+        owner: OWNER,
         authorization: markSensitive(AUTHORIZATION),
       },
       {
@@ -293,9 +297,13 @@ describe("a session engine's wallets", () => {
 
   it("refuses a merchant confirm while the sheet is open, and lets it through once closed", async () => {
     const { engine } = await start();
-    engine.wallets.openSheet("google_pay");
+    engine.wallets.prepare(["google_pay"]);
+    await flush();
+    const result = await engine.wallets.sheet("google_pay", OPTIONS, OWNER);
+    if (result.status !== "ready") throw new Error("expected a sheet");
+    engine.wallets.openSheet(result.sheet.id, OWNER);
     await expect(engine.confirm()).rejects.toMatchObject({ code: "flow_in_progress" });
-    engine.wallets.closeSheet("google_pay", "cancelled");
+    engine.wallets.closeSheet(result.sheet.id, OWNER, "cancelled");
     await expect(engine.confirm()).rejects.toMatchObject({ code: "unknown_payment_method" });
     engine.destroy();
   });
@@ -304,7 +312,7 @@ describe("a session engine's wallets", () => {
     const { engine, sent, logs } = await start();
     engine.wallets.prepare(["apple_pay"]);
     await flush();
-    const result = await engine.wallets.sheet("apple_pay", OPTIONS);
+    const result = await engine.wallets.sheet("apple_pay", OPTIONS, OWNER);
     if (result.status !== "ready" || result.sheet.wallet !== "apple_pay") {
       throw new Error("expected an Apple Pay sheet");
     }
@@ -313,6 +321,7 @@ describe("a session engine's wallets", () => {
     // The click's own E3 call: one more, for Apple only, with the merchant's host.
     const session = await engine.wallets.merchantSession(
       result.sheet.id,
+      OWNER,
       new AbortController().signal,
     );
     expect(session).toMatchObject({ kind: "session", merchantSession: { nonce: "mock_nonce" } });
@@ -322,12 +331,13 @@ describe("a session engine's wallets", () => {
     expect(e3[1]?.headers["x-merchant-domain"]).toBe("shop.example.test");
     expect(JSON.stringify(logs)).not.toContain("mock_nonce");
 
-    engine.wallets.openSheet("apple_pay");
+    engine.wallets.openSheet(result.sheet.id, OWNER);
     const replies: unknown[] = [];
     const outcome = await engine.wallets.authorize(
       {
         wallet: "apple_pay",
         sheetId: result.sheet.id,
+        owner: OWNER,
         authorization: markSensitive(APPLE_AUTHORIZATION),
       },
       {
@@ -365,5 +375,86 @@ describe("a session engine's wallets", () => {
       expect(text).not.toContain(sentinel);
     }
     engine.destroy();
+  });
+
+  describe("single flight", () => {
+    async function opened(options: SheetOptions = OPTIONS) {
+      const harness = await start();
+      harness.engine.wallets.prepare(["google_pay"]);
+      await flush();
+      const result = await harness.engine.wallets.sheet("google_pay", options, OWNER);
+      if (result.status !== "ready") throw new Error("expected a sheet");
+      return { ...harness, id: result.sheet.id };
+    }
+
+    it("refuses a refresh while a sheet is open, and takes it once the sheet is closed", async () => {
+      const { engine, id } = await opened();
+      engine.wallets.openSheet(id, OWNER);
+      await expect(engine.refresh()).rejects.toMatchObject({ code: "flow_in_progress" });
+      expect(engine.snapshot.getState().state).toBe("ready");
+      engine.wallets.closeSheet(id, OWNER, "cancelled");
+      expect(await engine.refresh()).toEqual({});
+      engine.destroy();
+    });
+
+    it("refuses a refresh and a merchant confirm while an authorization is held, and ends the hold at destroy", async () => {
+      const { engine, id } = await opened({ ...OPTIONS, confirmation: "manual" });
+      engine.wallets.openSheet(id, OWNER);
+      const held: string[] = [];
+      const running = engine.wallets.authorize(
+        {
+          wallet: "google_pay",
+          sheetId: id,
+          owner: OWNER,
+          authorization: markSensitive(AUTHORIZATION),
+        },
+        {
+          reply: () => undefined,
+          signal: new AbortController().signal,
+          flow: () => undefined,
+          held: (holdId) => held.push(holdId),
+        },
+      );
+      await flush();
+      expect(held).toHaveLength(1);
+      await expect(engine.refresh()).rejects.toMatchObject({ code: "flow_in_progress" });
+      await expect(engine.confirm()).rejects.toMatchObject({ code: "flow_in_progress" });
+      expect(engine.wallets.busy.getState()).toBe(true);
+      engine.destroy();
+      expect(await running).toMatchObject({ kind: "refused" });
+      expect(engine.wallets.busy.getState()).toBe(true);
+    });
+
+    it("tells the wallet buttons when a sheet, a confirm or an ended session keeps them out", async () => {
+      const { engine, id } = await opened();
+      const busy: boolean[] = [];
+      engine.wallets.busy.subscribe((state) => {
+        busy.push(state);
+      });
+      expect(engine.wallets.busy.getState()).toBe(false);
+      engine.wallets.openSheet(id, OWNER);
+      engine.wallets.closeSheet(id, OWNER, "cancelled");
+      expect(busy).toEqual([true, false]);
+      engine.destroy();
+      expect(engine.wallets.busy.getState()).toBe(true);
+      expect(engine.wallets.startRefusal("confirm")).toBe("destroyed");
+    });
+
+    it("refuses an order and a merchant session for a session that cannot start, as an authorization is", async () => {
+      const { engine, id } = await opened();
+      engine.destroy();
+      expect(
+        await engine.wallets.merchantSession(id, OWNER, new AbortController().signal),
+      ).toMatchObject({
+        kind: "refused",
+        error: { code: "wallet_unavailable", isRetryable: false },
+      });
+      expect(
+        await engine.wallets.createOrder(id, OWNER, new AbortController().signal),
+      ).toMatchObject({
+        kind: "refused",
+        error: { code: "wallet_unavailable", isRetryable: false },
+      });
+    });
   });
 });

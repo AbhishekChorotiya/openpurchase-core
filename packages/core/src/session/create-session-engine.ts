@@ -28,7 +28,8 @@ import {
 } from "./session-machine.js";
 import { createSdkConfigSlot, type SdkConfigState } from "./sdk-config-slot.js";
 import { createWallets, type Wallets } from "./wallets/create-wallets.js";
-import { createSheetLock } from "./wallets/sheet-lock.js";
+import { createWalletSheets } from "./wallets/wallet-sheets.js";
+import { createStartGate } from "./start-gate.js";
 import { createSnapshotStore, type ReadableStore } from "./snapshot-store.js";
 import type { SessionSnapshot } from "./snapshot.js";
 
@@ -137,13 +138,18 @@ export async function createSessionEngine(
     logger,
   });
 
-  // Busy or refreshing: the machine lets only one of confirm and refresh run at a time.
-  const isFlowRunning = (): boolean => {
-    const { state } = actor.current();
-    return state === "busy" || state === "refreshing";
+  // A listener that throws is a bug of ours: logged by class name, never allowed to stop the flow that triggered it.
+  const onListenerError = (error: unknown): void => {
+    // SECURITY: only the error class name; the message may contain anything.
+    logger.log(
+      "exception",
+      { "exception.type": safe(error instanceof Error ? error.name : typeof error) },
+      "ERROR",
+    );
   };
-
-  const sheetLock = createSheetLock(ports.clock);
+  const sheets = createWalletSheets({ clock: ports.clock, onError: onListenerError });
+  // The one start gate: the session machine's `flow.start` and `refresh.start` decide for the session, the sheets for the rest.
+  const gate = createStartGate({ session: actor, sheets, onError: onListenerError });
   const confirmDeps: ConfirmDeps = {
     snapshot: store.readable,
     send: (event) => {
@@ -151,8 +157,7 @@ export async function createSessionEngine(
     },
     gateway,
     getList: () => actor.current().list,
-    isRefreshing: () => actor.current().state === "refreshing",
-    isSheetOpen: sheetLock.isOpen,
+    gate,
     nextId: config.nextId,
     secureInput: config.secureInput,
     device: ports.device,
@@ -170,7 +175,7 @@ export async function createSessionEngine(
   };
   const wallets = createWallets({
     confirm: confirmDeps,
-    lock: sheetLock,
+    sheets,
     publishableKey: config.publishableKey,
     walletEnvironment: config.walletEnvironment ?? "test",
   });
@@ -178,19 +183,25 @@ export async function createSessionEngine(
   return ok({
     snapshot: store.readable,
     async refresh(options = {}) {
-      const { state } = store.readable.getState();
-      if (state === "destroyed") {
-        throw destroyedError();
+      // The same call that checks starts the refresh.
+      const refusal = gate.begin("refresh");
+      switch (refusal) {
+        case "destroyed":
+          throw destroyedError();
+        case "busy":
+        case "refreshing":
+        case "sheet":
+          throw new IntegrationError(
+            "flow_in_progress",
+            "refresh(): a confirm, another refresh or a wallet sheet has not ended.",
+          );
+        case "expired":
+          return { error: toOpError("session_expired", messages) };
+        case "completed":
+          return { error: toOpError("session_completed", messages) };
+        case undefined:
+          break;
       }
-      if (isFlowRunning()) {
-        throw new IntegrationError(
-          "flow_in_progress",
-          "refresh(): a confirm or another refresh has not ended.",
-        );
-      }
-      if (state === "expired") return { error: toOpError("session_expired", messages) };
-      if (state === "completed") return { error: toOpError("session_completed", messages) };
-      actor.send({ type: "refresh.start" });
       // Ends with the caller's signal or with destroy(), and takes the request with it.
       const request = new AbortController();
       const onCallerAbort = (): void => {

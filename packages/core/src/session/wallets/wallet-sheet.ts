@@ -7,12 +7,11 @@ import { safe } from "../../telemetry/safe-string.js";
 import type { ConfirmDeps } from "../confirm.js";
 import { mandateOf } from "../forms-engine.js";
 import { type ChargeTotalFailure, chargeTotal } from "./charge-total.js";
-import type { IssuedSheet } from "./run-wallet-flow.js";
 import { selectEntry } from "./select-entry.js";
 import type { AskedContacts, CollectOptions, Confirmation, SheetLabels } from "./sheet-options.js";
 import { type GateReason, type SheetPayload, WALLET_ADAPTERS } from "./wallet-adapters.js";
 import { contactNeeds } from "./wallet-contacts.js";
-import { createWalletOrder } from "./wallet-order.js";
+import type { WalletSheets } from "./wallet-sheets.js";
 import type { WalletTokensSlot } from "./wallet-tokens-slot.js";
 
 // Why a wallet cannot be shown. A value, logged as an enum; never an error.
@@ -49,17 +48,21 @@ export type WalletSheetResult =
 export function createSheetBuilder({
   confirm,
   slot,
-  issued,
+  sheets,
   publishableKey,
   walletEnvironment,
 }: {
   readonly confirm: ConfirmDeps;
   readonly slot: WalletTokensSlot;
-  /** By sheet id: every wallet host builds its own sheet; a sheet issued here is added to it. */
-  readonly issued: Map<string, IssuedSheet>;
+  /** Every wallet host builds its own sheet; a sheet issued here is added to it, bound to the link that asked. */
+  readonly sheets: WalletSheets;
   readonly publishableKey: string;
   readonly walletEnvironment: "production" | "test";
-}): (wallet: SessionTokenWallet, options: SheetOptions) => Promise<WalletSheetResult> {
+}): (
+  wallet: SessionTokenWallet,
+  options: SheetOptions,
+  owner: string,
+) => Promise<WalletSheetResult> {
   const { snapshot, forms, getList, logger, nextId } = confirm;
   const unavailable = (wallet: string, reason: WalletUnavailableReason): WalletSheetResult => {
     logger.log("wallet.availability", {
@@ -69,7 +72,7 @@ export function createSheetBuilder({
     });
     return { status: "unavailable", reason };
   };
-  return async (wallet, options) => {
+  return async (wallet, options, owner) => {
     const state = slot.state();
     if (state.status === "idle" || state.status === "pending") return { status: "pending" };
     if (state.status === "unavailable") return unavailable(wallet, "request_failed");
@@ -122,17 +125,19 @@ export function createSheetBuilder({
       confirmation,
     });
     const id = nextId();
-    issued.set(id, {
-      id,
-      wallet,
-      connector: selection.entry.connector,
-      quote,
-      charge: total.value,
-      confirmation,
-      collect,
-      order: createWalletOrder(),
-      isValidationFailed: false,
-    });
+    sheets.issue(
+      {
+        id,
+        wallet,
+        connector: selection.entry.connector,
+        quote,
+        charge: total.value,
+        confirmation,
+        collect,
+        isValidationFailed: false,
+      },
+      owner,
+    );
     logger.log("wallet.availability", {
       "openpurchase.wallet.type": safe(wallet),
       available: true,

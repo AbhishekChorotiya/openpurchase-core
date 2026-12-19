@@ -25,7 +25,9 @@ import { ZERO_DIAGNOSTICS } from "../../forms/forms.fixtures.js";
 import type { FieldSpec } from "../../forms/types.js";
 import { SDK_CONFIG_BODY } from "../sdk-config.fixtures.js";
 import { createFormsEngine, type FormsEngine } from "../forms-engine.js";
-import type { SessionFlowEvent } from "../session-machine.js";
+import type { SessionFlowEvent, SessionMachineState } from "../session-machine.js";
+import { fakeStartGate } from "../start-gate.fixtures.js";
+import { createWalletSheets } from "./wallet-sheets.js";
 import type { SessionSnapshot } from "../snapshot.js";
 
 export const googleEntryBody = sample.session_token.find(
@@ -163,6 +165,7 @@ export interface FixtureOptions {
   readonly loadSessionTokens?: PaymentsGateway["loadSessionTokens"];
   readonly postSessionTokens?: PaymentsGateway["postSessionTokens"];
   readonly state?: SessionSnapshot["state"];
+  // The session machine's state the start gate sees: `refreshing` is no public state.
   readonly isRefreshing?: boolean;
   // Wraps the real form engine, e.g. to hold or change a compile.
   readonly forms?: (real: FormsEngine) => FormsEngine;
@@ -274,6 +277,16 @@ export function createConfirmFixture(over: FixtureOptions = {}) {
       timeZone: 0,
     }),
   };
+  // The session machine as the gate sees it: a state the test sets, and the events the flow sends.
+  let phase: SessionMachineState =
+    over.isRefreshing === true ? "refreshing" : (over.state ?? "ready");
+  const sheets = createWalletSheets({
+    clock,
+    onError: (error) => {
+      throw error;
+    },
+  });
+  const gate = fakeStartGate(() => phase, events, sheets);
   const confirm: ConfirmDeps = {
     snapshot: { getState: () => snapshot, subscribe: () => () => undefined },
     send: (event) => {
@@ -281,7 +294,7 @@ export function createConfirmFixture(over: FixtureOptions = {}) {
     },
     gateway,
     getList: () => list,
-    isRefreshing: () => over.isRefreshing ?? false,
+    gate,
     nextId: () => `id-${(nextId += 1)}`,
     secureInput: undefined,
     device,
@@ -292,5 +305,18 @@ export function createConfirmFixture(over: FixtureOptions = {}) {
     signal: new AbortController().signal,
     forms: over.forms?.(realForms) ?? realForms,
   };
-  return { clock, logs, events, confirmCalls, retrieveCalls, postCalls, list, confirm };
+  return {
+    clock,
+    logs,
+    events,
+    confirmCalls,
+    retrieveCalls,
+    postCalls,
+    list,
+    confirm,
+    sheets,
+    setPhase: (next: SessionMachineState) => {
+      phase = next;
+    },
+  };
 }

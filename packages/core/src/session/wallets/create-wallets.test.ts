@@ -11,7 +11,7 @@ import type { ApplePayAuthorization } from "./apple-authorization.js";
 import { MERCHANT_SESSION_TIMEOUT_MS } from "./wallet-merchant-session.js";
 import type { SheetOptions } from "./wallet-sheet.js";
 import { HOLD_MS, SHEET_BUDGET_MS } from "./run-wallet-flow.js";
-import { createSheetLock, MAX_SHEET_HOLD_MS } from "./sheet-lock.js";
+import { MAX_SHEET_HOLD_MS } from "./sheet-machine.js";
 import {
   createConfirmFixture,
   deferred,
@@ -33,6 +33,8 @@ const AUTHORIZATION: GooglePayAuthorization = {
   },
 };
 
+const OWNER = "link-1";
+
 const OPTIONS: SheetOptions = {
   labels: { total: "Total", subtotal: "Subtotal", shipping: "Shipping", tax: "Tax" },
 };
@@ -50,21 +52,20 @@ async function ready(
       over.loadSessionTokens ??
       (() => Promise.resolve(ok(tokensOf({ ...googleEntryBody, ...over.entry })))),
   });
-  const lock = createSheetLock(fixture.clock);
-  const confirm = { ...fixture.confirm, isSheetOpen: lock.isOpen };
+  const { confirm } = fixture;
   const wallets = createWallets({
     confirm,
-    lock,
+    sheets: fixture.sheets,
     publishableKey: over.publishableKey ?? "pk_snd_123",
     walletEnvironment: over.walletEnvironment ?? "test",
   });
   wallets.prepare(["google_pay"]);
   await flush();
-  return { ...fixture, confirm, wallets, lock };
+  return { ...fixture, confirm, wallets, isOccupied: () => fixture.sheets.isOccupied() };
 }
 
 const sheetOf = async (wallets: Wallets, wallet = "google_pay" as const) =>
-  wallets.sheet(wallet, OPTIONS);
+  wallets.sheet(wallet, OPTIONS, OWNER);
 
 describe("createWallets", () => {
   it("is pending until a consumer asks and E3 and E5 answer, and makes no call before", async () => {
@@ -77,7 +78,7 @@ describe("createWallets", () => {
     });
     const wallets = createWallets({
       confirm: fixture.confirm,
-      lock: createSheetLock(fixture.clock),
+      sheets: fixture.sheets,
       publishableKey: "pk_snd_123",
       walletEnvironment: "test",
     });
@@ -100,7 +101,7 @@ describe("createWallets", () => {
     });
     const wallets = createWallets({
       confirm: fixture.confirm,
-      lock: createSheetLock(fixture.clock),
+      sheets: fixture.sheets,
       publishableKey: "pk_snd_123",
       walletEnvironment: "test",
     });
@@ -125,11 +126,11 @@ describe("createWallets", () => {
     });
     wallets.prepare(["google_pay", "paypal"]);
     expect(requested).toEqual([["google_pay"], ["paypal"]]);
-    expect(await wallets.sheet("paypal", OPTIONS)).toEqual({ status: "pending" });
+    expect(await wallets.sheet("paypal", OPTIONS, OWNER)).toEqual({ status: "pending" });
     expect(await sheetOf(wallets)).toMatchObject({ status: "ready" });
     added.resolve(transportFailure());
     await flush();
-    expect(await wallets.sheet("paypal", OPTIONS)).toEqual({
+    expect(await wallets.sheet("paypal", OPTIONS, OWNER)).toEqual({
       status: "unavailable",
       reason: "request_failed",
     });
@@ -302,13 +303,13 @@ describe("createWallets", () => {
     const authorization = markSensitive(AUTHORIZATION);
     expect(
       await wallets.authorize(
-        { wallet: "google_pay", sheetId: "unknown-sheet", authorization },
+        { wallet: "google_pay", sheetId: "unknown-sheet", owner: OWNER, authorization },
         port,
       ),
     ).toMatchObject({ kind: "refused", error: { code: "wallet_amount_mismatch" } });
     expect(
       await wallets.authorize(
-        { wallet: "google_pay", sheetId: first.sheet.id, authorization },
+        { wallet: "google_pay", sheetId: first.sheet.id, owner: OWNER, authorization },
         port,
       ),
     ).toMatchObject({ kind: "result", result: { status: "succeeded" } });
@@ -324,6 +325,7 @@ describe("createWallets", () => {
         {
           wallet: "google_pay",
           sheetId: old.sheet.id,
+          owner: OWNER,
           authorization: markSensitive(AUTHORIZATION),
         },
         {
@@ -338,7 +340,7 @@ describe("createWallets", () => {
 
   it("keeps a merchant confirm refused while a declined sheet stays open, until its cancel or the hold cap", async () => {
     const declined = paymentUpdate({ status: "requires_payment_method", declineMessage: "x" });
-    const { wallets, lock, clock } = await ready({
+    const { wallets, isOccupied, clock } = await ready({
       confirmPayment: () => Promise.resolve(ok(declined)),
     });
     const issued = await sheetOf(wallets);
@@ -352,20 +354,21 @@ describe("createWallets", () => {
     const input = {
       wallet: "google_pay" as const,
       sheetId: issued.sheet.id,
+      owner: OWNER,
       authorization: markSensitive(AUTHORIZATION),
     };
-    wallets.openSheet("google_pay");
+    wallets.openSheet(issued.sheet.id, OWNER);
     await wallets.authorize(input, port);
-    expect(lock.isOpen()).toBe(true);
+    expect(isOccupied()).toBe(true);
     // The retry in the same sheet is not blocked by the hold it belongs to.
     expect(await wallets.authorize(input, port)).toMatchObject({ kind: "result" });
-    expect(lock.isOpen()).toBe(true);
-    wallets.closeSheet("google_pay", "cancelled");
-    expect(lock.isOpen()).toBe(false);
-    wallets.openSheet("google_pay");
+    expect(isOccupied()).toBe(true);
+    wallets.closeSheet(issued.sheet.id, OWNER, "cancelled");
+    expect(isOccupied()).toBe(false);
+    wallets.openSheet(issued.sheet.id, OWNER);
     await wallets.authorize(input, port);
     clock.advance(MAX_SHEET_HOLD_MS);
-    expect(lock.isOpen()).toBe(false);
+    expect(isOccupied()).toBe(false);
   });
 
   it("logs counts and enums only: never a connector name", async () => {
@@ -380,13 +383,16 @@ describe("createWallets", () => {
   });
 
   it("holds the sheet lock between the click and the close, and logs a cancel", async () => {
-    const { wallets, lock, logs } = await ready();
-    wallets.openSheet("google_pay");
-    expect(lock.isOpen()).toBe(true);
-    wallets.closeSheet("google_pay", "cancelled");
-    expect(lock.isOpen()).toBe(false);
-    wallets.openSheet("google_pay");
-    wallets.closeSheet("google_pay", "failed");
+    const { wallets, isOccupied, logs } = await ready();
+    const issued = await sheetOf(wallets);
+    if (issued.status !== "ready") throw new Error("expected a sheet");
+    const { id } = issued.sheet;
+    wallets.openSheet(id, OWNER);
+    expect(isOccupied()).toBe(true);
+    wallets.closeSheet(id, OWNER, "cancelled");
+    expect(isOccupied()).toBe(false);
+    wallets.openSheet(id, OWNER);
+    wallets.closeSheet(id, OWNER, "failed");
     expect(logs.map((log) => log.name).filter((name) => name.startsWith("wallet.sheet"))).toEqual([
       "wallet.sheet.opened",
       "wallet.sheet.cancelled",
@@ -405,7 +411,7 @@ describe("createWallets", () => {
     });
     const wallets = createWallets({
       confirm: fixture.confirm,
-      lock: createSheetLock(fixture.clock),
+      sheets: fixture.sheets,
       publishableKey: "pk_snd_123",
       walletEnvironment: "test",
     });
@@ -418,15 +424,16 @@ describe("createWallets", () => {
 
     async function held() {
       const harness = await ready();
-      const issued = await harness.wallets.sheet("google_pay", manualOptions);
+      const issued = await harness.wallets.sheet("google_pay", manualOptions, OWNER);
       if (issued.status !== "ready") throw new Error("expected a sheet");
-      harness.wallets.openSheet("google_pay");
+      harness.wallets.openSheet(issued.sheet.id, OWNER);
       const authorized: string[] = [];
       let holdId = "";
       const running = harness.wallets.authorize(
         {
           wallet: "google_pay",
           sheetId: issued.sheet.id,
+          owner: OWNER,
           authorization: markSensitive(AUTHORIZATION),
         },
         {
@@ -445,8 +452,8 @@ describe("createWallets", () => {
 
     it("builds a sheet with no callback intent, and the auto sheet keeps its intent", async () => {
       const { wallets } = await ready();
-      const manual = await wallets.sheet("google_pay", manualOptions);
-      const auto = await wallets.sheet("google_pay", OPTIONS);
+      const manual = await wallets.sheet("google_pay", manualOptions, OWNER);
+      const auto = await wallets.sheet("google_pay", OPTIONS, OWNER);
       expect(manual).toMatchObject({
         status: "ready",
         sheet: { request: { callbackIntents: [] } },
@@ -458,20 +465,21 @@ describe("createWallets", () => {
     });
 
     it("refuses a plain confirm while held, and resumes only on the explicit call", async () => {
-      const { wallets, confirm, running, authorized, confirmCalls, lock, holdId } = await held();
+      const { wallets, confirm, running, authorized, confirmCalls, isOccupied, holdId } =
+        await held();
       expect(authorized).toEqual(["held"]);
-      expect(lock.isOpen()).toBe(true);
+      expect(isOccupied()).toBe(true);
       await expect(runConfirm(confirm)).rejects.toMatchObject({ code: "flow_in_progress" });
       expect(confirmCalls).toHaveLength(0);
       expect(await wallets.resume("hold_other", {})).toMatchObject({
         status: "requires_payment_method",
       });
-      expect(lock.isOpen()).toBe(true);
+      expect(isOccupied()).toBe(true);
       const resumed = wallets.resume(holdId(), {});
       expect(await resumed).toMatchObject({ status: "succeeded" });
       expect(await running).toMatchObject({ kind: "result", isResumed: true });
       expect(confirmCalls).toHaveLength(1);
-      expect(lock.isOpen()).toBe(false);
+      expect(isOccupied()).toBe(false);
     });
 
     it("returns a retryable value, not a throw, for a resume without a hold", async () => {
@@ -483,18 +491,18 @@ describe("createWallets", () => {
     });
 
     it("does not let a refused second click's cancel release the held lock", async () => {
-      const { wallets, lock, running, holdId } = await held();
-      wallets.closeSheet("google_pay", "cancelled");
-      expect(lock.isOpen()).toBe(true);
+      const { wallets, isOccupied, running, holdId, issued } = await held();
+      wallets.closeSheet(issued.id, OWNER, "cancelled");
+      expect(isOccupied()).toBe(true);
       await wallets.resume(holdId(), {});
       await running;
     });
 
     it("ends the hold at expiry, nothing charged, and a later resume gets the value", async () => {
-      const { wallets, clock, running, confirmCalls, lock, holdId } = await held();
+      const { wallets, clock, running, confirmCalls, isOccupied, holdId } = await held();
       clock.advance(HOLD_MS);
       expect(await running).toEqual({ kind: "expired" });
-      expect(lock.isOpen()).toBe(false);
+      expect(isOccupied()).toBe(false);
       expect(await wallets.resume(holdId(), {})).toMatchObject({
         status: "requires_payment_method",
         error: { isRetryable: true },
@@ -503,10 +511,10 @@ describe("createWallets", () => {
     });
 
     it("ends the hold when the session's wallets are disposed", async () => {
-      const { wallets, running, confirmCalls, lock, holdId } = await held();
+      const { wallets, running, confirmCalls, isOccupied, holdId } = await held();
       wallets.dispose();
       expect(await running).toMatchObject({ kind: "refused" });
-      expect(lock.isOpen()).toBe(false);
+      expect(isOccupied()).toBe(false);
       expect(await wallets.resume(holdId(), {})).toMatchObject({
         status: "requires_payment_method",
       });
@@ -516,6 +524,78 @@ describe("createWallets", () => {
     it("keeps the hold below the sheet lock's cap", () => {
       expect(HOLD_MS).toBeLessThan(MAX_SHEET_HOLD_MS);
     });
+  });
+});
+
+describe("createWallets single flight", () => {
+  async function twoSheets() {
+    const harness = await ready();
+    const first = await harness.wallets.sheet("google_pay", OPTIONS, "link-1");
+    const second = await harness.wallets.sheet("google_pay", OPTIONS, "link-2");
+    if (first.status !== "ready" || second.status !== "ready") throw new Error("expected sheets");
+    return { ...harness, first: first.sheet.id, second: second.sheet.id };
+  }
+  it("takes one sheet at a time: the second click changes nothing until the first closes", async () => {
+    const { wallets, first, second, sheets, isOccupied } = await twoSheets();
+    wallets.openSheet(first, "link-1");
+    wallets.openSheet(second, "link-2");
+    expect(sheets.find(second, "link-2")?.state.type).toBe("idle");
+    wallets.closeSheet(second, "link-2", "cancelled");
+    expect(isOccupied()).toBe(true);
+    wallets.closeSheet(first, "link-1", "cancelled");
+    expect(isOccupied()).toBe(false);
+    wallets.openSheet(second, "link-2");
+    expect(isOccupied()).toBe(true);
+  });
+
+  it("keeps the cap of a sheet that is clicked again", async () => {
+    const { wallets, first, clock, isOccupied } = await twoSheets();
+    wallets.openSheet(first, "link-1");
+    clock.advance(MAX_SHEET_HOLD_MS - 1);
+    wallets.openSheet(first, "link-1");
+    clock.advance(1);
+    expect(isOccupied()).toBe(false);
+  });
+
+  it("ignores a cancel or a click for a sheet of another link, and closes by the id it names", async () => {
+    const { wallets, first, second, isOccupied, sheets } = await twoSheets();
+    wallets.openSheet(first, "link-1");
+    wallets.closeSheet(first, "link-2", "cancelled");
+    expect(isOccupied()).toBe(true);
+    wallets.openSheet(second, "link-1");
+    expect(sheets.find(second, "link-2")?.state.type).toBe("idle");
+    wallets.closeSheet(first, "link-1", "cancelled");
+    expect(isOccupied()).toBe(false);
+  });
+
+  it("releases a link's sheets without touching another link's open sheet", async () => {
+    const { wallets, first, second, sheets } = await twoSheets();
+    wallets.openSheet(second, "link-2");
+    wallets.release("link-1");
+    expect(sheets.find(first, "link-1")).toBeUndefined();
+    expect(sheets.find(second, "link-2")?.state.type).toBe("open");
+  });
+
+  it("refuses a click while the session cannot start a flow, and tells the buttons so", async () => {
+    const { wallets, first, setPhase, sheets } = await twoSheets();
+    expect(wallets.busy.getState()).toBe(false);
+    setPhase("busy");
+    wallets.openSheet(first, "link-1");
+    expect(sheets.find(first, "link-1")?.state.type).toBe("idle");
+    expect(wallets.startRefusal("confirm")).toBe("busy");
+    expect(wallets.startRefusal("click")).toBe("busy");
+  });
+
+  it("tells the buttons about a sheet in the way, and when it is gone", async () => {
+    const { wallets, first } = await twoSheets();
+    const busy: boolean[] = [];
+    wallets.busy.subscribe((state) => {
+      busy.push(state);
+    });
+    wallets.openSheet(first, "link-1");
+    wallets.closeSheet(first, "link-1", "cancelled");
+    expect(busy).toEqual([true, false]);
+    expect(wallets.startRefusal("confirm")).toBeUndefined();
   });
 });
 
@@ -547,21 +627,20 @@ describe("createWallets with Apple Pay", () => {
               );
         }),
     });
-    const lock = createSheetLock(fixture.clock);
-    const confirm = { ...fixture.confirm, isSheetOpen: lock.isOpen };
+    const { confirm } = fixture;
     const wallets = createWallets({
       confirm,
-      lock,
+      sheets: fixture.sheets,
       publishableKey: "pk_snd_123",
       walletEnvironment: "test",
     });
     wallets.prepare(["apple_pay", "google_pay"]);
     await flush();
-    return { ...fixture, wallets, calls, lock };
+    return { ...fixture, wallets, calls };
   }
 
   const appleSheet = async (wallets: Wallets, options: SheetOptions = OPTIONS) => {
-    const result = await wallets.sheet("apple_pay", options);
+    const result = await wallets.sheet("apple_pay", options, OWNER);
     if (result.status !== "ready" || result.sheet.wallet !== "apple_pay") {
       throw new Error("expected an Apple Pay sheet");
     }
@@ -654,11 +733,11 @@ describe("createWallets with Apple Pay", () => {
           ),
         ),
     });
-    expect(await wallets.sheet("apple_pay", OPTIONS)).toEqual({
+    expect(await wallets.sheet("apple_pay", OPTIONS, OWNER)).toEqual({
       status: "unavailable",
       reason: "recurring_unsupported",
     });
-    expect(await wallets.sheet("google_pay", OPTIONS)).toMatchObject({ status: "ready" });
+    expect(await wallets.sheet("google_pay", OPTIONS, OWNER)).toMatchObject({ status: "ready" });
   });
 
   describe("merchantSession", () => {
@@ -666,25 +745,25 @@ describe("createWallets with Apple Pay", () => {
       const { wallets, calls } = await appleReady();
       const sheet = await appleSheet(wallets);
       const signal = new AbortController().signal;
-      expect(await wallets.merchantSession(sheet.id, signal)).toEqual({
+      expect(await wallets.merchantSession(sheet.id, OWNER, signal)).toEqual({
         kind: "session",
         merchantSession: freshSession,
       });
       expect(calls).toEqual([["apple_pay"], ["google_pay"], ["apple_pay"]]);
       // The sheet and its slot are untouched: the same sheet still authorizes.
-      expect(await wallets.sheet("apple_pay", OPTIONS)).toMatchObject({ status: "ready" });
+      expect(await wallets.sheet("apple_pay", OPTIONS, OWNER)).toMatchObject({ status: "ready" });
     });
 
     it("refuses an unknown sheet and a wallet that has no merchant validation, calling nothing", async () => {
       const { wallets, calls } = await appleReady();
-      const google = await wallets.sheet("google_pay", OPTIONS);
+      const google = await wallets.sheet("google_pay", OPTIONS, OWNER);
       if (google.status !== "ready") throw new Error("expected a sheet");
       const signal = new AbortController().signal;
-      expect(await wallets.merchantSession("nope", signal)).toMatchObject({
+      expect(await wallets.merchantSession("nope", OWNER, signal)).toMatchObject({
         kind: "refused",
         error: { code: "wallet_amount_mismatch" },
       });
-      expect(await wallets.merchantSession(google.sheet.id, signal)).toMatchObject({
+      expect(await wallets.merchantSession(google.sheet.id, OWNER, signal)).toMatchObject({
         kind: "refused",
         error: { code: "wallet_unavailable" },
       });
@@ -695,7 +774,9 @@ describe("createWallets with Apple Pay", () => {
       const { wallets } = await appleReady();
       const sheet = await appleSheet(wallets);
       wallets.restart();
-      expect(await wallets.merchantSession(sheet.id, new AbortController().signal)).toMatchObject({
+      expect(
+        await wallets.merchantSession(sheet.id, OWNER, new AbortController().signal),
+      ).toMatchObject({
         kind: "refused",
         error: { code: "wallet_amount_mismatch" },
       });
@@ -719,12 +800,12 @@ describe("createWallets with Apple Pay", () => {
           },
         });
         const sheet = await appleSheet(wallets);
-        expect(await wallets.merchantSession(sheet.id, new AbortController().signal)).toMatchObject(
-          {
-            kind: "refused",
-            error: { code: "wallet_setup_failed", type: "wallet_error" },
-          },
-        );
+        expect(
+          await wallets.merchantSession(sheet.id, OWNER, new AbortController().signal),
+        ).toMatchObject({
+          kind: "refused",
+          error: { code: "wallet_setup_failed", type: "wallet_error" },
+        });
         expect(count).toBe(startCalls + 1);
         expect(logs).toContainEqual({
           name: "wallet.merchant_session",
@@ -736,6 +817,7 @@ describe("createWallets with Apple Pay", () => {
           {
             wallet: "apple_pay",
             sheetId: sheet.id,
+            owner: OWNER,
             authorization: markSensitive(appleAuthorization),
           },
           {
@@ -767,7 +849,7 @@ describe("createWallets with Apple Pay", () => {
         },
       });
       const sheet = await appleSheet(wallets);
-      const running = wallets.merchantSession(sheet.id, new AbortController().signal);
+      const running = wallets.merchantSession(sheet.id, OWNER, new AbortController().signal);
       await flush();
       clock.advance(MERCHANT_SESSION_TIMEOUT_MS);
       expect(await running).toMatchObject({
@@ -791,7 +873,7 @@ describe("createWallets with Apple Pay", () => {
       });
       const sheet = await appleSheet(wallets);
       const link = new AbortController();
-      const running = wallets.merchantSession(sheet.id, link.signal);
+      const running = wallets.merchantSession(sheet.id, OWNER, link.signal);
       await flush();
       link.abort();
       expect(await running).toMatchObject({ kind: "refused" });
@@ -799,7 +881,9 @@ describe("createWallets with Apple Pay", () => {
 
     it("asks nothing for a session that has ended", async () => {
       const { wallets, calls } = await appleReady({ state: "destroyed" });
-      expect(await wallets.merchantSession("any", new AbortController().signal)).toMatchObject({
+      expect(
+        await wallets.merchantSession("any", OWNER, new AbortController().signal),
+      ).toMatchObject({
         kind: "refused",
         error: { code: "wallet_unavailable" },
       });

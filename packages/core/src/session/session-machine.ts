@@ -38,6 +38,9 @@ export interface SessionActor {
   current(): SessionMachineSnapshot;
   subscribe(listener: (snapshot: SessionMachineSnapshot) => void): void;
   send(event: SessionFlowEvent): void;
+  // Why a flow or a refresh cannot start now: the state that refuses it, or nothing when `flow.start` and `refresh.start`
+  // would both be taken (only `ready` takes them).
+  startRefusal(): Exclude<SessionMachineState, "ready"> | undefined;
   stop(): void;
 }
 
@@ -206,6 +209,10 @@ export function startSessionMachine(load: Load, clock: ClockPort): SessionActor 
       actor.subscribe(() => {
         listener(toSnapshot());
       });
+    },
+    startRefusal() {
+      const { state } = toSnapshot();
+      return state === "ready" ? undefined : state;
     },
     send(event) {
       // A flow that ends after `destroy()` has nothing left to update.

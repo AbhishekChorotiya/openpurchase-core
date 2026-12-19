@@ -29,6 +29,7 @@ import {
   toSecureFieldRef,
 } from "../ports/secure-input.js";
 import type { SessionFlowEvent } from "./session-machine.js";
+import { fakeStartGate } from "./start-gate.fixtures.js";
 import type { ReadableStore } from "./snapshot-store.js";
 import type { SessionSnapshot } from "./snapshot.js";
 
@@ -242,7 +243,10 @@ function confirmDeps(options: {
       clock: fakeClock(),
       logger,
     }),
-    isRefreshing: () => options.isRefreshing ?? false,
+    gate: fakeStartGate(
+      () => (options.isRefreshing === true ? "refreshing" : (options.state ?? "ready")),
+      events,
+    ),
     nextId: () => "flow-1",
     secureInput: options.secureInput,
     device: fakeDevice(),

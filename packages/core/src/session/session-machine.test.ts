@@ -157,3 +157,35 @@ describe("list.refreshed", () => {
     expired.stop();
   });
 });
+
+describe("startRefusal", () => {
+  // The refusal is read from the state alone, so it must agree with what the machine really takes.
+  function takes(actor: Awaited<ReturnType<typeof ready>>): boolean {
+    const before = actor.current().state;
+    actor.send({ type: "flow.start" });
+    return actor.current().state !== before;
+  }
+
+  it("is nothing in ready, and the state's own name in every other state, as the machine takes it", async () => {
+    const actor = await ready();
+    expect(actor.startRefusal()).toBeUndefined();
+    actor.send({ type: "refresh.start" });
+    expect(actor.startRefusal()).toBe("refreshing");
+    expect(takes(actor)).toBe(false);
+    actor.send({ type: "refresh.end" });
+    expect(takes(actor)).toBe(true);
+    expect(actor.startRefusal()).toBe("busy");
+    actor.send({ type: "flow.expired" });
+    expect(actor.startRefusal()).toBe("expired");
+    expect(takes(actor)).toBe(false);
+    actor.stop();
+    expect(actor.startRefusal()).toBe("destroyed");
+  });
+
+  it("names a completed session", async () => {
+    const actor = await ready(clock, listWith("first", "succeeded"));
+    expect(actor.startRefusal()).toBe("completed");
+    expect(takes(actor)).toBe(false);
+    actor.stop();
+  });
+});

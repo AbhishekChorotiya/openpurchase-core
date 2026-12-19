@@ -36,6 +36,7 @@ import { runNextActions } from "./next-action/run-next-actions.js";
 import { isOutcomeOpen } from "./api-failure.js";
 import type { SecureFieldRef, SecureInputProvider } from "../ports/secure-input.js";
 import type { SessionFlowEvent } from "./session-machine.js";
+import type { StartGate, StartRefusal } from "./start-gate.js";
 import type { ReadableStore } from "./snapshot-store.js";
 import type { SessionSnapshot } from "./snapshot.js";
 import { toConfirmResult } from "./to-confirm-result.js";
@@ -92,9 +93,9 @@ export interface ConfirmDeps {
   readonly gateway: PaymentsGateway;
   // The loaded list, for what the public snapshot hides (wire types, mandate and guest flags).
   readonly getList: () => PaymentMethodList | undefined;
-  readonly isRefreshing: () => boolean;
-  // A wallet sheet is open: a merchant confirm waits for it, like for any running flow. The sheet's own payment is not a merchant confirm.
-  readonly isSheetOpen?: (() => boolean) | undefined;
+  // Single flight: a confirm starts through the gate, which refuses it while a flow, a refresh or a wallet sheet is running
+  // (the sheet's own payment, `wallet-confirm`, is not blocked by its own sheet).
+  readonly gate: StartGate;
   readonly nextId: () => string;
   readonly secureInput: SecureInputProvider | undefined;
   readonly device: DevicePort;
@@ -135,10 +136,10 @@ export async function runConfirm(
   wallet?: WalletConfirm,
 ): Promise<ConfirmResult> {
   const { snapshot, send, gateway, secureInput, device, clock, messages, logger, host } = deps;
-  const { state, payment, paymentMethods, savedPaymentMethods } = snapshot.getState();
-  const isBlocked = deps.isRefreshing() || (wallet === undefined && deps.isSheetOpen?.() === true);
-  const earlyResult = checkConfirmState(state, isBlocked, payment, messages);
-  if (earlyResult !== undefined) return earlyResult;
+  const { payment, paymentMethods, savedPaymentMethods } = snapshot.getState();
+  const kind = wallet === undefined ? "confirm" : "wallet-confirm";
+  const earlyRefusal = deps.gate.check(kind);
+  if (earlyRefusal !== undefined) return refusedConfirm(earlyRefusal, payment, messages);
   // Checked before `flow.start`, against the current snapshot, so a bad choice never flickers `busy`.
   const chosen: ChosenMethod =
     wallet === undefined
@@ -176,7 +177,9 @@ export async function runConfirm(
   }
 
   const startedAt = clock.now();
-  send({ type: "flow.start" });
+  // The same call that checks starts it: nothing runs between the check above and this one.
+  const refusal = deps.gate.begin(kind);
+  if (refusal !== undefined) return refusedConfirm(refusal, payment, messages);
   logger.log("payment.confirm.started", {
     "openpurchase.payment_method.type": safe(chosen.type),
     trigger: wallet === undefined ? "headless" : "wallet",
@@ -394,27 +397,27 @@ export async function runConfirm(
 }
 
 // Throws for a session that cannot confirm, and returns the result a closed session gives without an API call.
-function checkConfirmState(
-  state: SessionSnapshot["state"],
-  isBlocked: boolean,
+function refusedConfirm(
+  refusal: StartRefusal,
   payment: PaymentSummary,
   messages: (code: OpErrorCode) => string,
-): ConfirmResult | undefined {
-  if (state === "busy" || isBlocked) {
-    throw new IntegrationError(
-      "flow_in_progress",
-      "confirm(): the previous confirm has not ended.",
-    );
+): ConfirmResult {
+  switch (refusal) {
+    case "busy":
+    case "refreshing":
+    case "sheet":
+      throw new IntegrationError(
+        "flow_in_progress",
+        "confirm(): the previous confirm has not ended.",
+      );
+    case "destroyed":
+      throw new IntegrationError("session_destroyed", "confirm(): the session was destroyed.");
+    case "expired":
+      return { status: "expired", payment, error: toOpError("session_expired", messages) };
+    // A completed payment returns its result again without an API call, so a double click is safe.
+    case "completed":
+      return toConfirmResult(payment, undefined, messages);
   }
-  if (state === "destroyed") {
-    throw new IntegrationError("session_destroyed", "confirm(): the session was destroyed.");
-  }
-  if (state === "expired") {
-    return { status: "expired", payment, error: toOpError("session_expired", messages) };
-  }
-  // A completed payment returns its result again without an API call, so a double click is safe.
-  if (state === "completed") return toConfirmResult(payment, undefined, messages);
-  return undefined;
 }
 
 // What the confirm pays with. A card is `card` for a new one and for a saved one alike (a saved card is the registry's

@@ -13,37 +13,41 @@ import { toOpError } from "../../api/map-api-failure.js";
 import type { OpErrorCode } from "../../errors/codes.js";
 import type { OpError } from "../../errors/op-error.js";
 import { markSensitive, revealSensitive } from "../../lib/sensitive.js";
-import { TimeoutError, timeoutSignal } from "../../lib/async.js";
+import { timeoutSignal } from "../../lib/async.js";
 import { safe } from "../../telemetry/safe-string.js";
 import type { ConfirmResult } from "../../public/payment-session.js";
 import { type ConfirmDeps, runConfirm, type WalletConfirm } from "../confirm.js";
-import { type ChargeQuote, type ChargeTotal, chargeTotal } from "./charge-total.js";
+import { chargeTotal } from "./charge-total.js";
 import { collectedContacts } from "./collected-contacts.js";
 import { contactFormValues } from "./wallet-contacts.js";
-import type { CollectOptions, Confirmation } from "./sheet-options.js";
 import {
   type SheetAnswer,
-  type SupportedWallet,
   WALLET_ADAPTERS,
   type WalletAuthorization,
   type WalletCompletion,
 } from "./wallet-adapters.js";
-import type { Hold, ResumeInput, WalletHolds } from "./wallet-hold.js";
-import type { WalletOrder } from "./wallet-order.js";
+import type { ResumeInput } from "./sheet-machine.js";
+import { walletStartError } from "./wallet-start-refusal.js";
+import type { WalletSheets } from "./wallet-sheets.js";
 
 // Below the host's own 25 s timer and Google's 30 s limit, measured from the authorization's arrival.
 export const SHEET_DEADLINE_MS = 20_000;
 // The payment is read again right before the request is sent: one attempt, no retries, and a short wait.
 export const RECHECK_TIMEOUT_MS = 5_000;
 // How long a manual-confirmation authorization waits for the merchant. Ours, unrelated to Google's 30 s (the sheet is
-// closed); it stays below the sheet lock's cap so the lock never outlives the hold.
+// closed); it stays below the sheet's cap (`MAX_SHEET_HOLD_MS`) so the cap never outlives the hold. Google and PayPal wait
+// this long; Apple's sheet is open, so its hold is the shared budget below.
 export const HOLD_MS = 60_000;
 // A sheet that stays open (Apple's ends within about 30 s of the authorization) gets one budget from the authorization for the
 // hold, the recheck and the confirm. The page's backstop sits above it and this is the controller's deadline, below.
 export const SHEET_BUDGET_MS = 25_000;
 
-// The id of the sheet this authorization answers; only a sheet built for the current payment data is accepted.
-export type WalletFlowInput = WalletAuthorization & { readonly sheetId: string };
+// The sheet this authorization answers, and the link that built it; only a sheet of that link, built for the current payment
+// data, is accepted.
+export type WalletFlowInput = WalletAuthorization & {
+  readonly sheetId: string;
+  readonly owner: string;
+};
 
 // What the controller gives the flow: its end of the host link and the ends of the flow it must report.
 export interface WalletFlowPort {
@@ -65,27 +69,9 @@ export type WalletFlowOutcome =
   | { readonly kind: "expired" }
   | { readonly kind: "result"; readonly result: ConfirmResult; readonly isResumed: boolean };
 
-// What the sheet the host shows was built from.
-export interface IssuedSheet {
-  readonly id: string;
-  readonly wallet: SupportedWallet;
-  readonly connector: string;
-  readonly quote: ChargeQuote;
-  readonly charge: ChargeTotal;
-  readonly confirmation: Confirmation;
-  readonly collect: CollectOptions;
-  // The order this sheet's button creates (only a wallet with `readOrder` ever starts one).
-  readonly order: WalletOrder;
-  // Set when the merchant validation of this sheet failed: a payment authorized on it is refused.
-  isValidationFailed: boolean;
-}
-
 export interface WalletFlowDeps {
   readonly confirm: ConfirmDeps;
-  readonly issued: (sheetId: string) => IssuedSheet | undefined;
-  // Ends the sheet's hold. Called with the sheet's final answer; a decline that keeps the sheet open keeps the hold.
-  readonly closeSheet: () => void;
-  readonly holds: WalletHolds;
+  readonly sheets: WalletSheets;
 }
 
 export async function runWalletFlow(
@@ -93,181 +79,202 @@ export async function runWalletFlow(
   input: WalletFlowInput,
   port: WalletFlowPort,
 ): Promise<WalletFlowOutcome> {
-  const { confirm } = deps;
+  const { confirm, sheets } = deps;
   const { snapshot, clock, logger, messages, gateway } = confirm;
   const adapter = WALLET_ADAPTERS[input.wallet];
   const { answer } = adapter;
   let isReplied = false;
+  // Whether the sheet's last answer leaves it open for another try.
+  // A holder, not a binding: `reply` sets it and the exit below reads it.
+  const answered = { isSheetKept: false };
+  const isLinkClosed = (): boolean => port.signal.aborted;
   const reply = (given: SheetAnswer): void => {
     if (isReplied) return;
     isReplied = true;
+    answered.isSheetKept = given.keepsSheet;
     port.reply(given.completion);
-    // A sheet that stays open for another try keeps its hold, and a merchant confirm must stay refused meanwhile; the
-    // sheet's cancel, the link closing or the hold cap end that hold.
-    if (!given.keepsSheet) deps.closeSheet();
   };
   const refuse = (code: OpErrorCode, isRetryable = true): WalletFlowOutcome => {
     reply(answer.error(code, messages));
     return { kind: "refused", error: toOpError(code, messages, { isRetryable }) };
   };
 
-  const { state, payment } = snapshot.getState();
-  if (state === "destroyed") return refuse("wallet_unavailable", false);
-  if (state === "expired") return refuse("session_expired", false);
-  if (state === "completed") return refuse("session_completed", false);
-  // A card confirm or a refresh holds the session: single flight.
-  if (state === "busy" || confirm.isRefreshing()) return refuse("wallet_unavailable");
-  const issued = deps.issued(input.sheetId);
-  // An unknown id, a sheet from before the payment data was refreshed, or one built for another wallet.
-  const opened =
-    issued?.wallet === input.wallet ? adapter.open(input, issued.order.id()) : undefined;
+  const { payment } = snapshot.getState();
+  // Single flight: the session ended, a card confirm or a refresh runs, or another sheet is in the way.
+  const refusal = confirm.gate.check("authorize", input.sheetId);
+  if (refusal !== undefined) {
+    const { code, isRetryable } = walletStartError(refusal);
+    return refuse(code, isRetryable);
+  }
+  // An unknown id, another link's sheet, a sheet from before the payment data was refreshed, or one built for another wallet.
+  const found = sheets.find(input.sheetId, input.owner);
+  const issued = found?.sheet;
+  // A second authorization while one is approved, held or confirming: the first keeps its sheet, this one is answered and dropped.
+  const phase = found?.state.type;
+  if (phase === "authorized" || phase === "held" || phase === "confirming") {
+    return refuse("wallet_unavailable");
+  }
+  // SECURITY: the order id is revealed here only, to check that the authorization is for exactly that order.
+  const orderId =
+    found?.state.type === "open" && found.state.orderId !== undefined
+      ? revealSensitive(found.state.orderId)
+      : undefined;
+  const opened = issued?.wallet === input.wallet ? adapter.open(input, orderId) : undefined;
   if (issued === undefined || opened === undefined) return refuse("wallet_amount_mismatch");
   // The customer authorized a sheet whose merchant validation failed: nothing can be charged on it, and the merchant is told why.
   if (issued.isValidationFailed) return refuse("wallet_setup_failed", false);
-
-  logger.log("wallet.sheet.authorized", { "openpurchase.wallet.type": safe(input.wallet) });
-  const isManual = issued.confirmation === "manual";
-  // A flow that ends before the request is sent leaves the payment as it was, so the customer may try again.
-  const stopped = (code: OpErrorCode): ConfirmResult => ({
-    status: "requires_payment_method",
-    payment,
-    error: toOpError(code, messages, { isRetryable: true }),
-  });
-  let resume: ResumeInput = {};
-  let held: Hold | undefined;
-  let isResumed = false;
-  // A sheet that stays open runs on one budget from now; one that closed at the approval gets its deadline at the resume.
-  const budget = adapter.closesAtApproval
-    ? undefined
-    : timeoutSignal(SHEET_BUDGET_MS, { clock, signal: port.signal });
-  if (isManual) {
-    const timer = budget ?? timeoutSignal(HOLD_MS, { clock, signal: port.signal });
-    held = deps.holds.begin(timer.signal);
-    // A second authorization while one is held: the first keeps its hold and the lock, so this one is answered and dropped.
-    if (held === undefined) {
-      timer.clear();
-      const error = toOpError("wallet_unavailable", messages, { isRetryable: true });
-      port.reply(answer.error("wallet_unavailable", messages).completion);
-      return { kind: "refused", error };
-    }
-    const startedAt = clock.now();
-    logger.log("wallet.hold.started", { "openpurchase.wallet.type": safe(input.wallet) });
-    // A closed sheet is answered now and only the host's request waits for the merchant; the sheet lock stays open for the hold.
-    if (adapter.closesAtApproval) {
-      isReplied = true;
-      port.reply(answer.ok().completion);
-    }
-    port.held(held.id);
-    let resumed: ResumeInput | undefined;
-    try {
-      resumed = await held.resumed;
-    } finally {
-      // The budget keeps running into the confirm.
-      if (budget === undefined || resumed === undefined) timer.clear();
-    }
-    if (resumed === undefined) {
-      const isExpired = timer.signal.reason instanceof TimeoutError;
-      held.end();
-      // An open sheet is told now, which ends its lock; a closed one was answered at the approval and its lock ends here.
-      if (isReplied) deps.closeSheet();
-      else reply(answer.error("wallet_cancelled", messages));
-      if (!isExpired) return { kind: "refused", error: toOpError("wallet_cancelled", messages) };
-      logger.log("wallet.hold.expired", { "openpurchase.wallet.type": safe(input.wallet) });
-      return { kind: "expired" };
-    }
-    resume = resumed;
-    isResumed = true;
-    logger.log("wallet.hold.resumed", {
-      "openpurchase.wallet.type": safe(input.wallet),
-      duration_ms: clock.now() - startedAt,
-    });
+  if (sheets.dispatch(issued.id, { type: "authorize" }) !== undefined) {
+    return refuse("wallet_unavailable");
   }
 
-  const deadline = budget ?? timeoutSignal(SHEET_DEADLINE_MS, { clock, signal: port.signal });
-  // A holder, not a binding: the closures below set it after the checks that read it.
-  const sent = { isPosted: false };
-  deadline.signal.addEventListener(
-    "abort",
-    () => {
-      reply(answer.error(sent.isPosted ? "payment_outcome_unknown" : "network_timeout", messages));
-    },
-    { once: true },
-  );
-
-  // SECURITY: customer data; the sheet's contacts, over which the merchant's `fields` win.
-  const sheetValues = contactFormValues(opened.contacts);
-  const values =
-    resume.fields === undefined
-      ? sheetValues
-      : markSensitive({ ...revealSensitive(sheetValues), ...revealSensitive(resume.fields) });
-  const wallet: WalletConfirm = {
-    row: adapter.row,
-    connector: issued.connector,
-    payment: opened.token,
-    async beforeSend() {
-      const recheck = timeoutSignal(RECHECK_TIMEOUT_MS, { clock, signal: deadline.signal });
-      let current: Awaited<ReturnType<PaymentsGateway["retrievePayment"]>>;
-      try {
-        current = await gateway.retrievePayment(
-          { forceSync: false, isSingleAttempt: true },
-          { signal: recheck.signal },
-        );
-      } finally {
-        recheck.clear();
-      }
-      if (!current.ok) {
-        return stopped(
-          current.error.kind === "error" ? current.error.error.code : "internal_error",
-        );
-      }
-      const total = chargeTotal(current.value, issued.quote, payment.amount);
-      if (!total.ok || total.value.minor !== issued.charge.minor) {
-        return stopped("wallet_amount_mismatch");
-      }
-      if (deadline.signal.aborted) return stopped("network_timeout");
-      // Nothing awaits between this check and the request, so the deadline cannot fire in between.
-      sent.isPosted = true;
-      return undefined;
-    },
-    onActionRequired: () => {
-      reply(answer.onActionRequired());
-    },
-    collected: collectedContacts(values, issued.collect),
-  };
-
-  port.flow("started");
+  // From here the sheet is `authorized` and leaves it through `finish`, whatever happens below: nothing stays occupied.
   // What a merchant's confirm that resumed the hold gets.
   let final: ConfirmResult | undefined;
   try {
-    const result = await runConfirm(
-      confirm,
-      { returnUrl: resume.returnUrl, forms: { values } },
-      wallet,
+    logger.log("wallet.sheet.authorized", { "openpurchase.wallet.type": safe(input.wallet) });
+    const isManual = issued.confirmation === "manual";
+    // A flow that ends before the request is sent leaves the payment as it was, so the customer may try again.
+    const stopped = (code: OpErrorCode): ConfirmResult => ({
+      status: "requires_payment_method",
+      payment,
+      error: toOpError(code, messages, { isRetryable: true }),
+    });
+    let resume: ResumeInput = {};
+    let isResumed = false;
+    // Apple's sheet stays open: its hold is the budget, which goes on into the confirm. Google and PayPal wait HOLD_MS.
+    const holdId = isManual
+      ? sheets.hold(
+          issued.id,
+          adapter.closesAtApproval ? HOLD_MS : SHEET_BUDGET_MS,
+          !adapter.closesAtApproval,
+        )
+      : undefined;
+    if (isManual && holdId === undefined) return refuse("wallet_unavailable");
+    // A sheet that stays open runs on one budget from now; one that closed at the approval gets its deadline at the resume.
+    const budget = adapter.closesAtApproval
+      ? undefined
+      : timeoutSignal(SHEET_BUDGET_MS, { clock, signal: port.signal });
+    if (holdId !== undefined) {
+      const startedAt = clock.now();
+      logger.log("wallet.hold.started", { "openpurchase.wallet.type": safe(input.wallet) });
+      // A closed sheet is answered now and only the host's request waits for the merchant.
+      if (adapter.closesAtApproval) {
+        isReplied = true;
+        port.reply(answer.ok().completion);
+      }
+      // The link closing ends the hold. The wait starts before `port.held`: a resume made from it must not be lost.
+      const onLinkClosed = (): void => {
+        sheets.dispatch(issued.id, { type: "release" });
+      };
+      if (port.signal.aborted) onLinkClosed();
+      else port.signal.addEventListener("abort", onLinkClosed, { once: true });
+      const leaving = sheets.leaveHold(issued.id);
+      port.held(holdId);
+      const { event } = await leaving;
+      port.signal.removeEventListener("abort", onLinkClosed);
+      if (event?.type !== "resume") {
+        budget?.clear();
+        // An open sheet is told now; a closed one was answered at the approval.
+        reply(answer.error("wallet_cancelled", messages));
+        if (event?.type !== "hold.due") {
+          return { kind: "refused", error: toOpError("wallet_cancelled", messages) };
+        }
+        logger.log("wallet.hold.expired", { "openpurchase.wallet.type": safe(input.wallet) });
+        return { kind: "expired" };
+      }
+      resume = event.input;
+      isResumed = true;
+      logger.log("wallet.hold.resumed", {
+        "openpurchase.wallet.type": safe(input.wallet),
+        duration_ms: clock.now() - startedAt,
+      });
+    }
+
+    const deadline = budget ?? timeoutSignal(SHEET_DEADLINE_MS, { clock, signal: port.signal });
+    // A holder, not a binding: the closures below set it after the checks that read it.
+    const sent = { isPosted: false };
+    deadline.signal.addEventListener(
+      "abort",
+      () => {
+        reply(
+          answer.error(sent.isPosted ? "payment_outcome_unknown" : "network_timeout", messages),
+        );
+      },
+      { once: true },
     );
-    final = result;
-    reply(answer.fromResult(result, messages));
-    return { kind: "result", result, isResumed: held !== undefined };
-  } catch (error) {
-    // SECURITY: only the error class name; the message may contain anything.
-    logger.log(
-      "exception",
-      { "exception.type": safe(error instanceof Error ? error.name : typeof error) },
-      "ERROR",
-    );
-    const code = sent.isPosted ? "payment_outcome_unknown" : "internal_error";
-    final = sent.isPosted
-      ? { status: "unknown", payment, error: toOpError(code, messages) }
-      : stopped(code);
-    reply(answer.error(code, messages));
-    // The merchant's confirm already carries a resumed hold's failure (`held.end(final)`), so it is not reported twice.
-    if (isResumed) return { kind: "result", result: final, isResumed };
-    return { kind: "refused", error: toOpError(code, messages) };
+
+    // SECURITY: customer data; the sheet's contacts, over which the merchant's `fields` win.
+    const sheetValues = contactFormValues(opened.contacts);
+    const values =
+      resume.fields === undefined
+        ? sheetValues
+        : markSensitive({ ...revealSensitive(sheetValues), ...revealSensitive(resume.fields) });
+    const wallet: WalletConfirm = {
+      row: adapter.row,
+      connector: issued.connector,
+      payment: opened.token,
+      async beforeSend() {
+        const recheck = timeoutSignal(RECHECK_TIMEOUT_MS, { clock, signal: deadline.signal });
+        let current: Awaited<ReturnType<PaymentsGateway["retrievePayment"]>>;
+        try {
+          current = await gateway.retrievePayment(
+            { forceSync: false, isSingleAttempt: true },
+            { signal: recheck.signal },
+          );
+        } finally {
+          recheck.clear();
+        }
+        if (!current.ok) {
+          return stopped(
+            current.error.kind === "error" ? current.error.error.code : "internal_error",
+          );
+        }
+        const total = chargeTotal(current.value, issued.quote, payment.amount);
+        if (!total.ok || total.value.minor !== issued.charge.minor) {
+          return stopped("wallet_amount_mismatch");
+        }
+        if (deadline.signal.aborted) return stopped("network_timeout");
+        // Nothing awaits between this check and the request, so the deadline cannot fire in between.
+        sent.isPosted = true;
+        return undefined;
+      },
+      onActionRequired: () => {
+        reply(answer.onActionRequired());
+      },
+      collected: collectedContacts(values, issued.collect),
+    };
+
+    port.flow("started");
+    try {
+      const result = await runConfirm(
+        confirm,
+        { returnUrl: resume.returnUrl, forms: { values } },
+        wallet,
+      );
+      final = result;
+      reply(answer.fromResult(result, messages));
+      return { kind: "result", result, isResumed: holdId !== undefined };
+    } catch (error) {
+      // SECURITY: only the error class name; the message may contain anything.
+      logger.log(
+        "exception",
+        { "exception.type": safe(error instanceof Error ? error.name : typeof error) },
+        "ERROR",
+      );
+      const code = sent.isPosted ? "payment_outcome_unknown" : "internal_error";
+      final = sent.isPosted
+        ? { status: "unknown", payment, error: toOpError(code, messages) }
+        : stopped(code);
+      reply(answer.error(code, messages));
+      // The merchant's confirm already carries a resumed hold's failure (`finish`), so it is not reported twice.
+      if (isResumed) return { kind: "result", result: final, isResumed };
+      return { kind: "refused", error: toOpError(code, messages) };
+    } finally {
+      deadline.clear();
+      port.flow("ended");
+    }
   } finally {
-    deadline.clear();
-    held?.end(final);
-    // A closed sheet's held authorization kept the lock through the flow: nothing is left to wait for. An open sheet's
-    // lock ended with its answer.
-    if (isManual && adapter.closesAtApproval) deps.closeSheet();
-    port.flow("ended");
+    // The one exit: the sheet is free again (or open for another try, while its link lives), a resumed merchant confirm is answered.
+    sheets.finish(issued.id, answered.isSheetKept && !isLinkClosed(), final);
   }
 }

@@ -7,10 +7,10 @@ import { markSensitive, type Sensitive } from "../../lib/sensitive.js";
 import { safe } from "../../telemetry/safe-string.js";
 import type { ConfirmDeps } from "../confirm.js";
 import { chargeTotal } from "./charge-total.js";
-import { RECHECK_TIMEOUT_MS, type IssuedSheet } from "./run-wallet-flow.js";
-import type { SheetLock } from "./sheet-lock.js";
+import { RECHECK_TIMEOUT_MS } from "./run-wallet-flow.js";
 import { WALLET_ADAPTERS } from "./wallet-adapters.js";
-import type { WalletHolds } from "./wallet-hold.js";
+import { walletStartError } from "./wallet-start-refusal.js";
+import type { WalletSheets } from "./wallet-sheets.js";
 
 // The order a wallet's button asked for, or why there is none. A refusal is a value. SECURITY: the id goes to the wallet's
 // own page (W) and nowhere else: not to the merchant page, an event or a log.
@@ -26,37 +26,32 @@ export const ORDER_TIMEOUT_MS = 20_000;
 // own page learns only that there is no order, the merchant gets the error (the controller reports it).
 export function createOrderRequest({
   confirm,
-  lock,
-  issued,
-  holds,
+  sheets,
 }: {
   readonly confirm: ConfirmDeps;
-  readonly lock: SheetLock;
-  readonly issued: ReadonlyMap<string, IssuedSheet>;
-  readonly holds: WalletHolds;
-}): (sheetId: string, signal: AbortSignal) => Promise<OrderResult> {
+  readonly sheets: WalletSheets;
+}): (sheetId: string, owner: string, signal: AbortSignal) => Promise<OrderResult> {
   const { snapshot, logger } = confirm;
-  return async (sheetId, signal) => {
+  return async (sheetId, owner, signal) => {
     const refused = (error: OpError): OrderResult => ({ kind: "refused", error });
     const refusedWith = (code: OpErrorCode, isRetryable = true): OrderResult =>
       refused(toOpError(code, confirm.messages, { isRetryable }));
-    const { state, payment } = snapshot.getState();
-    if (state === "expired" || state === "completed" || state === "destroyed") {
-      return refusedWith("wallet_unavailable", false);
+    const { payment } = snapshot.getState();
+    // The session ended, a card confirm, a refresh or another sheet holds it: single flight, answered as an authorization is.
+    const refusal = confirm.gate.check("order", sheetId);
+    if (refusal !== undefined) {
+      const { code, isRetryable } = walletStartError(refusal);
+      return refusedWith(code, isRetryable);
     }
-    // A card confirm, a refresh or a held approval holds the session: single flight.
-    if (state === "busy" || confirm.isRefreshing() || holds.isHeld()) {
-      return refusedWith("wallet_unavailable");
-    }
-    // An unknown id, or a sheet from before the payment data was refreshed.
-    const mine = issued.get(sheetId);
+    // An unknown id, another link's sheet, or a sheet from before the payment data was refreshed.
+    const mine = sheets.find(sheetId, owner)?.sheet;
     if (mine === undefined) return refusedWith("wallet_amount_mismatch");
     const { readOrder } = WALLET_ADAPTERS[mine.wallet];
     if (readOrder === undefined) return refusedWith("wallet_unavailable", false);
-    const attempt = mine.order.begin(signal);
-    if (attempt === "busy") return refusedWith("wallet_unavailable");
-    if (attempt === "limit") return refusedWith("wallet_unavailable", false);
-    lock.open();
+    const attempt = sheets.beginOrder(sheetId, signal);
+    if (attempt === "unknown") return refusedWith("wallet_amount_mismatch");
+    // A second request while one is pending, the sheet in use, or the cap: nothing is asked.
+    if (typeof attempt === "string") return refusedWith("wallet_unavailable", attempt !== "limit");
     const deadline = timeoutSignal(ORDER_TIMEOUT_MS, {
       clock: confirm.clock,
       signal: attempt.signal,
@@ -105,8 +100,9 @@ export function createOrderRequest({
       if (!answer.ok) return refused(failure(answer.error));
       const orderId = readOrder(answer.value);
       if (orderId === undefined) return refusedWith("wallet_setup_failed", false);
-      if (!attempt.issue(orderId)) return refusedWith("wallet_cancelled");
-      return { kind: "order", orderId: markSensitive(orderId) };
+      const issuedId = markSensitive(orderId);
+      if (!attempt.issue(issuedId)) return refusedWith("wallet_cancelled");
+      return { kind: "order", orderId: issuedId };
     };
     let result: OrderResult;
     try {
@@ -122,10 +118,8 @@ export function createOrderRequest({
     } finally {
       deadline.clear();
     }
-    if (result.kind === "refused") {
-      // A newer order owns the lock now: only the current attempt closes it.
-      if (attempt.fail() && !holds.isHeld()) lock.close();
-    }
+    // A refused order ends its attempt; a newer one is not touched.
+    if (result.kind === "refused") attempt.fail();
     logger.log("wallet.order", {
       "openpurchase.wallet.type": safe(mine.wallet),
       outcome: safe(result.kind === "order" ? "ok" : result.error.code),

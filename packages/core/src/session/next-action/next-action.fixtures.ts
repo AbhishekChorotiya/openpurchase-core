@@ -27,6 +27,7 @@ import type {
 import type { Logger } from "../../telemetry/logger.js";
 import { type ConfirmDeps, type ConfirmOptions, runConfirm } from "../confirm.js";
 import type { CardParts } from "../../ports/secure-input.js";
+import { fakeStartGate } from "../start-gate.fixtures.js";
 import type { SessionFlowEvent } from "../session-machine.js";
 import type { SessionSnapshot } from "../snapshot.js";
 
@@ -361,7 +362,7 @@ export function start(scenario: Scenario): Harness {
     },
     gateway,
     getList: () => undefined,
-    isRefreshing: () => false,
+    gate: fakeStartGate(() => "ready", events),
     nextId: () => "flow-1",
     secureInput: { collect: () => Promise.resolve(ok(CARD)) },
     device,
