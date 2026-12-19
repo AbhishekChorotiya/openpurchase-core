@@ -64,9 +64,8 @@ describe("isAllowedWritePath", () => {
   });
 
   it("rejects segments that are neither strings nor numbers", () => {
-    // The runtime checks segments the type already forbids.
-    const withNull = ["shipping", null] as (string | number)[];
-    const withObject = ["shipping", {}] as (string | number)[];
+    const withNull = ["shipping", null];
+    const withObject = ["shipping", {}];
     expect(isAllowedWritePath(withNull, NO_EMAIL)).toBe(false);
     expect(isAllowedWritePath(withObject, NO_EMAIL)).toBe(false);
   });

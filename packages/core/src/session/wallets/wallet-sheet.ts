@@ -2,7 +2,7 @@
 import type {
   SessionTokenUnavailableReason,
   SessionTokenWallet,
-} from "../../api/readers/session-tokens.js";
+} from "../../api/readers/session-tokens/session-token-entry.js";
 import { safe } from "../../telemetry/safe-string.js";
 import type { ConfirmDeps } from "../confirm.js";
 import { mandateOf } from "../forms-engine.js";

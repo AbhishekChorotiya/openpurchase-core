@@ -1,18 +1,18 @@
 // Shared fixtures of the wallet tests: the recorded E3 response, a payment update and a clock that only moves when told.
 import { type ApiFailure, toOpError } from "../../api/map-api-failure.js";
 import type { PaymentsGateway } from "../../api/payments-gateway.js";
-import sample from "../../api/readers/session-tokens.fixtures.json" with { type: "json" };
+import sample from "../../api/readers/session-tokens/session-tokens.fixtures.json" with { type: "json" };
 import { SensitiveIntentPrefill } from "../../api/readers/intent-prefill.js";
 import type { PaymentMethodList } from "../../api/readers/payment-method-list.js";
 import type { PaymentUpdate } from "../../api/readers/payment.js";
+import { type ApplePaySessionTokenEntry } from "../../api/readers/session-tokens/apple-pay.js";
+import { type GooglePaySessionTokenEntry } from "../../api/readers/session-tokens/google-pay.js";
+import { type PaypalSessionTokenEntry } from "../../api/readers/session-tokens/paypal.js";
+import { type PostSessionTokens } from "../../api/readers/session-tokens/post-session-tokens.js";
 import {
-  type ApplePaySessionTokenEntry,
-  type GooglePaySessionTokenEntry,
-  type PaypalSessionTokenEntry,
-  type PostSessionTokens,
   readSessionTokens,
   type SessionTokens,
-} from "../../api/readers/session-tokens.js";
+} from "../../api/readers/session-tokens/read-session-tokens.js";
 import type { PaymentSummary } from "../../domain/payment.js";
 import { err, ok, type Result } from "../../lib/result.js";
 import type { ClockPort } from "../../ports/clock.js";

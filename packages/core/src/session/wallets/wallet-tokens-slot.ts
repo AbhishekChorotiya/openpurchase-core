@@ -3,7 +3,8 @@
 // page makes no E3 call. It never fails the session: a failed E5 becomes `unavailable`, a failed E3 call only its wallet.
 import type { PaymentsGateway } from "../../api/payments-gateway.js";
 import type { PaymentUpdate } from "../../api/readers/payment.js";
-import type { SessionTokens, SessionTokenWallet } from "../../api/readers/session-tokens.js";
+import type { SessionTokens } from "../../api/readers/session-tokens/read-session-tokens.js";
+import type { SessionTokenWallet } from "../../api/readers/session-tokens/session-token-entry.js";
 import type { Logger } from "../../telemetry/logger.js";
 import { safe } from "../../telemetry/safe-string.js";
 

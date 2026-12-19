@@ -38,8 +38,10 @@ declare const secureFieldRefBrand: unique symbol;
 // the element there (a frame id on web), so core never sees that identifier.
 export type SecureFieldRef = string & { readonly [secureFieldRefBrand]: true };
 
-export function toSecureFieldRef(value: string): SecureFieldRef {
-  return value as SecureFieldRef;
+// The brand has no runtime shape: the implementation signature returns the plain `string` the brand is built on.
+export function toSecureFieldRef(value: string): SecureFieldRef;
+export function toSecureFieldRef(value: string): string {
+  return value;
 }
 
 export interface CollectRequest {

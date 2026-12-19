@@ -3,11 +3,11 @@
 import { describe, expect, expectTypeOf, it } from "vitest";
 
 import { findWalletRow } from "../../api/methods/wallet-registry.js";
-import sample from "../../api/readers/session-tokens.fixtures.json" with { type: "json" };
+import sample from "../../api/readers/session-tokens/session-tokens.fixtures.json" with { type: "json" };
 import {
   SESSION_TOKEN_WALLETS,
   type SessionTokenWallet,
-} from "../../api/readers/session-tokens.js";
+} from "../../api/readers/session-tokens/session-token-entry.js";
 import type { WalletType } from "../../public/elements.js";
 import { WALLET_ADAPTERS } from "./wallet-adapters.js";
 

@@ -8,6 +8,7 @@ import {
   type PaymentKind,
   type PaymentSummary,
 } from "../../domain/payment.js";
+import { typedKeys } from "../../lib/narrow.js";
 import { PAYMENT_STATUSES } from "../../domain/payment-status.js";
 import type {
   ClientPaymentMethodsListWire,
@@ -166,7 +167,7 @@ const SAVE_SUPPORT = {
   partially_supported: "some-connectors",
   unsupported: "no",
 } as const satisfies Record<string, AvailablePaymentMethod["saveSupport"]>;
-const SAVE_SUPPORT_VALUES = Object.keys(SAVE_SUPPORT) as (keyof typeof SAVE_SUPPORT)[];
+const SAVE_SUPPORT_VALUES = typedKeys(SAVE_SUPPORT);
 
 // `link_wallet` and `collect_otp` have no SDK flow yet; they are left out on purpose.
 const EXPERIENCES = {
@@ -179,7 +180,7 @@ const EXPERIENCES = {
   link_wallet: undefined,
   collect_otp: undefined,
 } as const satisfies Record<string, PaymentExperience | undefined>;
-const EXPERIENCE_VALUES = Object.keys(EXPERIENCES) as (keyof typeof EXPERIENCES)[];
+const EXPERIENCE_VALUES = typedKeys(EXPERIENCES);
 
 function toAvailableMethod(
   method: ResponsePaymentMethodsEnabledForClientWire,

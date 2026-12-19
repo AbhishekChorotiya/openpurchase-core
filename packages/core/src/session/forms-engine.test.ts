@@ -8,6 +8,7 @@ import { type PaymentMethodList } from "../api/readers/payment-method-list.js";
 import { readSdkConfig } from "../api/readers/sdk-config.js";
 import { SensitiveIntentPrefill } from "../api/readers/intent-prefill.js";
 import { markSensitive } from "../lib/sensitive.js";
+import { anyNumber } from "../lib/matchers.fixtures.js";
 import type { Logger } from "../telemetry/logger.js";
 import { createFormsEngine, E2_WAIT_MS, mandateOf, SCHEMA_WAIT_MS } from "./forms-engine.js";
 import type { SdkConfigState } from "./sdk-config-slot.js";
@@ -208,12 +209,12 @@ describe("createFormsEngine", () => {
     await engine.compile(request());
     const diagnostics = logs.find((record) => record.name === "forms.cac_diagnostics");
     expect(diagnostics?.attributes).toEqual({
-      unsupported_conditions: expect.any(Number) as unknown,
+      unsupported_conditions: anyNumber(),
       non_regular_dimensions: 0,
-      options_conflicts: expect.any(Number) as unknown,
-      dropped_countries: expect.any(Number) as unknown,
-      dropped_regexes: expect.any(Number) as unknown,
-      rejected_targets: expect.any(Number) as unknown,
+      options_conflicts: anyNumber(),
+      dropped_countries: anyNumber(),
+      dropped_regexes: anyNumber(),
+      rejected_targets: anyNumber(),
     });
   });
 

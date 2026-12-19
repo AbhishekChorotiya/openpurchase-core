@@ -12,24 +12,30 @@ const PAYMENT = {
   currency: "USD",
   kind: "payment",
 } as const;
-const resultOf = (status: ConfirmResult["status"], code?: "card_declined" | "payment_failed") =>
-  ({
-    status,
-    payment: PAYMENT,
-    ...(code && { error: { type: "card_error", code, message: "x", isRetryable: false } }),
-  }) as ConfirmResult;
+const succeededOf = (status: "succeeded" | "processing"): ConfirmResult => ({
+  status,
+  payment: PAYMENT,
+});
+const failedOf = (
+  status: "requires_payment_method" | "failed",
+  code: "card_declined" | "payment_failed",
+): ConfirmResult => ({
+  status,
+  payment: PAYMENT,
+  error: { type: "card_error", code, message: "x", isRetryable: false },
+});
 
 describe("toAppleCompletion", () => {
   it("is a success for a result without an error, a next action included", () => {
-    expect(toAppleCompletion(resultOf("succeeded"), messages)).toEqual({ status: "success" });
-    expect(toAppleCompletion(resultOf("processing"), messages)).toEqual({ status: "success" });
+    expect(toAppleCompletion(succeededOf("succeeded"), messages)).toEqual({ status: "success" });
+    expect(toAppleCompletion(succeededOf("processing"), messages)).toEqual({ status: "success" });
   });
 
   it.each([
     ["requires_payment_method", "card_declined"],
     ["failed", "payment_failed"],
   ] as const)("is a failure with the catalog's text for %s", (status, code) => {
-    expect(toAppleCompletion(resultOf(status, code), messages)).toEqual({
+    expect(toAppleCompletion(failedOf(status, code), messages)).toEqual({
       status: "failure",
       errors: [{ code: "unknown", message: `msg:${code}` }],
     });

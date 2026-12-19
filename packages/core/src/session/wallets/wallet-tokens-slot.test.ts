@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 
 import { type ApiFailure, toOpError } from "../../api/map-api-failure.js";
 import type { PaymentUpdate } from "../../api/readers/payment.js";
-import type { SessionTokens } from "../../api/readers/session-tokens.js";
+import type { SessionTokens } from "../../api/readers/session-tokens/read-session-tokens.js";
 import { err, ok, type Result } from "../../lib/result.js";
 import type { Logger } from "../../telemetry/logger.js";
 import { createWalletTokensSlot } from "./wallet-tokens-slot.js";

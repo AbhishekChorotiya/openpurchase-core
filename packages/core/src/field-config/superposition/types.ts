@@ -2,20 +2,14 @@
 // the SdkConfig reader's object, which is assignable to `SuperpositionConfigSource`.
 export type ConditionScalar = string | boolean | number;
 
-export interface RawCacContext {
-  readonly id: string;
-  readonly condition: Readonly<Record<string, unknown>>;
-  readonly priority: number;
-  readonly override_with_keys: readonly string[];
-}
-
 /** Superposition `raw_configs` as the engine reads it. SECURITY: sensitive, stays in the controller. */
 export interface RawCacConfig {
-  readonly contexts: readonly RawCacContext[];
-  readonly overrides: Readonly<Record<string, Readonly<Record<string, unknown>>>>;
-  readonly default_configs: Readonly<Record<string, unknown>>;
+  // Untrusted: the compiler checks the shape of every field itself.
+  readonly contexts: unknown;
+  readonly overrides: unknown;
+  readonly default_configs: unknown;
   /** Dimension name -> allowed values (only `country` is read). */
-  readonly dimensionEnums: Readonly<Record<string, readonly string[]>>;
+  readonly dimensionEnums: unknown;
 }
 
 /** Identifiers from `context_used`, used as context dimensions. SECURITY: never logged. */

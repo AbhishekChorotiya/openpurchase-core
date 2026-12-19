@@ -1,6 +1,8 @@
 // Helpers for tolerant reading: unknown enum values fall back and get reported.
 import type * as z from "zod/mini";
 
+import { isOneOf } from "../lib/narrow.js";
+
 // SECURITY: never carries the actual value.
 export type ContractIssue =
   | { readonly kind: "schema_mismatch"; readonly endpoint: string; readonly path: string }
@@ -18,7 +20,7 @@ export function readEnum<Value extends string, Fallback>(
     report,
   }: { location: string; fallback: Fallback; report: ContractReporter },
 ): Value | Fallback {
-  if ((known as readonly string[]).includes(value)) return value as Value;
+  if (isOneOf(known, value)) return value;
   report({ kind: "unknown_value", location, value });
   return fallback;
 }

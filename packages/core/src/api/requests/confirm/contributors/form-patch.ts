@@ -8,7 +8,8 @@ import type { ConfirmContributor } from "./contributor.js";
 
 type Path = FormWrite["path"];
 
-type Container = Record<string, unknown> | unknown[];
+// An object or an array: both are keyed by the segment text.
+type Container = object;
 
 const isContainer = (value: unknown): value is Container =>
   typeof value === "object" && value !== null;
@@ -23,19 +24,17 @@ function setPath(target: Record<string, unknown>, path: Path, value: string): bo
     if ((typeof segment === "number") !== Array.isArray(node)) return false;
     const key = String(segment);
     if (i === path.length - 1) {
-      (node as Record<string, unknown>)[key] = value;
+      Reflect.set(node, key, value);
       return true;
     }
     const isNextIndex = typeof path[i + 1] === "number";
-    const existing: unknown = Object.hasOwn(node, key)
-      ? (node as Record<string, unknown>)[key]
-      : undefined;
+    const existing: unknown = Object.hasOwn(node, key) ? Reflect.get(node, key) : undefined;
     if (isContainer(existing)) {
       if (Array.isArray(existing) !== isNextIndex) return false;
       node = existing;
     } else {
       const created: Container = isNextIndex ? [] : {};
-      (node as Record<string, unknown>)[key] = created;
+      Reflect.set(node, key, created);
       node = created;
     }
   }

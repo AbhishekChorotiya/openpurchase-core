@@ -2,7 +2,7 @@
 // an authorization becomes the confirm body the backend expects (wire fields read from api_models payments.rs).
 import { describe, expect, it } from "vitest";
 
-import sample from "../api/readers/session-tokens.fixtures.json" with { type: "json" };
+import sample from "../api/readers/session-tokens/session-tokens.fixtures.json" with { type: "json" };
 import { markSensitive } from "../lib/sensitive.js";
 import type { HttpRequest, HttpResponse } from "../ports/http.js";
 import type { Logger } from "../telemetry/logger.js";

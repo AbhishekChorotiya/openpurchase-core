@@ -2,10 +2,12 @@
 // the first usable one, so the same response always gives the same connector. There is no fail-over to a second one.
 import type {
   SessionTokenEntry,
-  SessionTokenFlow,
   SessionTokens,
+} from "../../api/readers/session-tokens/read-session-tokens.js";
+import type {
+  SessionTokenFlow,
   SessionTokenUnavailableReason,
-} from "../../api/readers/session-tokens.js";
+} from "../../api/readers/session-tokens/session-token-entry.js";
 import type { SupportedWallet } from "./wallet-adapters.js";
 
 export type EntrySelection =

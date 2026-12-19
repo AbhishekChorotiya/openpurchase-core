@@ -177,14 +177,17 @@ const RESOLVERS = {
   invoke_hidden_iframe: invokeHiddenIframe,
 } satisfies Record<NextActionType, Resolver>;
 
+const isNextActionType = (type: string): type is NextActionType => Object.hasOwn(RESOLVERS, type);
+
 export function resolveNextAction(
   payload: NextActionPayload | undefined,
   options: UrlPolicyOptions,
   context: ResolveContext,
 ): NextActionPlan {
   if (payload === undefined) return { kind: "unsupported", type: "unknown" };
-  if (!Object.hasOwn(RESOLVERS, payload.type)) return { kind: "unsupported", type: payload.type };
-  return RESOLVERS[payload.type as NextActionType](payload, options, context);
+  const { type } = payload;
+  if (!isNextActionType(type)) return { kind: "unsupported", type };
+  return RESOLVERS[type](payload, options, context);
 }
 
 // Two plans with the same identity are the same step. A frame navigation never equals a page navigation.

@@ -1,11 +1,10 @@
 // Evaluates a compiled CAC for one context (doc 24 §5): strict equality on every condition dimension, contexts applied
 // in ascending priority order, each override key REPLACES the previous value. Pure and allocation-light: an
 // evaluation copies only the keys that matching contexts touch.
-import type { ConditionScalar } from "../types.js";
 import type { CompiledCac, CompiledCacContext } from "./compile.js";
 
-/** Evaluation context: dimension name -> scalar. A dimension absent here never matches a condition on it. */
-export type CacContext = Readonly<Record<string, ConditionScalar>>;
+/** Evaluation context: dimension name -> scalar. A dimension absent here never matches a condition on it; a value that is not a scalar never equals one. */
+export type CacContext = Readonly<Record<string, unknown>>;
 
 /** Resolved attributes per field base. Attribute names may be given with or without the leading `_`. */
 export interface FlatFields {

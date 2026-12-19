@@ -1,6 +1,6 @@
 // The merchant session of a sheet (Apple Pay): one E3 call for the sheet's wallet, answered while the wallet's own sheet is open.
 import { toOpError } from "../../api/map-api-failure.js";
-import type { AppleMerchantSession } from "../../api/readers/session-tokens.js";
+import type { AppleMerchantSession } from "../../api/readers/session-tokens/apple-pay.js";
 import type { OpErrorCode } from "../../errors/codes.js";
 import type { OpError } from "../../errors/op-error.js";
 import { timeoutSignal } from "../../lib/async.js";

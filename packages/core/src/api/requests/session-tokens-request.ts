@@ -3,7 +3,7 @@ import type {
   PaymentsPostSessionTokensRequestWire,
   PaymentsSessionRequestWire,
 } from "../wire/session-tokens.js";
-import type { SessionTokenWallet } from "../readers/session-tokens.js";
+import type { SessionTokenWallet } from "../readers/session-tokens/session-token-entry.js";
 
 // An empty `wallets` asks for every wallet the profile has.
 export const buildSessionTokensRequest = (

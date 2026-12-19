@@ -1,7 +1,7 @@
 // Tests for Apple's payment request: the charge total as the sheet's total, items that add up, and the contact fields.
 import { describe, expect, it } from "vitest";
 
-import type { ApplePaySheet } from "../../api/readers/session-tokens.js";
+import type { ApplePaySheet } from "../../api/readers/session-tokens/apple-pay.js";
 import { appleSheetContacts, buildAppleRequest } from "./apple-request.js";
 import type { ChargeTotal } from "./charge-total.js";
 import { NO_CONTACTS } from "./sheet-options.js";

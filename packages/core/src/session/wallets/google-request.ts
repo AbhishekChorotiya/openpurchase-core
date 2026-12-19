@@ -1,6 +1,9 @@
 // Builds Google's `PaymentDataRequest` from the E3 entry and the charge total. Pure: the host only calls
 // `loadPaymentData(request)` with what it is given and never changes a value of it.
-import type { GooglePayMethod, GooglePaySheet } from "../../api/readers/session-tokens.js";
+import type {
+  GooglePayMethod,
+  GooglePaySheet,
+} from "../../api/readers/session-tokens/google-pay.js";
 import { type ChargeTotal, priceOf } from "./charge-total.js";
 import type { AskedContacts, CollectOptions, Confirmation, SheetLabels } from "./sheet-options.js";
 import type { ContactNeed } from "./wallet-contacts.js";

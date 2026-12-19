@@ -111,13 +111,6 @@ export function createConfig({ tsconfigRootDir }) {
       },
     },
     {
-      // Shipped and support code. Type information exists for TypeScript sources only (not ambient declarations or config files).
-      // Tests and fixtures are a category (see `testFiles`): negative tests pass wrong types on purpose.
-      files: ["**/*.{ts,tsx}"],
-      ignores: [...testFiles, "**/*.d.ts", "**/*.config.ts"],
-      rules: { "openpurchase/no-unsound-assertion": "error" },
-    },
-    {
       files: testFiles,
       rules: {
         "@typescript-eslint/ban-ts-comment": [

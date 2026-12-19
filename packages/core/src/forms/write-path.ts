@@ -68,10 +68,7 @@ export interface WritePathPolicy {
  * SECURITY: the single implementation, used by the builder's patch and by the confirm contributor, so a bug in a
  * provider's decode cannot widen what a form writes.
  */
-export function isAllowedWritePath(
-  path: readonly (string | number)[],
-  policy: WritePathPolicy,
-): boolean {
+export function isAllowedWritePath(path: readonly unknown[], policy: WritePathPolicy): boolean {
   if (path.length === 0) return false;
   const segments: (string | number)[] = [];
   for (const segment of path) {

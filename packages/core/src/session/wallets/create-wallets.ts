@@ -1,7 +1,7 @@
 // The engine's wallet side (M3 step 2b): the lazy E3 slot, the sheet a wallet shows and the flow that pays with it.
 // Pure decisions live in the files next to this one (`wallet-sheet.ts`, `wallet-merchant-session.ts`, `wallet-create-order.ts`,
 // `run-wallet-flow.ts`); this module only wires them to the session.
-import type { SessionTokenWallet } from "../../api/readers/session-tokens.js";
+import type { SessionTokenWallet } from "../../api/readers/session-tokens/session-token-entry.js";
 import { toOpError } from "../../api/map-api-failure.js";
 import type { ConfirmResult } from "../../public/payment-session.js";
 import { type ConfirmDeps } from "../confirm.js";

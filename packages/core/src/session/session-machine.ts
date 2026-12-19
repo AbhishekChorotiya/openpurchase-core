@@ -49,12 +49,24 @@ const MAX_TIMER_MS = 2_147_483_647;
 const isExpiredFailure = (failure: ApiFailure): boolean =>
   failure.kind === "error" && failure.error.code === "session_expired";
 
+interface MachineTypes {
+  readonly context: Omit<SessionMachineSnapshot, "state"> & { readonly now: () => number };
+  readonly events: { readonly type: "session.destroy" } | SessionFlowEvent;
+  readonly input: { readonly now: () => number };
+}
+
+// XState reads only the type of `types`; these values are never used at run time.
+function machineTypes(): MachineTypes {
+  const now = (): number => 0;
+  return {
+    context: { expiry: undefined, list: undefined, failure: undefined, bug: undefined, now },
+    events: { type: "session.destroy" },
+    input: { now },
+  };
+}
+
 const machine = setup({
-  types: {
-    context: {} as Omit<SessionMachineSnapshot, "state"> & { readonly now: () => number },
-    events: {} as { readonly type: "session.destroy" } | SessionFlowEvent,
-    input: {} as { readonly now: () => number },
-  },
+  types: machineTypes(),
   actors: {
     load: fromPromise<Result<PaymentMethodList, ApiFailure>>(() =>
       Promise.reject(new Error("`load` is provided by the engine")),

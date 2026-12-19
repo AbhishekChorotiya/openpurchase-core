@@ -11,8 +11,10 @@ export type SafeString = string & { readonly [safeBrand]: true };
 type NotSensitive = { readonly [Key in keyof Sensitive<object>]?: never };
 
 // SECURITY: every call is a place where free text enters telemetry; review it's an identifier/enum, never form data.
-export function safe(value: string & NotSensitive): SafeString {
-  return redactString(value) as SafeString;
+// The brand has no runtime shape: the implementation signature returns the plain `string` the brand is built on.
+export function safe(value: string & NotSensitive): SafeString;
+export function safe(value: string): string {
+  return redactString(value);
 }
 
 // Plain `string` attributes need a SafeString; literal unions, numbers and booleans pass as is.

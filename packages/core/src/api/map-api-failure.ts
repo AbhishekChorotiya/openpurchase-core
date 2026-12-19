@@ -1,6 +1,7 @@
 // Maps a failed API call to what the flow should do next.
 import { OP_ERROR_TYPES, type OpErrorCode, type IntegrationErrorCode } from "../errors/codes.js";
 import { type OpError } from "../errors/op-error.js";
+import { isRecord } from "../lib/narrow.js";
 import { IntegrationError } from "../errors/integration-error.js";
 import { type ApiResponse, ApiTransportError } from "./http/api-client.js";
 import { fieldIdOfTarget, isAllowedWritePath, parseTarget } from "../forms/write-path.js";
@@ -92,10 +93,10 @@ const BILLING_EMAIL_ID = new Set(["email", "payment_method_data.billing.email", 
 // IR_04 (missing required param) naming a billing, shipping or email path: the form engine's field id.
 // SECURITY: only the matched path is kept (letters, digits, `_`, `.`); the rest of the backend text is dropped.
 function readMissingFieldId(body: unknown): string | undefined {
-  if (typeof body !== "object" || body === null) return undefined;
-  const error = (body as { error?: unknown }).error;
-  if (typeof error !== "object" || error === null) return undefined;
-  const message = (error as { message?: unknown }).message;
+  if (!isRecord(body)) return undefined;
+  const error = body["error"];
+  if (!isRecord(error)) return undefined;
+  const message = error["message"];
   if (typeof message !== "string") return undefined;
   // Bounded before any matching, so a huge backend message costs nothing.
   const text = message.slice(0, MAX_MESSAGE_LENGTH).toLowerCase();

@@ -6,13 +6,16 @@ export interface Sensitive<T> {
   readonly [sensitiveBrand]: T;
 }
 
-export function markSensitive<T>(value: T): Sensitive<T> {
-  return value as Sensitive<T>;
+// A brand has no runtime shape. The public signature names it; the implementation signature returns `unknown`, which every brand is assignable to, so no assertion is needed.
+export function markSensitive<T>(value: T): Sensitive<T>;
+export function markSensitive(value: unknown): unknown {
+  return value;
 }
 
 // SECURITY: call only where the value leaves the SDK on purpose, e.g. the backend request.
-export function revealSensitive<T>(value: Sensitive<T>): T {
-  return value as T;
+export function revealSensitive<T>(value: Sensitive<T>): T;
+export function revealSensitive(value: unknown): unknown {
+  return value;
 }
 
 export type NoSensitive<T> = true extends ContainsSensitive<T> ? never : T;

@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 
 import type { ApiFailure } from "../../api/map-api-failure.js";
 import { toOpError } from "../../api/map-api-failure.js";
-import type { PostSessionTokens } from "../../api/readers/session-tokens.js";
+import type { PostSessionTokens } from "../../api/readers/session-tokens/post-session-tokens.js";
 import { spec } from "../../forms/forms.fixtures.js";
 import { err, ok } from "../../lib/result.js";
 import { markSensitive, revealSensitive } from "../../lib/sensitive.js";

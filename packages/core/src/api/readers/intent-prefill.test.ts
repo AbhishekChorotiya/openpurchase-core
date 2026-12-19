@@ -42,13 +42,14 @@ describe("readIntentPrefill", () => {
   });
 
   it("skips empty, non-string, long and non-allowlisted values", () => {
-    const prefill = readIntentPrefill({
+    const withExtraKey = {
       ...intent({
         email: "   ",
         billing: { address: { line1: "x".repeat(513), line2: 5, city: ["a"], zip: "ok" } },
       }),
       customer_id: "cus_1",
-    } as PaymentMethodListIntentDataWire);
+    };
+    const prefill = readIntentPrefill(withExtraKey);
     expect([prefill.size, prefill.has("billing.address.zip")]).toEqual([1, true]);
     expect(prefill.has("customer_id")).toBe(false);
   });

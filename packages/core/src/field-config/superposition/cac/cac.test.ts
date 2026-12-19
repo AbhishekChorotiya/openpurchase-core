@@ -9,17 +9,18 @@ const REQUIRED = "dynamic_fields.billing.address.city._is_required";
 const LABEL = "dynamic_fields.billing.address.city._label";
 
 // Fields are `unknown` so tests can hand the compiler malformed input.
-function raw(partial: { [Field in keyof RawCacConfig]?: unknown }): RawCacConfig {
+function raw(partial: Partial<RawCacConfig>): RawCacConfig {
   return {
+    contexts: [],
     overrides: {},
     default_configs: { [REQUIRED]: false, [LABEL]: "City" },
     dimensionEnums: {},
     ...partial,
-  } as RawCacConfig;
+  };
 }
 
-const required = (config: RawCacConfig, ctx: Readonly<Record<string, unknown>>) =>
-  evaluateCac(compileCac(config), ctx as CacContext).get("billing.address.city", "_is_required");
+const required = (config: RawCacConfig, ctx: CacContext) =>
+  evaluateCac(compileCac(config), ctx).get("billing.address.city", "_is_required");
 
 describe("compileCac", () => {
   it("splits keys on the last ._ and ignores checkout_sdk keys", () => {

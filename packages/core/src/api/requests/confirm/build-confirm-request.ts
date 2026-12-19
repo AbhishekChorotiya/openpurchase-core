@@ -96,13 +96,15 @@ function assertOneFamily(body: Record<string, unknown>, method: ConfirmMethodInp
 export function buildConfirmRequest(
   input: ConfirmRequestInput,
   { locale, now }: { locale: string; now: number },
+  // The contributor list; a test passes its own to see how a second writer is refused.
+  contributors: readonly ConfirmContributor[] = CONFIRM_CONTRIBUTORS,
 ): PaymentsConfirmRequestWire {
   const context = { input, locale, now };
-  const fragments = CONFIRM_CONTRIBUTORS.map((contributor) => contributor.build(context));
+  const fragments = contributors.map((contributor) => contributor.build(context));
   // The base contributor supplies the required keys.
   const body: Record<string, unknown> = {};
   const shared = new Set<string>();
-  CONFIRM_CONTRIBUTORS.forEach((contributor, index) => {
+  contributors.forEach((contributor, index) => {
     for (const [key, value] of Object.entries(fragments[index] ?? {})) {
       // A second writer would silently overwrite the first, so two contributors on one key is a bug,
       // unless both declared the key in `mergeKeys`.

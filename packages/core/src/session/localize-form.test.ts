@@ -1,7 +1,6 @@
 // The localizer: catalog text over config text, country names in the reader's order, one bad code costs one label.
 import { describe, expect, it } from "vitest";
 
-import type { FormField } from "../public/form-schema.js";
 import type { FormApiSchema } from "./form-api.js";
 import { type FormLabels, localizeFormSchema, localizeProjectionSchema } from "./localize-form.js";
 
@@ -51,7 +50,8 @@ const labels: FormLabels = {
 
 describe("localizeFormSchema", () => {
   const result = localizeFormSchema(schema, labels);
-  const [name, country] = result.fields as [FormField, FormField];
+  const [name, country] = result.fields;
+  if (name === undefined || country === undefined) throw new Error("expected two fields");
 
   it("resolves labels to strings and drops the internal key", () => {
     expect(name.label).toBe("First name");

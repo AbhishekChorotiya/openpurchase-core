@@ -9,6 +9,7 @@ export {
 } from "./async.js";
 export { decodeBase64Ascii } from "./base64.js";
 export { createIdGenerator } from "./ids.js";
+export { isOneOf, isRecord, typedKeys } from "./narrow.js";
 export { err, ok, type Result } from "./result.js";
 export { markSensitive, type NoSensitive, revealSensitive, type Sensitive } from "./sensitive.js";
 export {

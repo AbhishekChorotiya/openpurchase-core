@@ -1,7 +1,7 @@
 // Builds Apple's `ApplePayPaymentRequest` from the E3 entry and the charge total. Pure: the page only calls
 // `new ApplePaySession(version, request)` with what it is given and never changes a value of it. Every field used exists
 // from version 3 on, so the page may pick any version it supports.
-import type { ApplePaySheet } from "../../api/readers/session-tokens.js";
+import type { ApplePaySheet } from "../../api/readers/session-tokens/apple-pay.js";
 import { type ChargeTotal, priceOf } from "./charge-total.js";
 import type { AskedContacts, CollectOptions, SheetLabels } from "./sheet-options.js";
 import type { ContactNeed } from "./wallet-contacts.js";

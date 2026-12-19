@@ -105,16 +105,19 @@ function build(
       ...over,
     },
     { locale: "de", now: NOW },
+    [...CONFIRM_CONTRIBUTORS, ...extraContributors],
   );
 }
 
+// Contributors the builders below add to the real list.
+let extraContributors: readonly ConfirmContributor[] = [];
+
 function withContributor(extra: ConfirmContributor, run: () => void): void {
-  const original = [...CONFIRM_CONTRIBUTORS];
-  (CONFIRM_CONTRIBUTORS as ConfirmContributor[]).push(extra);
+  extraContributors = [extra];
   try {
     run();
   } finally {
-    (CONFIRM_CONTRIBUTORS as ConfirmContributor[]).splice(0, Infinity, ...original);
+    extraContributors = [];
   }
 }
 
@@ -225,6 +228,7 @@ describe("the confirm body of every registry row", () => {
             saveConsent: { isChecked: false, saveSupport: "yes" },
           },
           { locale: "de", now: NOW },
+          [...CONFIRM_CONTRIBUTORS, ...extraContributors],
         ),
       ).toThrow(/holds "wallet" besides "card_token"/);
     });

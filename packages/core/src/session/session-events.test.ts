@@ -12,11 +12,14 @@ const method = (type: string, category: string): AvailablePaymentMethod => ({
   experience: [],
 });
 const card = method("card", "card");
+const savedCard = { last4: "4242", expiryMonth: 12, expiryYear: 2030, isExpired: false };
 const saved: SavedPaymentMethod = {
   id: "s1",
   type: "card",
-  card: { last4: "4242", expiryMonth: 12, expiryYear: 2030, isExpired: false },
-} as SavedPaymentMethod;
+  card: savedCard,
+  isDefault: false,
+  requiresCvc: false,
+};
 
 function snapshot(patch: Partial<SessionSnapshot> = {}): SessionSnapshot {
   return {
@@ -81,10 +84,10 @@ describe("deriveSessionEvents", () => {
 
   it("gives paymentmethodschange when a saved method expires", () => {
     const a = snapshot();
-    const expiredSaved = {
+    const expiredSaved: SavedPaymentMethod = {
       ...saved,
-      card: saved.card && { ...saved.card, isExpired: true },
-    } as SavedPaymentMethod;
+      card: { ...savedCard, isExpired: true },
+    };
     expect(deriveSessionEvents(a, snapshot({ savedPaymentMethods: [expiredSaved] }))).toEqual([
       { type: "paymentmethodschange" },
     ]);

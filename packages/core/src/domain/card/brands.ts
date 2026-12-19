@@ -1,6 +1,7 @@
 // Card brand table: wraps credit-card-type with the backend network name and per-brand rules.
 import creditCardType from "credit-card-type";
 
+import { recordFromKeys, typedKeys } from "../../lib/narrow.js";
 import type { CardBrand } from "./card-brand.js";
 
 export interface CardBrandSpec {
@@ -44,32 +45,27 @@ for (const type of ["visa", "discover", "jcb", "unionpay", "maestro", "mir"]) {
   creditCardType.updateCard(type, { gaps: GAPS_4X4 });
 }
 
-type SpecInput = readonly [
-  brand: CardBrand,
-  libraryType: string,
-  wireNetwork: string | undefined,
-  luhn: boolean,
-];
+type SpecInput = readonly [libraryType: string, wireNetwork: string | undefined, luhn: boolean];
 
 // UnionPay: some legacy cards do not pass Luhn, so it is not enforced.
-const SPEC_INPUTS: readonly SpecInput[] = [
-  ["visa", "visa", "Visa", true],
-  ["mastercard", "mastercard", "Mastercard", true],
-  ["amex", "american-express", "AmericanExpress", true],
-  ["discover", "discover", "Discover", true],
-  ["diners", "diners-club", "DinersClub", true],
-  ["jcb", "jcb", "JCB", true],
-  ["unionpay", "unionpay", "UnionPay", false],
-  ["maestro", "maestro", "Maestro", true],
-  ["rupay", "rupay", "RuPay", true],
-  ["cartes_bancaires", "cartes-bancaires", "CartesBancaires", true],
-  ["interac", "interac", "Interac", true],
-  ["elo", "elo", undefined, true],
-  ["mir", "mir", undefined, true],
-  ["eftpos_au", "eftpos-au", "EftposAustralia", true],
-];
+const SPEC_INPUTS = {
+  visa: ["visa", "Visa", true],
+  mastercard: ["mastercard", "Mastercard", true],
+  amex: ["american-express", "AmericanExpress", true],
+  discover: ["discover", "Discover", true],
+  diners: ["diners-club", "DinersClub", true],
+  jcb: ["jcb", "JCB", true],
+  unionpay: ["unionpay", "UnionPay", false],
+  maestro: ["maestro", "Maestro", true],
+  rupay: ["rupay", "RuPay", true],
+  cartes_bancaires: ["cartes-bancaires", "CartesBancaires", true],
+  interac: ["interac", "Interac", true],
+  elo: ["elo", undefined, true],
+  mir: ["mir", undefined, true],
+  eftpos_au: ["eftpos-au", "EftposAustralia", true],
+} satisfies Record<CardBrand, SpecInput>;
 
-function buildSpec([brand, libraryType, wireNetwork, luhn]: SpecInput): CardBrandSpec {
+function buildSpec(brand: CardBrand, [libraryType, wireNetwork, luhn]: SpecInput): CardBrandSpec {
   const info = creditCardType.getTypeInfo(libraryType);
   return {
     brand,
@@ -83,10 +79,13 @@ function buildSpec([brand, libraryType, wireNetwork, luhn]: SpecInput): CardBran
 }
 
 export const CARD_BRAND_SPECS: Readonly<Record<CardBrand, CardBrandSpec>> = Object.freeze(
-  Object.fromEntries(SPEC_INPUTS.map((input) => [input[0], buildSpec(input)])) as Record<
-    CardBrand,
-    CardBrandSpec
-  >,
+  recordFromKeys(
+    typedKeys(SPEC_INPUTS),
+    typedKeys(SPEC_INPUTS).map((brand): [CardBrand, CardBrandSpec] => [
+      brand,
+      buildSpec(brand, SPEC_INPUTS[brand]),
+    ]),
+  ),
 );
 
 export function getCardBrandSpec(brand: CardBrand): CardBrandSpec {

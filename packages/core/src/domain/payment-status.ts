@@ -1,4 +1,6 @@
 // Payment status values and how they map to the SDK's flow classes.
+import { typedKeys } from "../lib/narrow.js";
+
 /** Status of a payment, as the backend reports it. */
 export type PaymentStatus =
   | "succeeded"
@@ -42,9 +44,7 @@ const STATUS_CLASSES: Readonly<Record<PaymentStatus, PaymentStatusClass>> = {
   requires_confirmation: "unconfirmed",
 };
 
-export const PAYMENT_STATUSES: readonly PaymentStatus[] = Object.freeze(
-  Object.keys(STATUS_CLASSES) as PaymentStatus[],
-);
+export const PAYMENT_STATUSES: readonly PaymentStatus[] = Object.freeze(typedKeys(STATUS_CLASSES));
 
 export function classifyPaymentStatus(status: PaymentStatus): PaymentStatusClass {
   return STATUS_CLASSES[status];

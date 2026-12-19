@@ -3,7 +3,8 @@ import { describe, expect, it } from "vitest";
 
 import { type FormWrite } from "../../../forms/types.js";
 import { SealedValue } from "../../../forms/sealed.js";
-import { markSensitive } from "../../../lib/sensitive.js";
+import { objectMatching } from "../../../lib/matchers.fixtures.js";
+import { markSensitive, type Sensitive } from "../../../lib/sensitive.js";
 import { METHOD_ROWS } from "../../methods/registry.js";
 import { APPLE_PAY_ROW, GOOGLE_PAY_ROW } from "../../methods/wallet-registry.js";
 import { buildConfirmRequest, CONFIRM_CONTRIBUTORS } from "./build-confirm-request.js";
@@ -37,12 +38,17 @@ const NEW_CARD: ConfirmMethodInput = {
   }),
 };
 
-const SAVED_CARD: ConfirmMethodInput = {
+const savedCard = (
+  over: { cvc?: Sensitive<string> | undefined; paymentMethodType?: string | undefined } = {},
+): ConfirmMethodInput => ({
   kind: "savedCard",
   paymentToken: "tok_1",
   paymentMethodType: "credit",
   cvc: markSensitive("456"),
-};
+  ...over,
+});
+
+const SAVED_CARD = savedCard();
 
 const GOOGLE_PAY: ConfirmMethodInput = {
   kind: "wallet",
@@ -113,16 +119,19 @@ function build(over: Partial<ConfirmRequestInput> = {}) {
       ...over,
     },
     { locale: "de", now: NOW },
+    [...CONFIRM_CONTRIBUTORS, ...extraContributors],
   );
 }
 
+// Contributors the builder below adds to the real list.
+let extraContributors: readonly ConfirmContributor[] = [];
+
 const withContributors = (extra: ConfirmContributor[], run: () => void): void => {
-  const original = [...CONFIRM_CONTRIBUTORS];
-  (CONFIRM_CONTRIBUTORS as ConfirmContributor[]).push(...extra);
+  extraContributors = extra;
   try {
     run();
   } finally {
-    (CONFIRM_CONTRIBUTORS as ConfirmContributor[]).splice(0, Infinity, ...original);
+    extraContributors = [];
   }
 };
 
@@ -183,14 +192,14 @@ describe("buildConfirmRequest", () => {
   });
 
   it("sends no payment_method_data for a saved card that needs no security code", () => {
-    const body = build({ method: { ...SAVED_CARD, cvc: undefined } as ConfirmMethodInput });
+    const body = build({ method: savedCard({ cvc: undefined }) });
     expect(body).not.toHaveProperty("payment_method_data");
     expect(body).toHaveProperty("payment_token", "tok_1");
   });
 
   it("omits payment_method_type when the backend gave none", () => {
     const body = build({
-      method: { ...SAVED_CARD, paymentMethodType: undefined } as ConfirmMethodInput,
+      method: savedCard({ paymentMethodType: undefined }),
     });
     expect(body).not.toHaveProperty("payment_method_type");
   });
@@ -344,7 +353,7 @@ describe("formPatch contributor", () => {
   it("merges billing into payment_method_data next to a new card", () => {
     const body = build({ form: BILLING_WRITES });
     expect(body.payment_method_data).toEqual({
-      card: expect.objectContaining({ card_exp_month: "12" }) as unknown,
+      card: objectMatching({ card_exp_month: "12" }),
       billing: {
         address: { first_name: "Jane", last_name: "Doe", line1: "1 Main St", country: "US" },
         email: "jane@example.test",
@@ -358,11 +367,11 @@ describe("formPatch contributor", () => {
       billing: { address: { country: "US" } },
     });
     const noCvc = build({
-      method: { ...SAVED_CARD, cvc: undefined } as ConfirmMethodInput,
+      method: savedCard({ cvc: undefined }),
       form: BILLING_WRITES,
     });
     expect(noCvc.payment_method_data).toEqual({
-      billing: expect.objectContaining({ email: "jane@example.test" }) as unknown,
+      billing: objectMatching({ email: "jane@example.test" }),
     });
   });
 
@@ -416,7 +425,9 @@ describe("formPatch contributor", () => {
       ["browser_info", "payment_method", "payment_method_data", "return_url"].sort(),
     );
     expect(Object.keys(body.payment_method_data ?? {})).toEqual(["card"]);
-    expect(({} as Record<string, unknown>)["city"]).toBeUndefined();
+    // A dropped `__proto__` path must not have reached the prototype.
+    const probe: Record<string, unknown> = {};
+    expect(probe["city"]).toBeUndefined();
   });
 
   it("writes a numeric segment as an array index and refuses a shape clash", () => {

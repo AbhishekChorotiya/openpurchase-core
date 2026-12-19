@@ -6,7 +6,8 @@ import { errorEnvelopeSchema } from "./readers/api-error.js";
 import { paymentSchema } from "./readers/payment.js";
 import { paymentMethodListSchema } from "./readers/payment-method-list.js";
 import { sdkConfigSchema } from "./readers/sdk-config.js";
-import { postSessionTokensSchema, sessionTokensSchema } from "./readers/session-tokens.js";
+import { postSessionTokensSchema } from "./readers/session-tokens/post-session-tokens.js";
+import { sessionTokensSchema } from "./readers/session-tokens/read-session-tokens.js";
 import { authenticationSchema, pollStatusSchema } from "./readers/three-ds.js";
 
 // Add the reader schema of every new endpoint here; packages/wire/scripts/contract-manifest.js consumes this.

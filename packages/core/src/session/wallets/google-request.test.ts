@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 
 import { chargeTotal } from "./charge-total.js";
 import { buildGoogleRequest, sheetContacts } from "./google-request.js";
+import type { ContactNeed } from "./wallet-contacts.js";
 import { googleEntry, INTENT_AMOUNT, paymentUpdate } from "./wallets.fixtures.js";
 
 const LABELS = { total: "Total", subtotal: "Subtotal", shipping: "Shipping", tax: "Tax" };
@@ -11,7 +12,7 @@ function request(
   over: {
     update?: object;
     entry?: object;
-    needs?: string[];
+    needs?: ContactNeed[];
     collect?: object;
     confirmation?: "auto" | "manual";
   } = {},
@@ -20,7 +21,7 @@ function request(
   const quote = { totalPrice: sheet.totalPrice, currencyCode: sheet.currencyCode };
   const charge = chargeTotal(paymentUpdate(over.update), quote, INTENT_AMOUNT);
   if (!charge.ok) throw new Error(charge.error);
-  const needs = new Set(over.needs as never[] | undefined);
+  const needs = new Set(over.needs);
   const contacts = sheetContacts(sheet, needs, over.collect ?? {});
   return {
     request: buildGoogleRequest({

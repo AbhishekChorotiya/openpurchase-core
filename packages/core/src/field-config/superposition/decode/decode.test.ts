@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { anyNumber } from "../../../lib/matchers.fixtures.js";
 import { decodeFields, type FlatFieldsView } from "./decode.js";
 import { COUNTRY_ALPHA2 } from "./country-alpha2.js";
 
@@ -253,7 +254,7 @@ describe("decodeFields", () => {
       const result = rulesOf({ validation_rule_type: "date_of_birth" });
       expect(result.fields[0]?.rules).toEqual([
         { rule: "required" },
-        { rule: "max_length", value: expect.any(Number) as unknown },
+        { rule: "max_length", value: anyNumber() },
         { rule: "date_of_birth" },
       ]);
       expect(result.unknownRules).toBe(0);

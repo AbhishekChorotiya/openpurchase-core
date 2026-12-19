@@ -11,13 +11,15 @@ import type {
   FieldConfigResult,
   FieldSpec,
 } from "../../forms/types.js";
+import { isRecord } from "../../lib/narrow.js";
 import { type CacCompileInput, type CompiledCac, compileCac } from "./cac/compile.js";
 import { evaluateCac } from "./cac/evaluate.js";
 import { type EligibilityEntry, selectCardPairs, selectMethodPairs } from "./connectors.js";
 import { decodeFields, type FlatFieldsView } from "./decode/decode.js";
 import { buildEvaluationContext, cardWireType, normalizeCountry } from "./dimensions.js";
 import { mergeFieldSpecs } from "./merge.js";
-import type { ConnectorPair, ConnectorRules, RawCacContext, RawCacIds } from "./types.js";
+
+import type { ConnectorPair, ConnectorRules, RawCacIds } from "./types.js";
 
 /** Provider id; stable, never contains merchant data. */
 const SUPERPOSITION_PROVIDER_ID = "superposition";
@@ -225,17 +227,13 @@ function withoutCardBases(flat: ReturnType<typeof evaluateCac>): FlatFieldsView 
 
 // ---- adapters from the E2 reader's shapes to the compiler's structural inputs ----
 
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
-
 function toCacInput(
   raw: SuperpositionRawConfig,
   countryEnum: readonly string[] | undefined,
 ): CacCompileInput {
   return {
-    // The compiler checks every context, override and default shape itself (untrusted input).
-    contexts: raw.contexts as readonly RawCacContext[],
-    overrides: raw.overrides as CacCompileInput["overrides"],
+    contexts: raw.contexts,
+    overrides: raw.overrides,
     default_configs: raw.defaultConfigs,
     dimensionEnums: countryEnum === undefined ? {} : { country: countryEnum },
     nonRegularDimensions: countNonRegular(raw.dimensions),

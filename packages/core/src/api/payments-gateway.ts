@@ -26,10 +26,12 @@ import { readSdkConfig, type SdkConfig } from "./readers/sdk-config.js";
 import {
   type PostSessionTokens,
   readPostSessionTokens,
+} from "./readers/session-tokens/post-session-tokens.js";
+import {
   readSessionTokens,
   type SessionTokens,
-  type SessionTokenWallet,
-} from "./readers/session-tokens.js";
+} from "./readers/session-tokens/read-session-tokens.js";
+import { type SessionTokenWallet } from "./readers/session-tokens/session-token-entry.js";
 import type { ContractReporter } from "./tolerant.js";
 import type { ConfirmRequestInput } from "./requests/confirm/confirm-request-input.js";
 import { buildConfirmRequest } from "./requests/confirm/build-confirm-request.js";
