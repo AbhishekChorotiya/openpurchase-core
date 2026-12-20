@@ -210,6 +210,8 @@ function confirmDeps(options: {
   // What the snapshot lists; defaults to none.
   readonly methods?: SessionSnapshot["paymentMethods"];
   readonly isRefreshing?: boolean;
+  // The method category of the session's earlier confirm.
+  readonly lastCategory?: string;
   // A wallet sheet is open (occupied) in the session.
   readonly isSheetOpen?: boolean;
 }): { deps: ConfirmDeps; events: SessionFlowEvent[]; logNames: string[] } {
@@ -220,11 +222,11 @@ function confirmDeps(options: {
       payment: BASE_PAYMENT,
       paymentMethods: [],
       savedPaymentMethods: options.saved ?? [],
-      savedWireTypes: new Map(),
+      savedFunding: new Map(),
       cardNetworksByType: {},
       prefill: new SensitiveIntentPrefill(),
       hasEmail: false,
-      intent: { paymentType: undefined, hasMandatePayment: false, isGuest: false },
+      intent: { hasMandate: false, hasMandatePayment: false, isGuest: false },
       ...options.list,
     };
   const deps: ConfirmDeps = {
@@ -250,6 +252,7 @@ function confirmDeps(options: {
       events,
       { isOccupied: () => options.isSheetOpen === true, subscribe: () => () => undefined },
     ),
+    lastConfirm: { category: options.lastCategory },
     nextId: () => "flow-1",
     secureInput: options.secureInput,
     device: fakeDevice(),
@@ -312,6 +315,45 @@ describe("runConfirm", () => {
       });
       const result = await runConfirm(deps);
       expect(result).toEqual({ status: "succeeded", payment: completedPayment });
+    });
+
+    it.each([
+      { lastCategory: "card", code: "card_declined" },
+      { lastCategory: "bank_redirect", code: "payment_failed" },
+      { lastCategory: undefined, code: "payment_failed" },
+    ])(
+      "answers a repeated confirm of a failed payment with $code after a $lastCategory confirm",
+      async ({ lastCategory, code }) => {
+        const failedPayment: PaymentSummary = { ...BASE_PAYMENT, status: "failed" };
+        const { deps } = confirmDeps({
+          gateway: uncalledGateway(),
+          secureInput: fakeSecureInput(ok(CARD)),
+          state: "completed",
+          payment: failedPayment,
+          ...(lastCategory !== undefined && { lastCategory }),
+        });
+        const result = await runConfirm(deps);
+        expect(result).toMatchObject({ status: "failed", error: { code } });
+        expect(deps.lastConfirm.category).toBe(lastCategory);
+      },
+    );
+
+    it("remembers the category of a started confirm, and a refused one leaves it", async () => {
+      const update: PaymentUpdate = { status: "succeeded", amount: 1000, currency: "usd" };
+      const { gateway } = stubGateway({ confirmPayment: () => Promise.resolve(ok(update)) });
+      const { deps } = confirmDeps({ gateway, secureInput: fakeSecureInput(ok(CARD)) });
+      await runConfirm(deps);
+      expect(deps.lastConfirm.category).toBe("card");
+      const busy = confirmDeps({
+        gateway,
+        secureInput: fakeSecureInput(ok(CARD)),
+        state: "busy",
+        lastCategory: "card",
+      });
+      await expect(
+        runConfirm(busy.deps, { paymentMethod: { category: "bank_redirect", type: "ideal" } }),
+      ).rejects.toMatchObject({ code: "flow_in_progress" });
+      expect(busy.deps.lastConfirm.category).toBe("card");
     });
 
     it("throws unknown_payment_method when no secureInput is mounted", async () => {
@@ -517,7 +559,7 @@ describe("runConfirm", () => {
           returnUrl: "https://merchant.test/custom-return",
           browserInfo: BROWSER_INFO,
           intent: {
-            paymentType: undefined,
+            hasMandate: false,
             hasMandatePayment: false,
             isGuest: false,
             hasEmail: false,
@@ -639,6 +681,46 @@ describe("runConfirm", () => {
           code: "card_declined",
           declineCode: "do_not_honor",
           message: "Your card was declined.",
+        },
+      });
+    });
+  });
+
+  describe("declines by payment method", () => {
+    const failed: PaymentUpdate = {
+      status: "failed",
+      amount: 1000,
+      currency: "usd",
+      declineCode: "UE_9000",
+      declineMessage: "Declined.",
+    };
+    const ideal = {
+      type: "ideal",
+      category: "bank_redirect",
+      saveSupport: "no",
+      experience: ["redirect"],
+    } as const;
+
+    it("maps a failed bank redirect to payment_failed, keeping the decline code and text", async () => {
+      const { gateway } = stubGateway({ confirmPayment: () => Promise.resolve(ok(failed)) });
+      const { deps } = confirmDeps({
+        gateway,
+        secureInput: undefined,
+        methods: [ideal],
+        list: { paymentMethods: [ideal] },
+      });
+
+      const result = await runConfirm(deps, {
+        paymentMethod: { category: "bank_redirect", type: "ideal" },
+      });
+
+      expect(result).toMatchObject({
+        status: "failed",
+        error: {
+          type: "payment_error",
+          code: "payment_failed",
+          declineCode: "UE_9000",
+          message: "Declined.",
         },
       });
     });
@@ -1136,7 +1218,7 @@ describe("runConfirm", () => {
         gateway,
         secureInput,
         saved: [savedCard()],
-        list: { savedWireTypes: new Map([["tok_1", "debit"]]) },
+        list: { savedFunding: new Map([["tok_1", "debit"]]) },
       });
 
       const result = await runConfirm(deps, { paymentMethod: select });
@@ -1213,13 +1295,13 @@ describe("runConfirm", () => {
         secureInput: fakeSecureInput(ok(cvcParts)),
         saved: [savedCard()],
         list: {
-          intent: { paymentType: "setup_mandate", hasMandatePayment: true, isGuest: true },
+          intent: { hasMandate: true, hasMandatePayment: true, isGuest: true },
           paymentMethods: [{ type: "card", category: "card", saveSupport: "yes", experience: [] }],
         },
       });
       await runConfirm(deps, { paymentMethod: select });
       expect(confirmCalls[0]).toMatchObject({
-        intent: { paymentType: "setup_mandate", hasMandatePayment: true, isGuest: true },
+        intent: { hasMandate: true, hasMandatePayment: true, isGuest: true },
         saveConsent: { isChecked: false, saveSupport: "yes" },
       });
     });

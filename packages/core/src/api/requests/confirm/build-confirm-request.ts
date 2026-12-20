@@ -1,4 +1,5 @@
 // Builds the E4 confirm request body by merging the contributors' fragments.
+import { isRecord } from "../../../lib/narrow.js";
 import { METHOD_ROWS } from "../../methods/registry.js";
 import type { PaymentMethodWire, PaymentsConfirmRequestWire } from "../../wire/payments.js";
 import {
@@ -7,7 +8,7 @@ import {
   rowOf,
 } from "./confirm-request-input.js";
 import { baseContributor } from "./contributors/base.js";
-import type { ConfirmContributor } from "./contributors/contributor.js";
+import type { ConfirmContributor, WriteDrops } from "./contributors/contributor.js";
 import { customerAcceptanceContributor } from "./contributors/customer-acceptance.js";
 import { mandateConsentContributor } from "./contributors/mandate-consent.js";
 import { formPatchContributor } from "./contributors/form-patch.js";
@@ -30,13 +31,10 @@ export const CONFIRM_CONTRIBUTORS: readonly ConfirmContributor[] = [
   mandateConsentContributor,
 ];
 
-const isPlainObject = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
-
 // Two plain objects merge key by key, all the way down; anything else on one path (two leaves, two arrays, an object
 // against a leaf) is a second writer of the same field and throws with the path.
 function mergeDeep(owner: string, path: string, first: unknown, second: unknown): unknown {
-  if (!isPlainObject(first) || !isPlainObject(second)) {
+  if (!isRecord(first) || !isRecord(second)) {
     throw new Error(`confirm contributor "${owner}" writes duplicate key "${path}"`);
   }
   const merged: Record<string, unknown> = { ...first };
@@ -79,7 +77,7 @@ function assertOneFamily(body: Record<string, unknown>, method: ConfirmMethodInp
   const data = body["payment_method_data"];
   const row = rowOf(method);
   if (data === undefined && row === undefined) return;
-  if (!isPlainObject(data)) throw new Error("confirm request has no payment method data");
+  if (!isRecord(data)) throw new Error("confirm request has no payment method data");
   const family = familyKey(method);
   for (const key of Object.keys(data)) {
     if (key !== family && key !== "billing") {
@@ -88,18 +86,22 @@ function assertOneFamily(body: Record<string, unknown>, method: ConfirmMethodInp
   }
   if (row === undefined) return;
   const variants = data[family];
-  if (!isPlainObject(variants) || Object.keys(variants).join() !== row.variant) {
+  if (!isRecord(variants) || Object.keys(variants).join() !== row.variant) {
     throw new Error(`confirm request "${family}" does not hold exactly "${row.variant}"`);
   }
 }
 
 export function buildConfirmRequest(
   input: ConfirmRequestInput,
-  { locale, now }: { locale: string; now: number },
+  {
+    locale,
+    now,
+    onDrops,
+  }: { locale: string; now: number; onDrops?: ((drops: WriteDrops) => void) | undefined },
   // The contributor list; a test passes its own to see how a second writer is refused.
   contributors: readonly ConfirmContributor[] = CONFIRM_CONTRIBUTORS,
 ): PaymentsConfirmRequestWire {
-  const context = { input, locale, now };
+  const context = { input, locale, now, onDrops };
   const fragments = contributors.map((contributor) => contributor.build(context));
   // The base contributor supplies the required keys.
   const body: Record<string, unknown> = {};

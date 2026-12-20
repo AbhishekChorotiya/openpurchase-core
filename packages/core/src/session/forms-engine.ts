@@ -22,6 +22,7 @@ import { isBlank, lookupValue } from "../forms/validate.js";
 import { planForm } from "../forms/plan.js";
 import { createSuperpositionFieldConfig } from "../field-config/superposition/provider.js";
 import { mandateType } from "../field-config/superposition/dimensions.js";
+import type { CardFunding } from "../domain/card/card-funding.js";
 import type { Sensitive } from "../lib/brand.js";
 import type { ClockPort } from "../ports/clock.js";
 import { type Logger } from "../telemetry/logger.js";
@@ -57,8 +58,8 @@ export interface FormsEngineDeps {
 }
 
 interface CompileOptions {
-  /** A saved card's wire type (`credit` or `debit`): only connectors of that type are asked. */
-  readonly cardType?: string | undefined;
+  /** A saved card's funding: only connectors of that type are asked. */
+  readonly cardType?: CardFunding | undefined;
   /**
    * For the headless schema and validation calls: waits `SCHEMA_WAIT_MS` instead of `E2_WAIT_MS`, and for an E2
    * reload that a refresh started, so the answer is not built from the old config.

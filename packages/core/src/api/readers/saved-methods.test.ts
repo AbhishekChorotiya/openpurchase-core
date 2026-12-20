@@ -80,9 +80,20 @@ describe("saved payment methods", () => {
 
   it("keeps the wire payment_method_type privately, off the public method", () => {
     const { list } = read([item(), item({ payment_token: "tok_2", payment_method_type: null })]);
-    expect(list?.savedWireTypes.get("tok_1")).toBe("credit");
-    expect(list?.savedWireTypes.has("tok_2")).toBe(false);
+    expect(list?.savedFunding.get("tok_1")).toBe("credit");
+    expect(list?.savedFunding.has("tok_2")).toBe(false);
     expect(JSON.stringify(list?.savedPaymentMethods)).not.toContain("credit");
+  });
+
+  it("reads a funding the SDK does not know as none and reports it", () => {
+    const { list, issues } = read([item({ payment_method_type: "prepaid" })]);
+    expect(list?.savedPaymentMethods).toHaveLength(1);
+    expect(list?.savedFunding.has("tok_1")).toBe(false);
+    expect(issues).toContainEqual({
+      kind: "unknown_value",
+      location: "customer_payment_methods.payment_method_type",
+      value: "prepaid",
+    });
   });
 
   it("normalizes a 2-digit year and a 1-digit month to numbers", () => {
@@ -185,13 +196,23 @@ describe("saved payment methods", () => {
 
   it("reads the intent facts the confirm request needs", () => {
     expect(read([]).list?.intent).toEqual({
-      paymentType: undefined,
+      hasMandate: false,
       hasMandatePayment: false,
       isGuest: false,
     });
     expect(
       read([], { payment_type: "new_mandate", mandate_payment: {}, is_guest_customer: true }).list
         ?.intent,
-    ).toEqual({ paymentType: "new_mandate", hasMandatePayment: true, isGuest: true });
+    ).toEqual({ hasMandate: true, hasMandatePayment: true, isGuest: true });
+  });
+
+  it.each([
+    ["setup_mandate", {}, true],
+    ["new_mandate", {}, true],
+    ["normal", { mandate_payment: {} }, true],
+    ["normal", {}, false],
+    ["recurring_mandate", {}, false],
+  ])("reads hasMandate for payment type %s with %j", (paymentType, over, expected) => {
+    expect(read([], { payment_type: paymentType, ...over }).list?.intent.hasMandate).toBe(expected);
   });
 });

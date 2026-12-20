@@ -1,5 +1,6 @@
 // The input of the E4 confirm request builder.
 import type { CardDetails } from "../../../domain/card/card-details.js";
+import type { CardFunding } from "../../../domain/card/card-funding.js";
 import type { FormWrite, PlannedFieldId } from "../../../forms/types.js";
 import type { Sensitive } from "../../../lib/brand.js";
 import type { BrowserInfo } from "../../../ports/device.js";
@@ -51,8 +52,8 @@ export type ConfirmMethodInput =
       readonly kind: "savedCard";
       // `SavedPaymentMethod.id`
       readonly paymentToken: string;
-      // The saved wire type (`credit` or `debit`); absent when the backend did not say.
-      readonly paymentMethodType: string | undefined;
+      // The saved card's funding; absent when the backend did not say.
+      readonly paymentMethodType: CardFunding | undefined;
       // Present exactly when the saved card requires a security code.
       readonly cvc: Sensitive<string> | undefined;
     }
@@ -73,7 +74,8 @@ export function rowOf(method: ConfirmMethodInput): MethodRow | WalletRow | undef
 
 // What the intent says about mandates and the customer (E1 `intent_data`).
 export interface ConfirmIntentInput {
-  readonly paymentType: string | undefined;
+  // The intent sets up a mandate (`setup_mandate`, `new_mandate` or a mandate payment): the reader decides.
+  readonly hasMandate: boolean;
   readonly hasMandatePayment: boolean;
   readonly isGuest: boolean;
   // The intent already carries a customer email: the form must not write root `email` (default false).

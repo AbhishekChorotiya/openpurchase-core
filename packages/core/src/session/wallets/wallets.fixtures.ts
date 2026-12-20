@@ -204,11 +204,11 @@ export function createConfirmFixture(over: FixtureOptions = {}) {
       { type: "paypal", category: "wallet", saveSupport: "no", experience: ["sdk", "redirect"] },
     ],
     savedPaymentMethods: [],
-    savedWireTypes: new Map(),
+    savedFunding: new Map(),
     cardNetworksByType: {},
     prefill: new SensitiveIntentPrefill(),
     hasEmail: false,
-    intent: { paymentType: undefined, hasMandatePayment: false, isGuest: false },
+    intent: { hasMandate: false, hasMandatePayment: false, isGuest: false },
   };
   const unused = (name: string) => () => {
     throw new Error(`${name} must not be called`);
@@ -302,6 +302,7 @@ export function createConfirmFixture(over: FixtureOptions = {}) {
     gateway,
     getList: () => list,
     gate,
+    lastConfirm: { category: undefined },
     nextId: () => `id-${(nextId += 1)}`,
     secureInput: undefined,
     device,

@@ -153,11 +153,11 @@ describe("privacy sentinels", () => {
       payment: { id: "pay_1", status: "requires_payment_method", amount: 1, kind: "payment" },
       paymentMethods: [],
       savedPaymentMethods: [],
-      savedWireTypes: new Map(),
+      savedFunding: new Map(),
       cardNetworksByType: { credit: ["Visa"], debit: ["Visa"] },
       prefill,
       hasEmail: false,
-      intent: { paymentType: undefined, hasMandatePayment: false, isGuest: false },
+      intent: { hasMandate: false, hasMandatePayment: false, isGuest: false },
     } as const;
     expect(JSON.stringify(list)).not.toContain(PREFILL);
 

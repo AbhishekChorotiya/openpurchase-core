@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 
 import { SealedValue } from "../../forms/sealed.js";
-import type { FormWrite } from "../../forms/types.js";
+import type { FieldKind, FormWrite } from "../../forms/types.js";
 import type { PaymentMethodDataWire, PaymentsConfirmRequestWire } from "../wire/payments.js";
 import {
   buildConfirmRequest,
@@ -24,8 +24,9 @@ const BROWSER_INFO = {
   timeZone: -60,
 };
 
-const w = (path: FormWrite["path"], value: string): FormWrite => ({
+const w = (path: FormWrite["path"], value: string, kind: FieldKind = "text"): FormWrite => ({
   path,
+  kind,
   value: new SealedValue(value),
 });
 
@@ -39,7 +40,7 @@ const SAMPLES: Record<string, { writes: FormWrite[]; data: PaymentMethodDataWire
   ideal: {
     writes: [
       w(at("bank_redirect", "ideal", "bank_name"), "abn_amro"),
-      w(at("bank_redirect", "ideal", "country"), "nl"),
+      w(at("bank_redirect", "ideal", "country"), "nl", "country"),
       w(at("bank_redirect", "ideal", "billing_details", "billing_name"), "Jane Doe"),
       w(at("bank_redirect", "ideal", "billing_details", "email"), "jane@example.test"),
     ],
@@ -87,7 +88,7 @@ const SAMPLES: Record<string, { writes: FormWrite[]; data: PaymentMethodDataWire
 };
 
 const BILLING_WRITES = [
-  w(at("billing", "address", "country"), "us"),
+  w(at("billing", "address", "country"), "us", "country"),
   w(at("billing", "email"), "b@example.test"),
 ];
 
@@ -100,7 +101,7 @@ function build(
       method: { kind: "method", row },
       returnUrl: "https://merchant.test/return",
       browserInfo: BROWSER_INFO,
-      intent: { paymentType: "normal", hasMandatePayment: false, isGuest: false },
+      intent: { hasMandate: false, hasMandatePayment: false, isGuest: false },
       saveConsent: { isChecked: true, saveSupport: "yes" },
       ...over,
     },
@@ -168,7 +169,7 @@ describe("the confirm body of every registry row", () => {
 
   it("sends no acceptance for a method, even on a mandate payment or a ticked save", () => {
     for (const row of METHOD_ROWS) {
-      const intent = { paymentType: "setup_mandate", hasMandatePayment: true, isGuest: false };
+      const intent = { hasMandate: true, hasMandatePayment: true, isGuest: false };
       const body = build(row, { intent });
       expect(body).not.toHaveProperty("customer_acceptance");
       expect(body).not.toHaveProperty("mandate_data");
@@ -224,7 +225,7 @@ describe("the confirm body of every registry row", () => {
             },
             returnUrl: undefined,
             browserInfo: BROWSER_INFO,
-            intent: { paymentType: "normal", hasMandatePayment: false, isGuest: false },
+            intent: { hasMandate: false, hasMandatePayment: false, isGuest: false },
             saveConsent: { isChecked: false, saveSupport: "yes" },
           },
           { locale: "de", now: NOW },

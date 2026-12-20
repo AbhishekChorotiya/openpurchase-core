@@ -18,16 +18,12 @@ const BASE = {
 };
 
 describe("readPayment next_action", () => {
-  it("keeps the payload as sent, including fields the SDK does not know", () => {
+  it("reads the payload into the SDK's next action, ignoring fields the SDK does not know", () => {
     const { update, issues } = read({
       ...BASE,
       next_action: { type: "redirect_to_url", redirect_to_url: "https://bank.test/", extra: 1 },
     });
-    expect(update?.nextAction).toEqual({
-      type: "redirect_to_url",
-      redirect_to_url: "https://bank.test/",
-      extra: 1,
-    });
+    expect(update?.nextAction).toEqual({ kind: "redirect", url: "https://bank.test/" });
     expect(issues).toEqual([]);
   });
 

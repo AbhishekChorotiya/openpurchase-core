@@ -96,6 +96,9 @@ export interface ConfirmDeps {
   // Single flight: a confirm starts through the gate, which refuses it while a flow, a refresh or a wallet sheet is running
   // (the sheet's own payment, `wallet-confirm`, is not blocked by its own sheet).
   readonly gate: StartGate;
+  // The method category of the session's last confirm (`undefined` before one): it stays with the session, so a repeated
+  // confirm of a completed payment answers a failed card with `card_declined` again.
+  readonly lastConfirm: { category: string | undefined };
   readonly nextId: () => string;
   readonly secureInput: SecureInputProvider | undefined;
   readonly device: DevicePort;
@@ -128,7 +131,7 @@ const OUTCOME_OPEN = new Error("Payment outcome is still open");
 // loader's confirm timer must cover that cap plus this deadline.
 const CONFIRM_DEADLINE_MS = 100_000;
 
-const DEFAULT_INTENT = { paymentType: undefined, hasMandatePayment: false, isGuest: false };
+const DEFAULT_INTENT = { hasMandate: false, hasMandatePayment: false, isGuest: false };
 
 export async function runConfirm(
   deps: ConfirmDeps,
@@ -139,7 +142,8 @@ export async function runConfirm(
   const { payment, paymentMethods, savedPaymentMethods } = snapshot.getState();
   const kind = wallet === undefined ? "confirm" : "wallet-confirm";
   const earlyRefusal = deps.gate.check(kind);
-  if (earlyRefusal !== undefined) return refusedConfirm(earlyRefusal, payment, messages);
+  if (earlyRefusal !== undefined)
+    return refusedConfirm(earlyRefusal, payment, messages, deps.lastConfirm.category);
   // Checked before `flow.start`, against the current snapshot, so a bad choice never flickers `busy`.
   const chosen: ChosenMethod =
     wallet === undefined
@@ -179,7 +183,9 @@ export async function runConfirm(
   const startedAt = clock.now();
   // The same call that checks starts it: nothing runs between the check above and this one.
   const refusal = deps.gate.begin(kind);
-  if (refusal !== undefined) return refusedConfirm(refusal, payment, messages);
+  if (refusal !== undefined)
+    return refusedConfirm(refusal, payment, messages, deps.lastConfirm.category);
+  deps.lastConfirm.category = chosen.category;
   logger.log("payment.confirm.started", {
     "openpurchase.payment_method.type": safe(chosen.type),
     trigger: wallet === undefined ? "headless" : "wallet",
@@ -255,7 +261,12 @@ export async function runConfirm(
       update = outcome.update;
     }
     const { status, amount, currency } = update;
-    return toConfirmResult({ ...payment, status, amount, currency }, update, messages);
+    return toConfirmResult(
+      { ...payment, status, amount, currency },
+      update,
+      messages,
+      chosen.category,
+    );
   }
 
   // Compiles the form and applies the values. A refusal (enforcement on) is an error; otherwise the writes to send.
@@ -275,7 +286,7 @@ export async function runConfirm(
         values,
         experience: wallet?.row.wireExperience,
       },
-      { cardType: saved === undefined ? undefined : list.savedWireTypes.get(saved.id) },
+      { cardType: saved === undefined ? undefined : list.savedFunding.get(saved.id) },
     );
     // A new method (a new card or a registry method) with a missing or invalid required field ends with
     // `requires_payment_method` and a `field_required` or `field_invalid` error before any request. A saved card is never refused (its vaulted billing may complete
@@ -401,6 +412,7 @@ function refusedConfirm(
   refusal: StartRefusal,
   payment: PaymentSummary,
   messages: (code: OpErrorCode) => string,
+  lastCategory: string | undefined,
 ): ConfirmResult {
   switch (refusal) {
     case "busy":
@@ -416,7 +428,7 @@ function refusedConfirm(
       return { status: "expired", payment, error: toOpError("session_expired", messages) };
     // A completed payment returns its result again without an API call, so a double click is safe.
     case "completed":
-      return toConfirmResult(payment, undefined, messages);
+      return toConfirmResult(payment, undefined, messages, lastCategory);
   }
 }
 

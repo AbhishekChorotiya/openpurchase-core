@@ -60,7 +60,7 @@ export async function collectSavedCard(
   list: PaymentMethodList | undefined,
   { secureInput, messages }: CollectContext,
 ): Promise<Result<ConfirmMethodInput>> {
-  const paymentMethodType = list?.savedWireTypes.get(saved.id);
+  const paymentMethodType = list?.savedFunding.get(saved.id);
   const base = { kind: "savedCard", paymentToken: saved.id, paymentMethodType } as const;
   if (cvcRef === undefined) return ok({ ...base, cvc: undefined });
   const collected = await secureInput?.collect({

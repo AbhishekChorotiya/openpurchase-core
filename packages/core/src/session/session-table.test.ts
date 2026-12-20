@@ -33,11 +33,11 @@ const listWith = (
   },
   paymentMethods: [],
   savedPaymentMethods: [],
-  savedWireTypes: new Map(),
+  savedFunding: new Map(),
   cardNetworksByType: {},
   prefill: new SensitiveIntentPrefill(),
   hasEmail: false,
-  intent: { paymentType: undefined, hasMandatePayment: false, isGuest: false },
+  intent: { hasMandate: false, hasMandatePayment: false, isGuest: false },
 });
 
 // The expiry of every sample is already past, so `expiry.due` in a live state ends the session.

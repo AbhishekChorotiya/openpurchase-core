@@ -37,21 +37,6 @@ export type AcceptanceToSend = (
 ) => boolean;
 
 /**
- * Whether the intent sets up a mandate: a `setup_mandate` or `new_mandate` payment, or a mandate payment. The one
- * rule the confirm contributors and the payment frame's view both read.
- */
-export function hasMandateIntent(intent: {
-  readonly paymentType: string | undefined;
-  readonly hasMandatePayment: boolean;
-}): boolean {
-  return (
-    intent.paymentType === "setup_mandate" ||
-    intent.paymentType === "new_mandate" ||
-    intent.hasMandatePayment
-  );
-}
-
-/**
  * A mandate wins for every card, saved or not, and for a guest: its terms are shown as consent. Past that a saved
  * card and a guest have nothing to save, and so has a method the backend cannot save. A non-card method never
  * saves in M2, and never accepts a mandate (the mandate text is deferred with bank debit).

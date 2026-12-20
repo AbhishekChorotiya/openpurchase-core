@@ -18,7 +18,12 @@ function compile(specs: FieldSpec[], prefill: Record<string, string> = {}): Comp
 }
 const flat = (c: CompiledForm, values?: Record<string, string>) => {
   const out = toFormWrites(c, values === undefined ? undefined : sensitiveRecord(values));
+  // The values are as chosen: the confirm body normalises them by `kind` (form-patch.test.ts).
   return { ...out, writes: out.writes.map((w) => [w.path.join("."), w.value.reveal()]) };
+};
+const kinds = (c: CompiledForm, values: Record<string, string>) => {
+  const { writes } = toFormWrites(c, sensitiveRecord(values));
+  return writes.map((w) => [w.path.join("."), w.kind]);
 };
 
 describe("toFormWrites", () => {
@@ -28,16 +33,27 @@ describe("toFormWrites", () => {
     spec("billing.address.first_name", { kind: "name" }),
   ];
 
-  it("writes typed values to their targets, trimmed, with the country uppercased", () => {
+  it("writes typed values to their targets as chosen, each with its field kind", () => {
     const { writes } = flat(compile(specs), {
       "billing.address.line1": "  1 Main  ",
       "billing.address.country": " de ",
       "billing.address.first_name": "Ada",
     });
     expect(writes).toEqual([
-      ["payment_method_data.billing.address.line1", "1 Main"],
-      ["payment_method_data.billing.address.country", "DE"],
+      ["payment_method_data.billing.address.line1", "  1 Main  "],
+      ["payment_method_data.billing.address.country", " de "],
       ["payment_method_data.billing.address.first_name", "Ada"],
+    ]);
+    expect(
+      kinds(compile(specs), {
+        "billing.address.line1": "x",
+        "billing.address.country": "de",
+        "billing.address.first_name": "Ada",
+      }),
+    ).toEqual([
+      ["payment_method_data.billing.address.line1", "text"],
+      ["payment_method_data.billing.address.country", "country"],
+      ["payment_method_data.billing.address.first_name", "name"],
     ]);
   });
 
@@ -64,18 +80,20 @@ describe("toFormWrites", () => {
     ]);
   });
 
-  it("normalises a hidden value by the planner's kind, not by the id's shape", () => {
+  it("tags a hidden value with the planner's kind (already normalised by the planner), not one read from the id's shape", () => {
     const c = compile([spec("billing.address.state", { kind: "country" })], {
       "billing.address.state": "de",
     });
-    expect(flat(c).writes).toEqual([["payment_method_data.billing.address.state", "DE"]]);
+    expect(toFormWrites(c).writes.map((w) => [w.value.reveal(), w.kind])).toEqual([
+      ["DE", "country"],
+    ]);
   });
 
   it("fans an email value out to every target, root email included", () => {
     const c = compile([spec("billing.email", { kind: "email" }), spec("email", { kind: "email" })]);
     expect(flat(c, { email: " a@b.co " }).writes).toEqual([
-      ["payment_method_data.billing.email", "a@b.co"],
-      ["email", "a@b.co"],
+      ["payment_method_data.billing.email", " a@b.co "],
+      ["email", " a@b.co "],
     ]);
   });
 

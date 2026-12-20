@@ -4,10 +4,11 @@ import * as z from "zod/mini";
 import { brandFromNetworkName } from "../../domain/card/brands.js";
 import { isExpiryPast } from "../../domain/card/card-expiry.js";
 import type { CardBrand } from "../../domain/card/card-brand.js";
+import { CARD_FUNDING, type CardFunding } from "../../domain/card/card-funding.js";
 import type { SavedPaymentMethod } from "../../public/saved-payment-method.js";
 import type { CustomerPaymentMethodForClientWire } from "../wire/client-payment-methods-list.js";
 import { readTimestamp } from "../timestamp.js";
-import { type ContractReporter, reportSchemaMismatch } from "../tolerant.js";
+import { type ContractReporter, readEnum, reportSchemaMismatch } from "../tolerant.js";
 
 // Doc 07 §5.1; the snapshot schema of the web SDK repeats these caps.
 export const MAX_SAVED_METHODS = 200;
@@ -43,8 +44,8 @@ const itemSchema: z.ZodMiniType<CustomerPaymentMethodForClientWire> = z.object({
 
 export interface SavedMethods {
   readonly methods: readonly SavedPaymentMethod[];
-  // `payment_method_type` (`credit` or `debit`) per method id; the public type merges them into `card`.
-  readonly wireTypes: ReadonlyMap<string, string>;
+  // The card's funding (`payment_method_type`) per method id; the public type merges credit and debit into `card`.
+  readonly funding: ReadonlyMap<string, CardFunding>;
 }
 
 // SECURITY: reports carry paths and constants only, never a token, last4, name or network value.
@@ -54,7 +55,7 @@ export function readSavedMethods(
   now: number,
 ): SavedMethods {
   const methods: SavedPaymentMethod[] = [];
-  const wireTypes = new Map<string, string>();
+  const funding = new Map<string, CardFunding>();
   for (const item of items) {
     if (methods.length === MAX_SAVED_METHODS) break;
     const parsed = itemSchema.safeParse(item);
@@ -70,9 +71,17 @@ export function readSavedMethods(
     const method = toSavedMethod(parsed.data, report, now);
     if (method === undefined) continue;
     methods.push(method);
-    if (parsed.data.payment_method_type) wireTypes.set(method.id, parsed.data.payment_method_type);
+    const wireType = parsed.data.payment_method_type;
+    const known = wireType
+      ? readEnum(wireType, CARD_FUNDING, {
+          location: "customer_payment_methods.payment_method_type",
+          fallback: undefined,
+          report,
+        })
+      : undefined;
+    if (known !== undefined) funding.set(method.id, known);
   }
-  return { methods, wireTypes };
+  return { methods, funding };
 }
 
 function toSavedMethod(

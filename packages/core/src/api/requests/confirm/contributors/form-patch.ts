@@ -2,9 +2,11 @@
 // sheet's contacts the merchant's `collect` asked for.
 import { type FormWrite } from "../../../../forms/types.js";
 import { isAllowedWritePath } from "../../../../forms/write-path.js";
+import { markSensitive, revealSensitive } from "../../../../lib/brand.js";
+import { normalizeValue } from "../../../../forms/validate.js";
 import { collectedWrites } from "../collected-writes.js";
 import type { ConfirmMethodInput } from "../confirm-request-input.js";
-import type { ConfirmContributor } from "./contributor.js";
+import type { ConfirmContributor, WriteDrops } from "./contributor.js";
 
 type Path = FormWrite["path"];
 
@@ -55,26 +57,51 @@ function isOutsideSelectedMethod(path: Path, method: ConfirmMethodInput): boolea
   );
 }
 
+// A target named `country` is an ISO code whatever the backend called the field (an unknown render type reads as text).
+const kindOf = (write: FormWrite): FormWrite["kind"] =>
+  write.path[write.path.length - 1] === "country" ? "country" : write.kind;
+
+export interface FormPatchResult {
+  readonly body: Record<string, unknown>;
+  readonly drops: WriteDrops;
+}
+
+// The one place the values are normalised, by the field's kind, and written into the body.
+export function patchBody(
+  writes: readonly FormWrite[],
+  method: ConfirmMethodInput,
+  hasEmail: boolean,
+): FormPatchResult {
+  const body: Record<string, unknown> = {};
+  const drops = { policy: 0, outsideMethod: 0, blank: 0, clash: 0 };
+  for (const write of writes) {
+    // SECURITY: the builder's write-path policy, the single implementation (a second check of the same rules).
+    if (!isAllowedWritePath(write.path, { intentHasEmail: hasEmail })) {
+      drops.policy += 1;
+    } else if (isOutsideSelectedMethod(write.path, method)) {
+      drops.outsideMethod += 1;
+    } else {
+      // SECURITY: customer-typed or prefilled values leave the SDK here, in the confirm body sent to the API.
+      const normalised = revealSensitive(
+        normalizeValue(kindOf(write), markSensitive(write.value.reveal())),
+      );
+      if (normalised === "") drops.blank += 1;
+      // A write whose shape clashes with an earlier one is skipped; the request is still built.
+      else if (!setPath(body, write.path, normalised)) drops.clash += 1;
+    }
+  }
+  return { body, drops };
+}
+
 export const formPatchContributor: ConfirmContributor = {
   name: "formPatch",
   mergeKeys: ["payment_method_data"],
-  build({ input }) {
+  build({ input, onDrops }) {
     const written = input.form ?? [];
     const writes = [...written, ...collectedWrites(input.collected, written)];
     if (writes.length === 0) return undefined;
-    const hasEmail = input.intent.hasEmail === true;
-    const body: Record<string, unknown> = {};
-    for (const write of writes) {
-      // SECURITY: the builder's write-path policy, the single implementation (a second check of the same rules).
-      if (!isAllowedWritePath(write.path, { intentHasEmail: hasEmail })) continue;
-      if (isOutsideSelectedMethod(write.path, input.method)) continue;
-      // SECURITY: customer-typed or prefilled values leave the SDK here, in the confirm body sent to the API.
-      const typed = write.value.reveal().trim();
-      if (typed === "") continue;
-      const isCountry = write.path[write.path.length - 1] === "country";
-      // A write whose shape clashes with an earlier one is skipped; the request is still built.
-      setPath(body, write.path, isCountry ? typed.toUpperCase() : typed);
-    }
+    const { body, drops } = patchBody(writes, input.method, input.intent.hasEmail === true);
+    if (Object.values(drops).some((count) => count > 0)) onDrops?.(drops);
     return Object.keys(body).length > 0 ? body : undefined;
   },
 };

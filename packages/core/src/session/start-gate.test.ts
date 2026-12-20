@@ -39,11 +39,11 @@ const listWith = (status: "requires_payment_method" | "succeeded"): PaymentMetho
   payment: { id: "pay_1", status, amount: 1, kind: "payment" },
   paymentMethods: [],
   savedPaymentMethods: [],
-  savedWireTypes: new Map(),
+  savedFunding: new Map(),
   cardNetworksByType: {},
   prefill: new SensitiveIntentPrefill(),
   hasEmail: false,
-  intent: { paymentType: undefined, hasMandatePayment: false, isGuest: false },
+  intent: { hasMandate: false, hasMandatePayment: false, isGuest: false },
 });
 
 async function setup(initial: SessionMachineState = "ready") {

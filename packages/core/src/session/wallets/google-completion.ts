@@ -33,7 +33,9 @@ export function toGoogleCompletion(
 ): GooglePayCompletion {
   if (result.error === undefined) return { transactionState: "SUCCESS" };
   const { code } = result.error;
-  // Only a declined card is the customer's to fix in the sheet; the rest closes it.
-  const isDecline = result.status === "requires_payment_method" && code === "card_declined";
+  // Only a decline is the customer's to fix in the sheet (the sheet's card is a wallet payment, so `payment_failed`); the rest closes it.
+  const isDecline =
+    result.status === "requires_payment_method" &&
+    (code === "card_declined" || code === "payment_failed");
   return googleError(code, messages, isDecline ? "PAYMENT_DATA_INVALID" : "OTHER_ERROR");
 }

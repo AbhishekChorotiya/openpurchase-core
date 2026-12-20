@@ -1,11 +1,11 @@
 // Values to confirm-body writes (doc 24 section 7). One of the places that reveal sealed values (with `validate.ts` and `projectDefaults` below).
-// SECURITY: typed values (highest), visible-field defaults and hidden implicit values are trimmed and normalised;
-// empty values are omitted. Every write is re-checked against the write-path policy.
+// SECURITY: typed values (highest), visible-field defaults and hidden implicit values are chosen per field, with the
+// field's kind; the confirm body normalises them once (`patchBody`). Blank values are omitted. Every write is re-checked against the write-path policy.
 import { markSensitive, revealSensitive, type Sensitive } from "../lib/brand.js";
 import { SealedValue, type SealedValues } from "./sealed.js";
 import { isAllowedWritePath } from "./write-path.js";
 import type { CompiledForm, PlannedFieldId, FormWrite } from "./types.js";
-import { isBlank, normalizeValue } from "./validate.js";
+import { isBlank } from "./validate.js";
 
 export interface FormWrites {
   readonly writes: readonly FormWrite[];
@@ -23,7 +23,7 @@ export interface FormWritesOptions {
 }
 
 /**
- * Chooses typed > defaults > implicit per field (a visible id in `cleared` has no default or implicit value), trims, uppercases countries, fans out to every target of a field and
+ * Chooses typed > defaults > implicit per field (a visible id in `cleared` has no default or implicit value), fans out to every target of a field and
  * omits blanks. Typed values count only for ids of the visible schema; the rest is counted in `ignoredFields`.
  * A target that fails the write-path policy is dropped and counted.
  */
@@ -51,15 +51,14 @@ export function toFormWrites(
     const chosen =
       typedValue ?? pickSealed(compiled.defaults, id) ?? pickSealed(compiled.implicit, id);
     if (chosen === undefined) continue;
-    const normalized = normalizeValue(kind, markSensitive(chosen));
-    if (isBlank(normalized)) continue;
-    const sealed = new SealedValue(revealSensitive(normalized));
+    if (isBlank(markSensitive(chosen))) continue;
+    const sealed = new SealedValue(chosen);
     for (const target of targets) {
       if (!isAllowedWritePath(target.path, { intentHasEmail: hasEmail })) {
         droppedTargets += 1;
         continue;
       }
-      writes.push({ path: target.path, value: sealed });
+      writes.push({ path: target.path, kind, value: sealed });
     }
   }
   return { writes, ignoredFields, droppedTargets };

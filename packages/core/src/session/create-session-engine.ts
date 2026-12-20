@@ -2,7 +2,6 @@
 import { type ClientInfo } from "../api/http/api-client.js";
 import { type CredentialInput, parseCredential } from "../api/credential.js";
 import { toOpError } from "../api/map-api-failure.js";
-import { hasMandateIntent } from "../domain/consent.js";
 import type { OpError } from "../errors/op-error.js";
 import { IntegrationError } from "../errors/integration-error.js";
 import { err, ok, type Result } from "../lib/result.js";
@@ -162,6 +161,7 @@ export async function createSessionEngine(
     gateway,
     getList: () => actor.current().list,
     gate,
+    lastConfirm: { category: undefined },
     nextId: config.nextId,
     secureInput: config.secureInput,
     device: ports.device,
@@ -256,7 +256,7 @@ export async function createSessionEngine(
     consentIntent() {
       const intent = actor.current().list?.intent;
       return {
-        hasMandate: intent !== undefined && hasMandateIntent(intent),
+        hasMandate: intent?.hasMandate ?? false,
         isGuest: intent?.isGuest ?? false,
       };
     },

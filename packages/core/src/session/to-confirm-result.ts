@@ -1,4 +1,6 @@
-// Maps a payment's status to the public confirm result.
+// Maps a payment's status to the public confirm result. A failed card payment is `card_declined`; every other method
+// (a wallet included), and a payment whose method is not known (E5 names none, or a completed session that never
+// confirmed), is `payment_failed` (ADR-059).
 import { type PaymentUpdate } from "../api/readers/payment.js";
 import { toOpError } from "../api/map-api-failure.js";
 import { classifyPaymentStatus } from "../domain/payment-status.js";
@@ -11,6 +13,8 @@ export function toConfirmResult(
   payment: PaymentSummary,
   update: PaymentUpdate | undefined,
   messages: (code: OpErrorCode) => string,
+  // The backend `payment_method` of the payment; undefined where the caller does not know it.
+  category: string | undefined,
 ): ConfirmResult {
   switch (classifyPaymentStatus(payment.status)) {
     case "succeeded": {
@@ -26,7 +30,7 @@ export function toConfirmResult(
       return {
         status: payment.status === "failed" ? "failed" : "requires_payment_method",
         payment,
-        error: declined(update, messages),
+        error: declined(update, category === "card" ? "card_declined" : "payment_failed", messages),
       };
     }
     case "closed": {
@@ -55,10 +59,11 @@ export function toConfirmResult(
 
 function declined(
   update: PaymentUpdate | undefined,
+  code: "card_declined" | "payment_failed",
   messages: (code: OpErrorCode) => string,
 ): OpError {
   return {
-    ...toOpError("card_declined", messages),
+    ...toOpError(code, messages),
     ...(update?.declineMessage !== undefined && { message: update.declineMessage }),
     ...(update?.declineCode !== undefined && { declineCode: update.declineCode }),
   };

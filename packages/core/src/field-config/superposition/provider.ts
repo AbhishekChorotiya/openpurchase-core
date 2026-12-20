@@ -16,6 +16,7 @@ import { type CacCompileInput, type CompiledCac, compileCac } from "./cac/compil
 import { evaluateCac } from "./cac/evaluate.js";
 import { type EligibilityEntry, selectCardPairs, selectMethodPairs } from "./connectors.js";
 import { decodeFields, type FlatFieldsView } from "./decode/decode.js";
+import type { CardFunding } from "../../domain/card/card-funding.js";
 import { buildEvaluationContext, cardWireType, normalizeCountry } from "./dimensions.js";
 import { mergeFieldSpecs } from "./merge.js";
 
@@ -123,7 +124,7 @@ export function createSuperpositionFieldConfig(
 function pairsFor(
   eligibility: readonly EligibilityEntry[],
   networks: CardNetworksByType,
-  cardType: string | undefined,
+  cardType: CardFunding | undefined,
 ): readonly ConnectorPair[] {
   const wire = cardType === undefined ? undefined : cardWireType(cardType);
   return selectCardPairs(eligibility, networks).filter(

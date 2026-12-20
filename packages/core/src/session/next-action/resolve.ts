@@ -1,14 +1,7 @@
-// Pure resolvers: turn a next_action payload into the one step the engine takes (doc 11 §3).
-import { type NextActionType } from "../../domain/payment.js";
-import { type PaymentUpdate } from "../../api/readers/payment.js";
-import {
-  readHiddenIframeInvoke,
-  readThreeDsInvoke,
-  type ThreeDsMethod,
-} from "../../api/readers/three-ds.js";
+// Pure resolvers: turn a read next action into the one step the engine takes (doc 11 §3).
+import type { NextAction } from "../../api/readers/next-action.js";
+import type { ThreeDsMethod } from "../../api/readers/three-ds.js";
 import { checkBackendUrl, type UrlPolicyOptions, type UrlRejection } from "../../lib/url-policy.js";
-
-export type NextActionPayload = NonNullable<PaymentUpdate["nextAction"]>;
 
 // What the resolvers need besides the URL policy: facts about the payment, not about URLs.
 export interface ResolveContext {
@@ -47,22 +40,31 @@ export type NextActionPlan =
       readonly reason: UrlRejection;
     };
 
-type Resolver = (
-  payload: NextActionPayload,
-  options: UrlPolicyOptions,
-  context: ResolveContext,
-) => NextActionPlan;
-
 const DDC_TIMEOUT_DEFAULT_MS = 10_000;
 const DDC_TIMEOUT_MIN_MS = 1000;
 const DDC_TIMEOUT_MAX_MS = 15_000;
 
-const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
-  typeof value === "object" && value !== null;
-
-const unsupported =
-  (type: NextActionType): Resolver =>
-  () => ({ kind: "unsupported", type });
+// The telemetry name of a handled step (the catalog's `openpurchase.next_action.type`); a step the SDK does not handle keeps the backend's label.
+export function nextActionLabel(action: NextAction): string {
+  switch (action.kind) {
+    case "redirect": {
+      return "redirect_to_url";
+    }
+    case "deviceDataCollection": {
+      return "invoke_ddc";
+    }
+    case "threeDs": {
+      return "three_ds_invoke";
+    }
+    case "hiddenIframe": {
+      return "invoke_hidden_iframe";
+    }
+    case "unsupported":
+    case "invalid": {
+      return action.type;
+    }
+  }
+}
 
 type Checked<T> =
   { readonly ok: true; readonly value: T } | { readonly ok: false; readonly reason: UrlRejection };
@@ -79,40 +81,10 @@ const checkedOptionalUrl = (
   raw === undefined ? { ok: true, value: undefined } : checkedUrl(raw, options);
 
 const rejected = (
-  type: string,
+  action: NextAction,
   context: Extract<NextActionPlan, { kind: "rejected" }>["context"],
   reason: UrlRejection,
-): NextActionPlan => ({ kind: "rejected", type, context, reason });
-
-const redirectToUrl: Resolver = (payload, options, context) => {
-  const target = payload["redirect_to_url"];
-  if (typeof target !== "string") return { kind: "invalid", type: "redirect_to_url" };
-  const checked = checkBackendUrl(target, options);
-  return checked.ok
-    ? {
-        kind: "navigate",
-        url: checked.url.href,
-        target: context.isIframeRedirectionEnabled ? "frame" : "page",
-      }
-    : rejected("redirect_to_url", "redirect_to_url", checked.reason);
-};
-
-const invokeDdc: Resolver = (payload, options) => {
-  const data = payload["ddc_data"];
-  if (!isRecord(data) || typeof data["iframe_url"] !== "string") {
-    return { kind: "invalid", type: "invoke_ddc" };
-  }
-  const checked = checkBackendUrl(data["iframe_url"], options);
-  if (!checked.ok) {
-    return rejected("invoke_ddc", "ddc", checked.reason);
-  }
-  const requested = data["timeout_ms"];
-  const timeoutMs =
-    typeof requested === "number" && Number.isFinite(requested) && requested >= 0
-      ? Math.min(Math.max(requested, DDC_TIMEOUT_MIN_MS), DDC_TIMEOUT_MAX_MS)
-      : DDC_TIMEOUT_DEFAULT_MS;
-  return { kind: "ddc", url: checked.url.href, timeoutMs };
-};
+): NextActionPlan => ({ kind: "rejected", type: nextActionLabel(action), context, reason });
 
 function toMethodPlan(
   method: ThreeDsMethod | undefined,
@@ -132,62 +104,74 @@ function toMethodPlan(
   };
 }
 
-const threeDsInvoke: Resolver = (payload, options) => {
-  const invoke = readThreeDsInvoke(payload["three_ds_data"]);
-  if (invoke === undefined) return { kind: "invalid", type: "three_ds_invoke" };
+function resolveThreeDs(
+  action: Extract<NextAction, { kind: "threeDs" }>,
+  options: UrlPolicyOptions,
+): NextActionPlan {
+  const { invoke } = action;
   const authentication = checkedUrl(invoke.authenticationUrl, options);
-  if (!authentication.ok) return rejected("three_ds_invoke", "three_ds", authentication.reason);
+  if (!authentication.ok) return rejected(action, "three_ds", authentication.reason);
   const authorize = checkedOptionalUrl(invoke.authorizeUrl, options);
-  if (!authorize.ok) return rejected("three_ds_invoke", "three_ds", authorize.reason);
+  if (!authorize.ok) return rejected(action, "three_ds", authorize.reason);
   const method = toMethodPlan(invoke.method, options);
-  if (!method.ok) return rejected("three_ds_invoke", "three_ds", method.reason);
+  if (!method.ok) return rejected(action, "three_ds", method.reason);
   return {
     kind: "three_ds",
     authenticationUrl: authentication.value,
     authorizeUrl: authorize.value,
     method: method.value,
   };
-};
+}
 
-const invokeHiddenIframe: Resolver = (payload, options) => {
-  const invoke = readHiddenIframeInvoke(payload["iframe_data"]);
-  if (invoke === undefined) return { kind: "invalid", type: "invoke_hidden_iframe" };
-  const method = toMethodPlan(invoke.method, options);
+function resolveHiddenIframe(
+  action: Extract<NextAction, { kind: "hiddenIframe" }>,
+  options: UrlPolicyOptions,
+): NextActionPlan {
+  const method = toMethodPlan(action.invoke.method, options);
   return method.ok
     ? { kind: "hidden_iframe", method: method.value }
-    : rejected("invoke_hidden_iframe", "hidden_iframe", method.reason);
-};
-
-// `satisfies` makes a type added to the wire union fail the build until it is listed here.
-const RESOLVERS = {
-  redirect_to_url: redirectToUrl,
-  invoke_ddc: invokeDdc,
-  redirect_inside_popup: unsupported("redirect_inside_popup"),
-  display_bank_transfer_information: unsupported("display_bank_transfer_information"),
-  third_party_sdk_session_token: unsupported("third_party_sdk_session_token"),
-  qr_code_information: unsupported("qr_code_information"),
-  fetch_qr_code_information: unsupported("fetch_qr_code_information"),
-  invoke_upi_intent_sdk: unsupported("invoke_upi_intent_sdk"),
-  invoke_upi_qr_flow: unsupported("invoke_upi_qr_flow"),
-  display_voucher_information: unsupported("display_voucher_information"),
-  wait_screen_information: unsupported("wait_screen_information"),
-  three_ds_invoke: threeDsInvoke,
-  invoke_sdk_client: unsupported("invoke_sdk_client"),
-  collect_otp: unsupported("collect_otp"),
-  invoke_hidden_iframe: invokeHiddenIframe,
-} satisfies Record<NextActionType, Resolver>;
-
-const isNextActionType = (type: string): type is NextActionType => Object.hasOwn(RESOLVERS, type);
+    : rejected(action, "hidden_iframe", method.reason);
+}
 
 export function resolveNextAction(
-  payload: NextActionPayload | undefined,
+  action: NextAction | undefined,
   options: UrlPolicyOptions,
   context: ResolveContext,
 ): NextActionPlan {
-  if (payload === undefined) return { kind: "unsupported", type: "unknown" };
-  const { type } = payload;
-  if (!isNextActionType(type)) return { kind: "unsupported", type };
-  return RESOLVERS[type](payload, options, context);
+  if (action === undefined) return { kind: "unsupported", type: "unknown" };
+  switch (action.kind) {
+    case "redirect": {
+      const checked = checkBackendUrl(action.url, options);
+      return checked.ok
+        ? {
+            kind: "navigate",
+            url: checked.url.href,
+            target: context.isIframeRedirectionEnabled ? "frame" : "page",
+          }
+        : rejected(action, "redirect_to_url", checked.reason);
+    }
+    case "deviceDataCollection": {
+      const checked = checkBackendUrl(action.iframeUrl, options);
+      if (!checked.ok) return rejected(action, "ddc", checked.reason);
+      const timeoutMs =
+        action.timeoutMs === undefined
+          ? DDC_TIMEOUT_DEFAULT_MS
+          : Math.min(Math.max(action.timeoutMs, DDC_TIMEOUT_MIN_MS), DDC_TIMEOUT_MAX_MS);
+      return { kind: "ddc", url: checked.url.href, timeoutMs };
+    }
+    case "threeDs": {
+      return resolveThreeDs(action, options);
+    }
+    case "hiddenIframe": {
+      return resolveHiddenIframe(action, options);
+    }
+    case "unsupported": {
+      return { kind: "unsupported", type: action.type };
+    }
+    case "invalid": {
+      return { kind: "invalid", type: action.type };
+    }
+  }
 }
 
 // Two plans with the same identity are the same step. A frame navigation never equals a page navigation.

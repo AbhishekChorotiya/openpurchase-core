@@ -47,6 +47,19 @@ describe("toGoogleCompletion", () => {
     });
   });
 
+  it("keeps the sheet open for a declined wallet payment, which is payment_failed", () => {
+    expect(
+      toGoogleCompletion(failing("requires_payment_method", "payment_failed"), messages),
+    ).toEqual({
+      transactionState: "ERROR",
+      error: {
+        intent: "PAYMENT_AUTHORIZATION",
+        reason: "PAYMENT_DATA_INVALID",
+        message: "msg:payment_failed",
+      },
+    });
+  });
+
   it.each([
     ["requires_payment_method", "wallet_amount_mismatch"],
     ["requires_payment_method", "field_required"],

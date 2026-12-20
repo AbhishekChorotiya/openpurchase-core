@@ -6,6 +6,7 @@ import { IntegrationError } from "../errors/integration-error.js";
 import { projectDefaults } from "../forms/patch.js";
 import { type CompiledForm, type PlannedFieldId, type FieldScope } from "../forms/types.js";
 import { validateForm } from "../forms/validate.js";
+import type { CardFunding } from "../domain/card/card-funding.js";
 import { markSensitive, type Sensitive } from "../lib/brand.js";
 import type { SessionState } from "../public/payment-session.js";
 import { type Logger } from "../telemetry/logger.js";
@@ -117,7 +118,9 @@ export function createFormApi(deps: FormApiDeps): FormApi {
   const target = (
     request: FormApiRequest,
     method: Method,
-  ): { list: PaymentMethodList; cardType: string | undefined; method: MethodKey } | undefined => {
+  ):
+    | { list: PaymentMethodList; cardType: CardFunding | undefined; method: MethodKey }
+    | undefined => {
     assertAlive(method);
     if (hasEnded()) return undefined;
     const list = getList();
@@ -142,7 +145,7 @@ export function createFormApi(deps: FormApiDeps): FormApi {
       cardType:
         savedId === undefined || listed.type !== "card"
           ? undefined
-          : list.savedWireTypes.get(savedId),
+          : list.savedFunding.get(savedId),
       method: { category: listed.category, type: listed.type },
     };
   };
@@ -165,7 +168,7 @@ export function createFormApi(deps: FormApiDeps): FormApi {
 
   // The override is a stand-in for a typed country: without a country input there is none to stand in for.
   const compileWithCountry = async (
-    found: { list: PaymentMethodList; cardType: string | undefined },
+    found: { list: PaymentMethodList; cardType: CardFunding | undefined },
     billingCountry: string | undefined,
     method: MethodKey,
   ): Promise<{ compiled: CompiledForm; isOverrideIgnored: boolean }> => {

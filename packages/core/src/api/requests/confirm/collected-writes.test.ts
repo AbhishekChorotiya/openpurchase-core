@@ -46,14 +46,30 @@ describe("collectedWrites", () => {
       "billing.address.city": "Paris",
     });
     const written = [
-      { path: ["email"], value: new SealedValue("form@example.test") },
+      { path: ["email"], kind: "email" as const, value: new SealedValue("form@example.test") },
       {
         path: ["payment_method_data", "billing", "address", "line1"],
+        kind: "text" as const,
         value: new SealedValue("form line"),
       },
     ];
     expect(collectedWrites(collected, written).map(({ path }) => path.join("."))).toEqual([
       "payment_method_data.billing.address.city",
+    ]);
+  });
+
+  it("tags each contact with its kind, so only a country is uppercased downstream", () => {
+    const collected = markSensitive({
+      email: "jane@example.test",
+      "billing.address.country": "us",
+      "shipping.address.country": "de",
+      "billing.address.line1": "1 Main St",
+    });
+    expect(collectedWrites(collected, []).map(({ path, kind }) => [path.join("."), kind])).toEqual([
+      ["email", "email"],
+      ["payment_method_data.billing.address.country", "country"],
+      ["shipping.address.country", "country"],
+      ["payment_method_data.billing.address.line1", "text"],
     ]);
   });
 

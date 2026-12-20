@@ -10,7 +10,10 @@ export type OpErrorType =
   | "network_error"
   | "wallet_error";
 
-/** Stable code of an expected failure. */
+/**
+ * Stable code of an expected failure. A failed payment is `card_declined` for a card and `payment_failed` for every
+ * other method (a wallet, a redirect, a bank method); the backend's `declineCode` and message travel in both.
+ */
 export type OpErrorCode =
   | "card_number_incomplete"
   | "card_number_invalid"

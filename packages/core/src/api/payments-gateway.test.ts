@@ -2,9 +2,11 @@
 import { describe, expect, it } from "vitest";
 
 import type { HttpRequest, HttpResponse } from "../ports/http.js";
+import { SealedValue } from "../forms/sealed.js";
 import { parseCredential } from "./credential.js";
 import { createV1Gateway, type PaymentsGateway } from "./payments-gateway.js";
 import sessionTokensSample from "./readers/session-tokens/session-tokens.fixtures.json" with { type: "json" };
+import type { WriteDrops } from "./requests/confirm/contributors/contributor.js";
 import type { ContractIssue } from "./tolerant.js";
 
 const CLIENT_SECRET = "pay_123_secret_abc"; // gitleaks:allow
@@ -21,9 +23,15 @@ function gatewayFor(
     clientSecret: CLIENT_SECRET,
   },
   client: { hostOrigin?: string; browserName?: string } = {},
-): { gateway: PaymentsGateway; requests: HttpRequest[]; issues: ContractIssue[] } {
+): {
+  gateway: PaymentsGateway;
+  requests: HttpRequest[];
+  issues: ContractIssue[];
+  drops: WriteDrops[];
+} {
   const requests: HttpRequest[] = [];
   const issues: ContractIssue[] = [];
+  const drops: WriteDrops[] = [];
   let now = 0;
   const gateway = createV1Gateway({
     baseUrl: "https://api.example.test",
@@ -49,8 +57,9 @@ function gatewayFor(
     nextId: () => "req-1",
     messages: (code) => code,
     reportContract: (issue) => issues.push(issue),
+    reportDrops: (reported) => drops.push(reported),
   });
-  return { gateway, requests, issues };
+  return { gateway, requests, issues, drops };
 }
 
 describe("authenticate3ds (E6)", () => {
@@ -157,6 +166,43 @@ describe("pollStatus (E8)", () => {
   });
 });
 
+describe("confirmPayment (E4)", () => {
+  const input = {
+    method: {
+      kind: "savedCard",
+      paymentToken: "tok_1",
+      paymentMethodType: undefined,
+      cvc: undefined,
+    },
+    returnUrl: undefined,
+    browserInfo: {
+      userAgent: "ua",
+      language: "en",
+      colorDepth: 24,
+      screenHeight: 1,
+      screenWidth: 1,
+      timeZone: 0,
+    },
+    intent: { hasMandate: false, hasMandatePayment: false, isGuest: false },
+    saveConsent: { isChecked: false, saveSupport: "no" },
+  } as const;
+
+  it("reports what the form writes dropped from the body, as counts", async () => {
+    const { gateway, drops } = gatewayFor(() => json(500, {}));
+    await gateway.confirmPayment({
+      ...input,
+      form: [{ path: ["amount"], kind: "text", value: new SealedValue("1") }],
+    });
+    expect(drops).toEqual([{ policy: 1, outsideMethod: 0, blank: 0, clash: 0 }]);
+  });
+
+  it("reports nothing when nothing was dropped", async () => {
+    const { gateway, drops } = gatewayFor(() => json(500, {}));
+    await gateway.confirmPayment(input);
+    expect(drops).toEqual([]);
+  });
+});
+
 describe("loadSdkConfig (E2)", () => {
   const config = {
     raw_configs: { contexts: [], overrides: {}, default_configs: {} },
@@ -198,6 +244,7 @@ describe("loadSdkConfig (E2)", () => {
       nextId: () => "req-1",
       messages: (code) => code,
       reportContract: () => undefined,
+      reportDrops: () => undefined,
     });
     await gateway.loadSdkConfig();
     expect(
@@ -246,6 +293,7 @@ describe("abort signal", () => {
       nextId: () => "req-1",
       messages: (code) => code,
       reportContract: () => undefined,
+      reportDrops: () => undefined,
     });
     return { gateway, signals };
   }
@@ -277,7 +325,7 @@ describe("abort signal", () => {
             },
             returnUrl: undefined,
             browserInfo,
-            intent: { paymentType: undefined, hasMandatePayment: false, isGuest: false },
+            intent: { hasMandate: false, hasMandatePayment: false, isGuest: false },
             saveConsent: { isChecked: false, saveSupport: "no" },
           },
           { signal },

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { acceptanceToSend, consentFor, hasMandateIntent } from "./consent.js";
+import { acceptanceToSend, consentFor } from "./consent.js";
 import type { ConsentInput } from "./consent.js";
 
 const PLAIN: ConsentInput = {
@@ -49,16 +49,5 @@ describe("acceptanceToSend", () => {
     expect(acceptanceToSend({ kind: "save", support: "yes" }, { isChecked: true })).toBe(true);
     expect(acceptanceToSend({ kind: "save", support: "yes" }, { isChecked: false })).toBe(false);
     expect(acceptanceToSend({ kind: "none" }, { isChecked: true })).toBe(false);
-  });
-});
-
-describe("hasMandateIntent", () => {
-  it("is true for a setup or new mandate and for a mandate payment, false otherwise", () => {
-    const none = { paymentType: undefined, hasMandatePayment: false };
-    expect(hasMandateIntent({ ...none, paymentType: "setup_mandate" })).toBe(true);
-    expect(hasMandateIntent({ ...none, paymentType: "new_mandate" })).toBe(true);
-    expect(hasMandateIntent({ ...none, hasMandatePayment: true })).toBe(true);
-    expect(hasMandateIntent({ ...none, paymentType: "normal" })).toBe(false);
-    expect(hasMandateIntent(none)).toBe(false);
   });
 });

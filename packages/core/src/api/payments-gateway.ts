@@ -35,6 +35,7 @@ import { type SessionTokenWallet } from "./readers/session-tokens/session-token-
 import type { ContractReporter } from "./tolerant.js";
 import type { ConfirmRequestInput } from "./requests/confirm/confirm-request-input.js";
 import { buildConfirmRequest } from "./requests/confirm/build-confirm-request.js";
+import type { WriteDrops } from "./requests/confirm/contributors/contributor.js";
 import {
   buildPostSessionTokensRequest,
   buildSessionTokensRequest,
@@ -99,10 +100,12 @@ export interface PaymentsGateway {
 interface PaymentsGatewayConfig extends ApiClientConfig {
   readonly messages: ErrorMessages;
   readonly reportContract: ContractReporter;
+  // Told what a confirm left out of its body (counts only).
+  readonly reportDrops: (drops: WriteDrops) => void;
 }
 
 export function createV1Gateway(config: PaymentsGatewayConfig): PaymentsGateway {
-  const { credential, messages, reportContract } = config;
+  const { credential, messages, reportContract, reportDrops } = config;
   const client = createApiClient(config);
   const paymentParams = { payment_id: credential.paymentId };
   // Left out when the origin is unknown or not a plain hostname: the backend then uses the domain configured for the merchant.
@@ -145,6 +148,7 @@ export function createV1Gateway(config: PaymentsGatewayConfig): PaymentsGateway 
             body: buildConfirmRequest(input, {
               locale: config.client.locale,
               now: config.ports.clock.now(),
+              onDrops: reportDrops,
             }),
             headers: { [CONFIRM_SOURCE_HEADER]: CONFIRM_SOURCE_SDK },
             signal,

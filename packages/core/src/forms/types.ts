@@ -1,5 +1,6 @@
 // Shared contracts of the form engine (docs 24 and 28). Types only: no runtime code, no DOM, no wire imports.
 // The builder must not import `api` or a provider; `session/forms-engine.ts` adapts E1 and the provider to it.
+import type { CardFunding } from "../domain/card/card-funding.js";
 import type { Sensitive } from "../lib/brand.js";
 import type { SealedValue, SealedValues } from "./sealed.js";
 
@@ -90,6 +91,8 @@ export interface FieldTarget {
 /** SECURITY: an opaque redacting holder; the value is revealed only in `form-patch.ts` (and the builder's validation). */
 export interface FormWrite {
   readonly path: readonly (string | number)[];
+  /** The field's kind: the confirm body normalises the value by it (trim, country uppercase, date of birth as ISO). */
+  readonly kind: FieldKind;
   readonly value: SealedValue;
 }
 
@@ -199,8 +202,8 @@ export interface FieldConfigRequest {
   readonly banks: readonly string[];
   /** The method's config dimension values from the registry row; `undefined` for a method that has none (the card). */
   readonly dimensions: MethodDimensions | undefined;
-  /** A saved card's type (`credit` or `debit`): only that type is asked. */
-  readonly cardType?: string | undefined;
+  /** A saved card's funding: only that type is asked. */
+  readonly cardType?: CardFunding | undefined;
   readonly cardNetworks: CardNetworksByType;
   /** First non-blank country (typed, then prefilled); the provider normalises it. SECURITY: sensitive. */
   readonly countryCandidate?: Sensitive<string> | undefined;

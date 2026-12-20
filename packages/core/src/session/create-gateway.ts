@@ -39,6 +39,9 @@ export function createGateway(config: {
     reportContract: (issue) => {
       reportContractIssue(logger, issue);
     },
+    reportDrops: (drops) => {
+      logger.log("forms.writes_dropped", { ...drops });
+    },
   });
 }
 

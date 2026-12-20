@@ -1,15 +1,11 @@
 // Wire-to-domain reader for E4 confirm and E5 retrieve: the payment update.
 import * as z from "zod/mini";
 
-import type { NextActionType } from "../../domain/payment.js";
 import { PAYMENT_STATUSES, type PaymentStatus } from "../../domain/payment-status.js";
 import type { EndpointId } from "../endpoints.js";
-import type {
-  NextActionPayloadWire,
-  NextActionTypeWire,
-  PaymentsResponseWire,
-} from "../wire/payments.js";
+import type { PaymentsResponseWire } from "../wire/payments.js";
 import { type ContractReporter, readEnum, reportSchemaMismatch } from "../tolerant.js";
+import { type NextAction, readNextAction } from "./next-action.js";
 
 // Also exported into contract-manifest.json.
 export const paymentSchema: z.ZodMiniType<PaymentsResponseWire> = z.object({
@@ -25,6 +21,7 @@ export const paymentSchema: z.ZodMiniType<PaymentsResponseWire> = z.object({
     undefined,
   ),
   currency: z.string(),
+  payment_method: z.nullish(z.string()),
   unified_code: z.nullish(z.string()),
   unified_message: z.nullish(z.string()),
   next_action: z.nullish(z.looseObject({ type: z.string() })),
@@ -43,20 +40,14 @@ export interface PaymentUpdate {
   readonly orderTaxAmount?: number;
   readonly surchargeAmount?: number;
   readonly surchargeTaxAmount?: number;
+  // The backend `payment_method` (`card`, `wallet`, ...), when the response names it.
+  readonly paymentMethod?: string;
   readonly declineCode?: string;
   readonly declineMessage?: string;
-  // The payload as sent; resolvers check the fields of the `type` they handle.
-  readonly nextAction?: NextActionPayload;
+  readonly nextAction?: NextAction;
   // Present (true) only when the merchant's server allows a redirect page to load in a frame.
   readonly isIframeRedirectionEnabled?: boolean;
 }
-
-// Compile-time check: the domain's next-action types equal the wire's, in both directions (a mismatch makes `type` below `never`).
-type Same<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false;
-
-type NextActionPayload = NextActionPayloadWire & {
-  readonly type: Same<NextActionType, NextActionTypeWire> extends true ? string : never;
-};
 
 const isMinorUnits = (value: number | null | undefined): value is number =>
   value !== null && value !== undefined && Number.isSafeInteger(value) && value >= 0;
@@ -90,9 +81,10 @@ export function readPayment(
     ...(isMinorUnits(payment.surcharge_details?.tax_amount) && {
       surchargeTaxAmount: payment.surcharge_details.tax_amount,
     }),
+    ...(payment.payment_method && { paymentMethod: payment.payment_method }),
     ...(payment.unified_code && { declineCode: payment.unified_code }),
     ...(payment.unified_message && { declineMessage: payment.unified_message }),
-    ...(payment.next_action && { nextAction: payment.next_action }),
+    ...(payment.next_action && { nextAction: readNextAction(payment.next_action) }),
     ...(payment.is_iframe_redirection_enabled === true && { isIframeRedirectionEnabled: true }),
   };
 }

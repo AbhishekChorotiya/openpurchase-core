@@ -91,13 +91,27 @@ describe("retrievePayment", () => {
     await expect(retrievePayment(config)).resolves.toMatchObject({ status });
   });
 
-  it("maps a failed payment with the decline message", async () => {
+  it("maps a failed payment, whose method E5 does not name, to payment_failed with the decline message", async () => {
     const { config } = configFor(() =>
       json(200, payment("failed", { unified_code: "UE_9000", unified_message: "Declined." })),
     );
     await expect(retrievePayment(config)).resolves.toMatchObject({
       status: "failed",
-      error: { code: "card_declined", declineCode: "UE_9000", message: "Declined." },
+      error: { code: "payment_failed", declineCode: "UE_9000", message: "Declined." },
+    });
+  });
+
+  it.each([
+    ["card", "card_declined"],
+    ["wallet", "payment_failed"],
+    ["bank_redirect", "payment_failed"],
+  ])("maps a failed %s payment to %s", async (method, code) => {
+    const { config } = configFor(() =>
+      json(200, payment("failed", { payment_method: method, unified_code: "UE_9000" })),
+    );
+    await expect(retrievePayment(config)).resolves.toMatchObject({
+      status: "failed",
+      error: { code, declineCode: "UE_9000" },
     });
   });
 

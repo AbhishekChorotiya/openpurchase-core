@@ -39,11 +39,11 @@ function listOf(
     payment: { id: "pay_1", status: "requires_payment_method", amount: 1, kind: "payment" },
     paymentMethods: [],
     savedPaymentMethods: [],
-    savedWireTypes: new Map(),
+    savedFunding: new Map(),
     cardNetworksByType: { credit: ALL, debit: ALL },
     prefill: new SensitiveIntentPrefill(new Map(Object.entries(prefill))),
     hasEmail: "email" in prefill,
-    intent: { paymentType: undefined, hasMandatePayment: false, isGuest: false },
+    intent: { hasMandate: false, hasMandatePayment: false, isGuest: false },
     ...over,
   };
 }

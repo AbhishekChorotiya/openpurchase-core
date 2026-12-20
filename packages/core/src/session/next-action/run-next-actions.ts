@@ -13,7 +13,7 @@ import { safe } from "../../telemetry/safe-string.js";
 import { createAbortHelpers, type Runtime } from "./abort.js";
 import { failure, stillRequiresAction } from "./outcome.js";
 import { resolvePlan } from "./poll.js";
-import { planIdentity, type NextActionPlan } from "./resolve.js";
+import { nextActionLabel, planIdentity, type NextActionPlan } from "./resolve.js";
 import { navigate, runDdc, runFrameRedirect } from "./redirect.js";
 import { runHiddenIframe, runThreeDs } from "./three-ds.js";
 
@@ -70,7 +70,7 @@ export async function runNextActions(
 
     const plan = resolvePlan(runtime, update);
     if (update.nextAction !== undefined) {
-      const type = safe(update.nextAction.type);
+      const type = safe(nextActionLabel(update.nextAction));
       context.handledTypes.push(type);
       logger.log("next_action.received", { "openpurchase.next_action.type": type });
     }

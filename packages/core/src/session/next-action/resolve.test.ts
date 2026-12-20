@@ -1,14 +1,15 @@
 // Tests for the next-action resolvers: URL policy, payload checks, DDC timeout clamp and unsupported types.
 import { describe, expect, it } from "vitest";
 
-import { type NextActionPayload, planIdentity, resolveNextAction } from "./resolve.js";
+import { readNextAction } from "../../api/readers/next-action.js";
+import { planIdentity, resolveNextAction } from "./resolve.js";
 import type { UrlPolicyOptions } from "../../lib/url-policy.js";
 
 const resolve = (
-  payload: NextActionPayload | undefined,
+  payload: { readonly type: string; readonly [field: string]: unknown } | undefined,
   options: UrlPolicyOptions = {},
   isIframeRedirectionEnabled = false,
-) => resolveNextAction(payload, options, { isIframeRedirectionEnabled });
+) => resolveNextAction(payload && readNextAction(payload), options, { isIframeRedirectionEnabled });
 
 const ddc = (data: unknown) => ({ type: "invoke_ddc", ddc_data: data });
 

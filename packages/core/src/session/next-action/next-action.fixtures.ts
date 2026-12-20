@@ -6,6 +6,7 @@ import {
   type ThreeDsAuthentication,
 } from "../../api/readers/three-ds.js";
 import { type PaymentsGateway } from "../../api/payments-gateway.js";
+import { readNextAction } from "../../api/readers/next-action.js";
 import { type PaymentUpdate } from "../../api/readers/payment.js";
 import type { PaymentSummary } from "../../domain/payment.js";
 import { err, ok, type Result } from "../../lib/result.js";
@@ -92,13 +93,13 @@ function manualClock() {
 
 export const update = (
   status: PaymentUpdate["status"],
-  nextAction?: PaymentUpdate["nextAction"],
+  nextAction?: { readonly type: string; readonly [field: string]: unknown },
   extra: Partial<PaymentUpdate> = {},
 ): PaymentUpdate => ({
   status,
   amount: 1000,
   currency: "USD",
-  ...(nextAction && { nextAction }),
+  ...(nextAction && { nextAction: readNextAction(nextAction) }),
   ...extra,
 });
 
@@ -363,6 +364,7 @@ export function start(scenario: Scenario): Harness {
     gateway,
     getList: () => undefined,
     gate: fakeStartGate(() => "ready", events),
+    lastConfirm: { category: undefined },
     nextId: () => "flow-1",
     secureInput: { collect: () => Promise.resolve(ok(CARD)) },
     device,

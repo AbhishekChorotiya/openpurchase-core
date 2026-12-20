@@ -1,14 +1,15 @@
 // Tests for the confirm request builder: body variants, the key allowlist and the customer_acceptance rules.
 import { describe, expect, it } from "vitest";
 
-import { type FormWrite } from "../../../forms/types.js";
+import type { CardFunding } from "../../../domain/card/card-funding.js";
+import type { FieldKind, FormWrite } from "../../../forms/types.js";
 import { SealedValue } from "../../../forms/sealed.js";
 import { objectMatching } from "../../../lib/matchers.fixtures.js";
 import { markSensitive, type Sensitive } from "../../../lib/brand.js";
 import { METHOD_ROWS } from "../../methods/registry.js";
 import { APPLE_PAY_ROW, GOOGLE_PAY_ROW } from "../../methods/wallet-registry.js";
 import { buildConfirmRequest, CONFIRM_CONTRIBUTORS } from "./build-confirm-request.js";
-import type { ConfirmContributor } from "./contributors/contributor.js";
+import type { ConfirmContributor, WriteDrops } from "./contributors/contributor.js";
 import type {
   ConfirmIntentInput,
   ConfirmMethodInput,
@@ -39,7 +40,7 @@ const NEW_CARD: ConfirmMethodInput = {
 };
 
 const savedCard = (
-  over: { cvc?: Sensitive<string> | undefined; paymentMethodType?: string | undefined } = {},
+  over: { cvc?: Sensitive<string> | undefined; paymentMethodType?: CardFunding | undefined } = {},
 ): ConfirmMethodInput => ({
   kind: "savedCard",
   paymentToken: "tok_1",
@@ -86,7 +87,7 @@ const METHODS: ConfirmMethodInput[] = [
 ];
 
 const PLAIN: ConfirmIntentInput = {
-  paymentType: "normal",
+  hasMandate: false,
   hasMandatePayment: false,
   isGuest: false,
 };
@@ -108,7 +109,7 @@ const ALLOWED_KEYS = [
   "customer",
 ];
 
-function build(over: Partial<ConfirmRequestInput> = {}) {
+function build(over: Partial<ConfirmRequestInput> = {}, onDrops?: (drops: WriteDrops) => void) {
   return buildConfirmRequest(
     {
       method: NEW_CARD,
@@ -118,7 +119,7 @@ function build(over: Partial<ConfirmRequestInput> = {}) {
       saveConsent: { isChecked: false, saveSupport: "yes" },
       ...over,
     },
-    { locale: "de", now: NOW },
+    { locale: "de", now: NOW, onDrops },
     [...CONFIRM_CONTRIBUTORS, ...extraContributors],
   );
 }
@@ -241,26 +242,12 @@ const CASES: Case[] = [
   ],
   ["new card, consent, guest", NEW_CARD, { ...PLAIN, isGuest: true }, CONSENTED, false, false],
   ["saved card, normal payment, consent", SAVED_CARD, PLAIN, CONSENTED, false, false],
-  [
-    "new card, setup mandate",
-    NEW_CARD,
-    { ...PLAIN, paymentType: "setup_mandate" },
-    NOT_CONSENTED,
-    true,
-    false,
-  ],
-  [
-    "new card, new mandate",
-    NEW_CARD,
-    { ...PLAIN, paymentType: "new_mandate" },
-    NOT_CONSENTED,
-    true,
-    false,
-  ],
+  ["new card, setup mandate", NEW_CARD, { ...PLAIN, hasMandate: true }, NOT_CONSENTED, true, false],
+  ["new card, new mandate", NEW_CARD, { ...PLAIN, hasMandate: true }, NOT_CONSENTED, true, false],
   [
     "new card, mandate terms on the payment",
     NEW_CARD,
-    { ...PLAIN, hasMandatePayment: true },
+    { ...PLAIN, hasMandate: true, hasMandatePayment: true },
     NOT_CONSENTED,
     true,
     true,
@@ -268,7 +255,7 @@ const CASES: Case[] = [
   [
     "saved card, setup mandate",
     SAVED_CARD,
-    { ...PLAIN, paymentType: "setup_mandate" },
+    { ...PLAIN, hasMandate: true },
     NOT_CONSENTED,
     true,
     false,
@@ -276,7 +263,7 @@ const CASES: Case[] = [
   [
     "saved card, mandate terms on the payment",
     SAVED_CARD,
-    { ...PLAIN, hasMandatePayment: true },
+    { ...PLAIN, hasMandate: true, hasMandatePayment: true },
     NOT_CONSENTED,
     true,
     true,
@@ -284,7 +271,7 @@ const CASES: Case[] = [
   [
     "guest, setup mandate",
     NEW_CARD,
-    { ...PLAIN, paymentType: "setup_mandate", isGuest: true },
+    { ...PLAIN, hasMandate: true, isGuest: true },
     NOT_CONSENTED,
     true,
     false,
@@ -292,7 +279,7 @@ const CASES: Case[] = [
   [
     "new card, recurring mandate, no consent",
     NEW_CARD,
-    { ...PLAIN, paymentType: "recurring_mandate" },
+    { ...PLAIN, hasMandate: false },
     NOT_CONSENTED,
     false,
     false,
@@ -300,7 +287,7 @@ const CASES: Case[] = [
   [
     "saved card, recurring mandate, consent",
     SAVED_CARD,
-    { ...PLAIN, paymentType: "recurring_mandate" },
+    { ...PLAIN, hasMandate: false },
     CONSENTED,
     false,
     false,
@@ -330,13 +317,14 @@ describe("customer_acceptance and mandate_data", () => {
   });
 
   it("never sends an ip_address, anywhere in the body", () => {
-    const body = build({ intent: { ...PLAIN, hasMandatePayment: true } });
+    const body = build({ intent: { ...PLAIN, hasMandate: true, hasMandatePayment: true } });
     expect(JSON.stringify(body)).not.toContain("ip_address");
   });
 });
 
-const w = (path: FormWrite["path"], value: string): FormWrite => ({
+const w = (path: FormWrite["path"], value: string, kind: FieldKind = "text"): FormWrite => ({
   path,
+  kind,
   value: new SealedValue(value),
 });
 
@@ -345,7 +333,7 @@ const BILLING_WRITES: FormWrite[] = [
   w(["payment_method_data", "billing", "address", "last_name"], "Doe"),
   w(["payment_method_data", "billing", "address", "line1"], "1 Main St"),
   w(["payment_method_data", "billing", "address", "line2"], "  "),
-  w(["payment_method_data", "billing", "address", "country"], "us"),
+  w(["payment_method_data", "billing", "address", "country"], "us", "country"),
   w(["payment_method_data", "billing", "email"], "jane@example.test"),
 ];
 
@@ -454,6 +442,25 @@ describe("formPatch contributor", () => {
 
   it("sends nothing for an empty or absent form", () => {
     expect(build({ form: [] })).toEqual(build());
+  });
+
+  it("reports what it dropped as counts, once, and nothing when nothing was dropped", () => {
+    const reported: WriteDrops[] = [];
+    build({ form: [w(["metadata", "note"], "n")] }, (drops) => reported.push(drops));
+    expect(reported).toEqual([]);
+    build(
+      {
+        form: [
+          w(["amount"], "1"),
+          w(["payment_method_data", "wallet", "paypal_redirect"], "x"),
+          w(["metadata", "note"], "   "),
+          w(["metadata", "a"], "n"),
+          w(["metadata", 0], "clash"),
+        ],
+      },
+      (drops) => reported.push(drops),
+    );
+    expect(reported).toEqual([{ policy: 1, outsideMethod: 1, blank: 1, clash: 1 }]);
   });
 
   it("drops a write on a family the selected method does not own, for a card and for a method", () => {
@@ -632,7 +639,9 @@ describe("the key allowlist", () => {
   });
 
   it("never sends server-owned fields", () => {
-    const keys = Object.keys(build({ intent: { ...PLAIN, hasMandatePayment: true } }));
+    const keys = Object.keys(
+      build({ intent: { ...PLAIN, hasMandate: true, hasMandatePayment: true } }),
+    );
     for (const forbidden of [
       "amount",
       "currency",
@@ -701,7 +710,7 @@ describe("FIELD_TABLE (doc 10 E4)", () => {
         method,
         returnUrl: "https://merchant.test/return",
         browserInfo: BROWSER_INFO,
-        intent: { ...PLAIN, hasMandatePayment: true },
+        intent: { ...PLAIN, hasMandate: true, hasMandatePayment: true },
         saveConsent: CONSENTED,
         form: [w(["email"], "a@b.test"), w(["shipping", "address", "city"], "Berlin")],
       };

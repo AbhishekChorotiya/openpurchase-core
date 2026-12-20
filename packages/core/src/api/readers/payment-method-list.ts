@@ -59,7 +59,7 @@ export interface PaymentMethodList {
   readonly paymentMethods: readonly AvailablePaymentMethod[];
   readonly savedPaymentMethods: readonly SavedPaymentMethod[];
   // Engine-internal, never in the snapshot: what the confirm request needs but the public types hide.
-  readonly savedWireTypes: SavedMethods["wireTypes"];
+  readonly savedFunding: SavedMethods["funding"];
   // Engine-internal: networks per E1 wire type (`credit`, `debit`, lowercase) before `mergeCardTypes` folds them, so the
   // form engine can pair each card type with the connectors eligible for the networks of that same type.
   readonly cardNetworksByType: Readonly<Record<string, readonly string[]>>;
@@ -69,7 +69,8 @@ export interface PaymentMethodList {
   // prefill being cleared; the form never overwrites a merchant-set email.
   readonly hasEmail: boolean;
   readonly intent: {
-    readonly paymentType: string | undefined;
+    // The intent sets up a mandate: a `setup_mandate` or `new_mandate` payment, or a mandate payment.
+    readonly hasMandate: boolean;
     readonly hasMandatePayment: boolean;
     readonly isGuest: boolean;
   };
@@ -101,12 +102,12 @@ export function readPaymentMethodList(
     payment,
     paymentMethods: mergeCardTypes(available),
     savedPaymentMethods: saved.methods,
-    savedWireTypes: saved.wireTypes,
+    savedFunding: saved.funding,
     cardNetworksByType: cardNetworksByType(methods),
     prefill: readIntentPrefill(intent),
     hasEmail: typeof intent.email === "string" && intent.email.trim() !== "",
     intent: {
-      paymentType: intent.payment_type ?? undefined,
+      hasMandate: hasMandate(intent),
       hasMandatePayment: hasMandatePayment(intent),
       isGuest: intent.is_guest_customer === true,
     },
@@ -150,6 +151,14 @@ function toPaymentSummary(
 
 function hasMandatePayment(intent: PaymentMethodListIntentDataWire): boolean {
   return intent.mandate_payment !== undefined && intent.mandate_payment !== null;
+}
+
+function hasMandate(intent: PaymentMethodListIntentDataWire): boolean {
+  return (
+    intent.payment_type === "setup_mandate" ||
+    intent.payment_type === "new_mandate" ||
+    hasMandatePayment(intent)
+  );
 }
 
 function paymentKind(intent: PaymentMethodListIntentDataWire): PaymentKind {

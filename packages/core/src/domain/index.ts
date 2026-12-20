@@ -22,7 +22,6 @@ export { validateCvc } from "./card/card-cvc.js";
 export {
   acceptanceToSend,
   consentFor,
-  hasMandateIntent,
   type AcceptanceToSend,
   type Consent,
   type ConsentFor,

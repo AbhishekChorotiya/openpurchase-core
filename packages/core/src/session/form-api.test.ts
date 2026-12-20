@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 // The recorded fixture is test data of the forms layer, not part of its public surface.
 import fixture from "../field-config/superposition/sdk-config-card.fixtures.json" with { type: "json" };
 import { METHOD_ROWS } from "../api/methods/registry.js";
+import type { CardFunding } from "../domain/card/card-funding.js";
 import { revealSensitive } from "../lib/brand.js";
 import { readPaymentMethodList } from "../api/readers/payment-method-list.js";
 import { createFormApi } from "./form-api.js";
@@ -480,7 +481,9 @@ describe("the saved card's type", () => {
     let seen: unknown;
     const api = createFormApi({
       forms: {
-        compile: (...args: readonly [unknown, { readonly cardType?: string | undefined }?]) => {
+        compile: (
+          ...args: readonly [unknown, { readonly cardType?: CardFunding | undefined }?]
+        ) => {
           seen = args[1]?.cardType;
           return Promise.reject(new Error("stop"));
         },

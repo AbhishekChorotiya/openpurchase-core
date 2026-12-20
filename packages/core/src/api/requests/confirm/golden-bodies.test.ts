@@ -3,7 +3,7 @@
 import { describe, expect, it } from "vitest";
 
 import { SealedValue } from "../../../forms/sealed.js";
-import { type FormWrite } from "../../../forms/types.js";
+import type { FieldKind, FormWrite } from "../../../forms/types.js";
 import { markSensitive } from "../../../lib/brand.js";
 import { buildConfirmRequest } from "./build-confirm-request.js";
 import { APPLE_PAY_ROW, GOOGLE_PAY_ROW, PAYPAL_ROW } from "../../methods/wallet-registry.js";
@@ -84,15 +84,16 @@ const PAYPAL: ConfirmMethodInput = {
 };
 
 const PLAIN: ConfirmIntentInput = {
-  paymentType: "normal",
+  hasMandate: false,
   hasMandatePayment: false,
   isGuest: false,
 };
 const CONSENTED = { isChecked: true, saveSupport: "yes" } as const;
 const NOT_CONSENTED = { isChecked: false, saveSupport: "yes" } as const;
 
-const w = (path: FormWrite["path"], value: string): FormWrite => ({
+const w = (path: FormWrite["path"], value: string, kind: FieldKind = "text"): FormWrite => ({
   path,
+  kind,
   value: new SealedValue(value),
 });
 
@@ -101,7 +102,7 @@ const BILLING: FormWrite[] = [
   w(["payment_method_data", "billing", "address", "last_name"], "Doe"),
   w(["payment_method_data", "billing", "address", "line1"], "1 Main St"),
   w(["payment_method_data", "billing", "address", "line2"], "  "),
-  w(["payment_method_data", "billing", "address", "country"], "us"),
+  w(["payment_method_data", "billing", "address", "country"], "us", "country"),
   w(["payment_method_data", "billing", "email"], "jane@example.test"),
 ];
 
@@ -111,11 +112,11 @@ const COLLECTED: FormWrite[] = [
   w(["payment_method_data", "billing", "address", "first_name"], "Jane"),
   w(["payment_method_data", "billing", "address", "last_name"], "Doe"),
   w(["payment_method_data", "billing", "address", "line1"], "1 Main St"),
-  w(["payment_method_data", "billing", "address", "country"], "us"),
+  w(["payment_method_data", "billing", "address", "country"], "us", "country"),
   w(["shipping", "address", "first_name"], "Jo"),
   w(["shipping", "address", "last_name"], "Ship"),
   w(["shipping", "address", "line1"], "2 Ship Rd"),
-  w(["shipping", "address", "country"], "de"),
+  w(["shipping", "address", "country"], "de", "country"),
 ];
 
 const OUTSIDE_BILLING: FormWrite[] = [
@@ -179,16 +180,13 @@ const CASES: Case[] = [
   ],
   ["consent, guest", { intent: { ...PLAIN, isGuest: true }, saveConsent: CONSENTED }],
   ["saved card, consent", { method: SAVED_CARD, saveConsent: CONSENTED }],
-  ["setup mandate", { intent: { ...PLAIN, paymentType: "setup_mandate" } }],
-  ["new mandate", { intent: { ...PLAIN, paymentType: "new_mandate" } }],
-  ["mandate payment", { intent: { ...PLAIN, hasMandatePayment: true } }],
-  [
-    "saved card, setup mandate",
-    { method: SAVED_CARD, intent: { ...PLAIN, paymentType: "setup_mandate" } },
-  ],
+  ["setup mandate", { intent: { ...PLAIN, hasMandate: true } }],
+  ["new mandate", { intent: { ...PLAIN, hasMandate: true } }],
+  ["mandate payment", { intent: { ...PLAIN, hasMandate: true, hasMandatePayment: true } }],
+  ["saved card, setup mandate", { method: SAVED_CARD, intent: { ...PLAIN, hasMandate: true } }],
   [
     "saved card, mandate payment",
-    { method: SAVED_CARD, intent: { ...PLAIN, hasMandatePayment: true } },
+    { method: SAVED_CARD, intent: { ...PLAIN, hasMandate: true, hasMandatePayment: true } },
   ],
   ["google pay", { method: GOOGLE_PAY }],
   ["google pay with billing", { method: GOOGLE_PAY, form: BILLING }],
@@ -200,13 +198,13 @@ const CASES: Case[] = [
     "google pay with collected contacts and an intent email",
     { method: GOOGLE_PAY, form: COLLECTED, intent: { ...PLAIN, hasEmail: true } },
   ],
-  ["guest, setup mandate", { intent: { ...PLAIN, paymentType: "setup_mandate", isGuest: true } }],
-  ["recurring mandate", { intent: { ...PLAIN, paymentType: "recurring_mandate" } }],
+  ["guest, setup mandate", { intent: { ...PLAIN, hasMandate: true, isGuest: true } }],
+  ["recurring mandate", { intent: { ...PLAIN, hasMandate: false } }],
   [
     "saved card, recurring mandate, consent",
     {
       method: SAVED_CARD,
-      intent: { ...PLAIN, paymentType: "recurring_mandate" },
+      intent: { ...PLAIN, hasMandate: false },
       saveConsent: CONSENTED,
     },
   ],

@@ -170,7 +170,7 @@ describe("runWalletFlow", () => {
     expectNoPii(logs, replies);
   });
 
-  it("tells the sheet to stay open for a declined card", async () => {
+  it("closes the Google sheet with the catalog text for a failed wallet payment", async () => {
     const declined = paymentUpdate({ status: "failed", declineMessage: "backend text" });
     const { run, replies } = setup({ confirmPayment: () => Promise.resolve(ok(declined)) });
     const outcome = await run();
@@ -181,7 +181,7 @@ describe("runWalletFlow", () => {
         error: {
           intent: "PAYMENT_AUTHORIZATION",
           reason: "OTHER_ERROR",
-          message: "msg:card_declined",
+          message: "msg:payment_failed",
         },
       },
     ]);
@@ -201,7 +201,7 @@ describe("runWalletFlow", () => {
   it("closes the sheet with SUCCESS before a next action runs, then reports the real result", async () => {
     const needsAction: PaymentUpdate = {
       ...paymentUpdate({ status: "requires_customer_action" }),
-      nextAction: { type: "qr_code_information" },
+      nextAction: { kind: "unsupported", type: "qr_code_information" },
     };
     const { run, replies } = setup({ confirmPayment: () => Promise.resolve(ok(needsAction)) });
     const outcome = await run();
@@ -739,7 +739,7 @@ describe("runWalletFlow with a sheet that stays open (Apple Pay)", () => {
     });
     expect(await run()).toMatchObject({ kind: "result", result: { status: "failed" } });
     expect(replies).toEqual([
-      { status: "failure", errors: [{ code: "unknown", message: "msg:card_declined" }] },
+      { status: "failure", errors: [{ code: "unknown", message: "msg:payment_failed" }] },
     ]);
     expect(isOccupied()).toBe(false);
   });
@@ -747,7 +747,7 @@ describe("runWalletFlow with a sheet that stays open (Apple Pay)", () => {
   it("closes the sheet with success before a next action runs, then reports the real result", async () => {
     const needsAction: PaymentUpdate = {
       ...paymentUpdate({ status: "requires_customer_action" }),
-      nextAction: { type: "qr_code_information" },
+      nextAction: { kind: "unsupported", type: "qr_code_information" },
     };
     const { run, replies } = setup({
       ...opened,

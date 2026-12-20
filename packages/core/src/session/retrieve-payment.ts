@@ -34,7 +34,7 @@ export async function retrievePayment(
   const response = await gateway.retrievePayment({ forceSync: true });
   if (!response.ok) return { error: failureToOpError(response.error, messagesEn) };
   const { status, amount, currency } = response.value;
-  // No E1 here, so only what E5 returns is known.
+  // No E1 here: the payment method is what E5 returns, and a response that names none gives `payment_failed`.
   const payment = { id: credential.paymentId, status, amount, currency, kind: "payment" } as const;
-  return toConfirmResult(payment, response.value, messagesEn);
+  return toConfirmResult(payment, response.value, messagesEn, response.value.paymentMethod);
 }

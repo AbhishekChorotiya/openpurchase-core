@@ -85,6 +85,7 @@
             ]
           },
           "currency": { "type": "string" },
+          "payment_method": { "type": ["string", "null"] },
           "unified_code": { "type": ["string", "null"] },
           "unified_message": { "type": ["string", "null"] },
           "next_action": {
@@ -131,6 +132,7 @@
             ]
           },
           "currency": { "type": "string" },
+          "payment_method": { "type": ["string", "null"] },
           "unified_code": { "type": ["string", "null"] },
           "unified_message": { "type": ["string", "null"] },
           "next_action": {
@@ -194,6 +196,7 @@
             ]
           },
           "currency": { "type": "string" },
+          "payment_method": { "type": ["string", "null"] },
           "unified_code": { "type": ["string", "null"] },
           "unified_message": { "type": ["string", "null"] },
           "next_action": {

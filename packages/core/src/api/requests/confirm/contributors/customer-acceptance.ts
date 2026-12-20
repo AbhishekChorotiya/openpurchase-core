@@ -1,12 +1,12 @@
 // Confirm request contributor: the customer's consent to save the method (doc 10 §4.3).
-import { acceptanceToSend, consentFor, hasMandateIntent } from "../../../../domain/consent.js";
+import { acceptanceToSend, consentFor } from "../../../../domain/consent.js";
 import type { CustomerAcceptanceWire } from "../../../wire/payments.js";
 import type { ConfirmContributor, ConfirmContext } from "./contributor.js";
 
 function shouldSendCustomerAcceptance({ input }: ConfirmContext): boolean {
   const consent = consentFor({
     // Mandate terms are shown as consent, so a saved card on a setup payment still sends it.
-    hasMandate: hasMandateIntent(input.intent),
+    hasMandate: input.intent.hasMandate,
     isGuest: input.intent.isGuest,
     saveSupport: input.saveConsent.saveSupport,
     // A wallet is a non-card method: it never saves and never accepts a mandate here.

@@ -10,6 +10,8 @@ export interface PaymentsResponseWire {
   readonly order_tax_amount?: number | null | undefined;
   readonly surcharge_details?: SurchargeDetailsWire | null | undefined;
   readonly currency: string;
+  // The payment's method family (`card`, `wallet`, ...); read only to tell a card decline from another failure.
+  readonly payment_method?: string | null | undefined;
   readonly unified_code?: string | null | undefined;
   // Translated with the request's Accept-Language.
   readonly unified_message?: string | null | undefined;
@@ -26,28 +28,14 @@ export interface SurchargeDetailsWire {
 
 export type NextActionPayloadWire = Readonly<Record<string, unknown>>;
 
-// Every `type` of the spec's NextActionData; the resolver registry must cover all of them.
-export type NextActionTypeWire =
-  | "redirect_to_url"
-  | "redirect_inside_popup"
-  | "display_bank_transfer_information"
-  | "third_party_sdk_session_token"
-  | "qr_code_information"
-  | "fetch_qr_code_information"
-  | "invoke_upi_intent_sdk"
-  | "invoke_upi_qr_flow"
-  | "display_voucher_information"
-  | "wait_screen_information"
-  | "three_ds_invoke"
-  | "invoke_sdk_client"
-  | "collect_otp"
-  | "invoke_hidden_iframe"
-  | "invoke_ddc";
-
-// The spec types next_action as NextActionData without `type` (and a union of payloads); the SDK keeps it loose and reads it in the resolvers.
+// The spec types next_action as NextActionData without `type` (and a union of payloads); the SDK keeps it loose and reads it in `readNextAction`.
 export type PaymentsResponseNotInSpec = `next_action.${string}`;
 
-// Not checked against the spec yet: the spec marks server-filled fields (e.g. card_holder_name) as required.
+// Checked against the spec's request in packages/wire (the keys it sends; the SDK leaves out the fields the server fills).
+// The spec lists no root `email` for a confirm and no `country` on przelewy24; the SDK writes both (the form engine's targets).
+export type PaymentsConfirmRequestNotInSpec =
+  "email" | "payment_method_data.bank_redirect.przelewy24.country";
+
 // No index signature: the request has `deny_unknown_fields`, so a new key must be added here first.
 export interface PaymentsConfirmRequestWire {
   readonly payment_method: PaymentMethodWire;
