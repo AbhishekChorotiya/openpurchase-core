@@ -1,6 +1,6 @@
 // Hop loop for payments that need the customer: resolve, navigate, collect device data or authenticate (3DS), poll, repeat (doc 11 §2, §5).
 import type { ApiFailure } from "../../api/map-api-failure.js";
-import type { PaymentsGateway } from "../../api/payments-gateway.js";
+import type { PaymentsGateway } from "../../api/gateway/payments.js";
 import type { PaymentUpdate } from "../../api/readers/payment.js";
 import type { OpErrorCode } from "../../errors/codes.js";
 import type { PausableDeadline } from "../../lib/async.js";

@@ -5,7 +5,7 @@ import type { ClockPort } from "../../ports/clock.js";
 import type { HttpPort } from "../../ports/http.js";
 import type { PaymentMethodSessionCredential, V1Credential } from "../credential.js";
 import { type EndpointId, ENDPOINTS, type EndpointSpec } from "../endpoints.js";
-import { ENDPOINTS_V2 } from "../endpoints-v2.js";
+import { ENDPOINTS_V2 } from "../v2/endpoints.js";
 
 export interface ClientInfo {
   readonly version: string;

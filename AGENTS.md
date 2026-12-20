@@ -42,7 +42,7 @@ packages/core/src/            a layer imports only the layers listed (lint: pack
   field-config/ pluggable field-config providers; superposition/ holds CAC, decode, merge (the only code that knows E2)
   api/      HTTP client, wire types (wire/), readers, request builder (requests/confirm), method registries (methods/), gateway, contract
   telemetry/ catalog, redaction, logger
-  session/  engine: session table, snapshot store (both on lib/machine.ts), confirm, forms-engine and form-api, next-action/, wallets/
+  session/  engine/, state/ (session table, snapshot store: both on lib/machine.ts), gateway/, confirm/, form-bridge/ (forms-engine, form-api), next-action/ (with handle-next-action), wallets/ (apple-pay/, google-pay/, paypal/, sheet/, flow/, adapters/)
 packages/assets/              design tokens, locales (+ catalog tests), subdivisions, dial codes, banks, icons; scripts/build-tokens.js
 packages/wire/                private: checks api/wire against the pinned backend spec (doc 28 §3.1); src/generated/ holds generated files
   scripts/                    generate.js (spec types), contract-manifest.js (`pnpm contract`)

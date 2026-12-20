@@ -5,7 +5,7 @@ import {
   type PollStatus,
   type ThreeDsAuthentication,
 } from "../../api/readers/three-ds.js";
-import { type PaymentsGateway } from "../../api/payments-gateway.js";
+import { type PaymentsGateway } from "../../api/gateway/payments.js";
 import { readNextAction } from "../../api/readers/next-action.js";
 import { type PaymentUpdate } from "../../api/readers/payment.js";
 import type { PaymentSummary } from "../../domain/payment.js";
@@ -26,12 +26,12 @@ import type {
   PresenterOutcome,
 } from "../../ports/next-action-presenter.js";
 import type { Logger } from "../../telemetry/logger.js";
-import { type ConfirmDeps, type ConfirmOptions, runConfirm } from "../confirm.js";
-import { runHandleNextAction } from "../handle-next-action.js";
+import { type ConfirmDeps, type ConfirmOptions, runConfirm } from "../confirm/confirm.js";
+import { runHandleNextAction } from "./handle-next-action.js";
 import type { CardParts } from "../../ports/secure-input.js";
-import { fakeStartGate } from "../start-gate.fixtures.js";
-import type { SessionFlowEvent, SessionMachineState } from "../session-machine.js";
-import type { SessionSnapshot } from "../snapshot.js";
+import { fakeStartGate } from "../state/start-gate.fixtures.js";
+import type { SessionFlowEvent, SessionMachineState } from "../state/session-machine.js";
+import type { SessionSnapshot } from "../state/snapshot.js";
 
 export const RETURN_URL = "https://merchant.test/return";
 export const BANK_URL = "https://bank.test/3ds?token=top-secret-token";

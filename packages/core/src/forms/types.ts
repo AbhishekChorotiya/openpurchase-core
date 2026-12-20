@@ -1,5 +1,5 @@
 // Shared contracts of the form engine (docs 24 and 28). Types only: no runtime code, no DOM, no wire imports.
-// The builder must not import `api` or a provider; `session/forms-engine.ts` adapts E1 and the provider to it.
+// The builder must not import `api` or a provider; `session/form-bridge/forms-engine.ts` adapts E1 and the provider to it.
 import type { CardFunding } from "../domain/card/card-funding.js";
 import type { ListedKind, MethodKind } from "../domain/payment.js";
 import type { Sensitive } from "../lib/brand.js";

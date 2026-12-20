@@ -2,7 +2,7 @@
 import type * as z from "zod/mini";
 
 import { type EndpointSpec, ENDPOINTS } from "./endpoints.js";
-import { ENDPOINTS_V2 } from "./endpoints-v2.js";
+import { ENDPOINTS_V2 } from "./v2/endpoints.js";
 import { errorEnvelopeSchema } from "./readers/api-error.js";
 import { paymentSchema } from "./readers/payment.js";
 import { paymentMethodListSchema } from "./readers/payment-method-list.js";
