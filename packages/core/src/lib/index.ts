@@ -14,6 +14,8 @@ export { isOneOf, isRecord, typedKeys } from "./narrow.js";
 export { err, ok, type Result } from "./result.js";
 export {
   type AppleMerchantSession,
+  checked,
+  type Checked,
   markSensitive,
   type NoSensitive,
   revealSensitive,
