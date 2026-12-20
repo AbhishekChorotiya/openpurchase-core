@@ -1,4 +1,4 @@
-// Hand-written wire types for the payment-method session routes of the backend's v2 API: retrieve, list and confirm
+// Hand-written wire types for the payment-method session routes of the backend's v2 API: retrieve and confirm
 // (tokenize). Only what the SDK reads or writes; each type is checked against the pinned v2 spec in packages/wire.
 import type { AddressWire, CardWire, CustomerAcceptanceWire } from "./payments.js";
 
@@ -26,28 +26,6 @@ export interface CardSummaryWire {
   readonly expiry_month?: string | null | undefined;
   readonly expiry_year?: string | null | undefined;
   readonly card_network?: string | null | undefined;
-}
-
-// The `PaymentMethodListResponseForSession`. `customer_payment_methods` is not listed: the SDK never reads the saved methods.
-export interface PaymentMethodSessionListWire {
-  readonly payment_methods_enabled: readonly SessionPaymentMethodWire[];
-}
-
-// One entry per connector and method: two card connectors give two `card`/`credit` entries.
-export interface SessionPaymentMethodWire {
-  readonly payment_method_type: string;
-  readonly payment_method_subtype: string;
-  readonly required_fields: readonly RequiredFieldWire[];
-  readonly customer_acceptance_support: string;
-}
-
-export interface RequiredFieldWire {
-  // A write path into the confirm body, such as `payment_method_data.card.card_number`.
-  readonly required_field: string;
-  readonly display_name: string;
-  // A string or an object with options; read by the v2 form source.
-  readonly field_type: unknown;
-  readonly value?: string | null | undefined;
 }
 
 // The `PaymentMethodSessionConfirmRequest`. `customer_acceptance` is written only when the merchant passes one, and has

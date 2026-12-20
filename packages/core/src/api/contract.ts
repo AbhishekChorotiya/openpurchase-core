@@ -7,7 +7,6 @@ import { errorEnvelopeSchema } from "./readers/api-error.js";
 import { paymentSchema } from "./readers/payment.js";
 import { paymentMethodListSchema } from "./readers/payment-method-list.js";
 import { paymentMethodSessionSchema } from "./readers/v2/payment-method-session.js";
-import { sessionMethodListSchema } from "./readers/v2/session-method-list.js";
 import { sdkConfigSchema } from "./readers/sdk-config.js";
 import { postSessionTokensSchema } from "./readers/session-tokens/post-session-tokens.js";
 import { sessionTokensSchema } from "./readers/session-tokens/read-session-tokens.js";
@@ -44,7 +43,6 @@ export const CONTRACT: {
     endpoints: ENDPOINTS_V2,
     readers: {
       retrievePaymentMethodSession: paymentMethodSessionSchema,
-      listPaymentMethodSessionMethods: sessionMethodListSchema,
       confirmPaymentMethodSession: paymentMethodSessionSchema,
     },
     errorEnvelope: errorEnvelopeSchema,

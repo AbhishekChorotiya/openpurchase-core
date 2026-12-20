@@ -449,46 +449,6 @@
           "required": ["id", "expires_at", "storage_type"]
         }
       },
-      "listPaymentMethodSessionMethods": {
-        "method": "GET",
-        "path": "/{prefix}/payment-method-sessions/{id}/list-payment-methods",
-        "reads": {
-          "$schema": "https://json-schema.org/draft/2020-12/schema",
-          "type": "object",
-          "properties": {
-            "payment_methods_enabled": {
-              "type": "array",
-              "items": {
-                "type": "object",
-                "properties": {
-                  "payment_method_type": { "type": "string" },
-                  "payment_method_subtype": { "type": "string" },
-                  "required_fields": {
-                    "type": "array",
-                    "items": {
-                      "type": "object",
-                      "properties": {
-                        "required_field": { "type": "string" },
-                        "display_name": { "type": "string" },
-                        "field_type": {}
-                      },
-                      "required": ["required_field", "display_name", "field_type"]
-                    }
-                  },
-                  "customer_acceptance_support": { "type": "string" }
-                },
-                "required": [
-                  "payment_method_type",
-                  "payment_method_subtype",
-                  "required_fields",
-                  "customer_acceptance_support"
-                ]
-              }
-            }
-          },
-          "required": ["payment_methods_enabled"]
-        }
-      },
       "confirmPaymentMethodSession": {
         "method": "POST",
         "path": "/{prefix}/payment-method-sessions/{id}/confirm",

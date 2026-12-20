@@ -18,7 +18,6 @@ import {
 } from "../forms/types.js";
 import { isBlank, lookupValue } from "../forms/validate.js";
 import { planForm } from "../forms/plan.js";
-import { V2_ROWS_DROPPED } from "../field-config/hyperswitch-v2/provider.js";
 import { mandateType } from "../field-config/superposition/dimensions.js";
 import type { CardFunding } from "../domain/card/card-funding.js";
 import type { MethodKind } from "../domain/payment.js";
@@ -258,10 +257,6 @@ function logCompiled(
     dropped_regexes: diagnostics.droppedRegexes,
     rejected_targets: diagnostics.rejectedTargets,
   });
-  // Only the v2 source reports it; a count of rows it could not map, never the paths.
-  if (Object.hasOwn(diagnostics.providerCounts, V2_ROWS_DROPPED)) {
-    logger.log("forms.v2_rows_dropped", { count: providerCount(diagnostics, V2_ROWS_DROPPED) });
-  }
 }
 
 /** The mandate dimension of a list's payment (doc 24 §5). */

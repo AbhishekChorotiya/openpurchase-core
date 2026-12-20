@@ -9,10 +9,6 @@ export const ENDPOINTS_V2: {
     "get",
     "/{prefix}/payment-method-sessions/{id}"
   >;
-  readonly listPaymentMethodSessionMethods: EndpointSpec<
-    "get",
-    "/{prefix}/payment-method-sessions/{id}/list-payment-methods"
-  >;
   readonly confirmPaymentMethodSession: EndpointSpec<
     "post",
     "/{prefix}/payment-method-sessions/{id}/confirm"
@@ -22,13 +18,6 @@ export const ENDPOINTS_V2: {
     method: "get",
     path: "/{prefix}/payment-method-sessions/{id}",
     timeoutMs: 15_000,
-    isIdempotent: true,
-    hasClientSecret: false,
-  },
-  listPaymentMethodSessionMethods: {
-    method: "get",
-    path: "/{prefix}/payment-method-sessions/{id}/list-payment-methods",
-    timeoutMs: 10_000,
     isIdempotent: true,
     hasClientSecret: false,
   },

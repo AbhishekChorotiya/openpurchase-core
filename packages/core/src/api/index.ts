@@ -22,11 +22,6 @@ export type {
   PaymentMethodSessionState,
   SessionStorage,
 } from "./readers/v2/payment-method-session.js";
-export type {
-  SessionListedMethod,
-  SessionMethodList,
-  SessionRequiredField,
-} from "./readers/v2/session-method-list.js";
 export type { TokenizedCard, TokenizeReading } from "./readers/v2/tokenize-result.js";
 export type { TokenizeRequestInput } from "./requests/v2/tokenize-request.js";
 export type { PaymentUpdate } from "./readers/payment.js";

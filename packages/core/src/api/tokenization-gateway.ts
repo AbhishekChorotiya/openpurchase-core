@@ -10,7 +10,6 @@ import {
   type PaymentMethodSessionState,
   readPaymentMethodSession,
 } from "./readers/v2/payment-method-session.js";
-import { readSessionMethodList, type SessionMethodList } from "./readers/v2/session-method-list.js";
 import { readTokenizeResult, type TokenizeReading } from "./readers/v2/tokenize-result.js";
 import { buildTokenizeRequest, type TokenizeRequestInput } from "./requests/v2/tokenize-request.js";
 import type { WriteDrops } from "./requests/confirm/contributors/contributor.js";
@@ -26,8 +25,6 @@ export interface TokenizationGateway {
   retrieveSession(
     options?: CallOptions & { readonly isSingleAttempt?: boolean },
   ): Promise<Result<PaymentMethodSessionState, ApiFailure>>;
-  // Idempotent, so retried. The backend writes the customer's saved methods onto the session as a side effect.
-  listMethods(options?: CallOptions): Promise<Result<SessionMethodList, ApiFailure>>;
   // Never retried: two confirms store two payment methods, and the backend has no guard.
   tokenize(
     input: TokenizeRequestInput,
@@ -60,12 +57,6 @@ export function createV2TokenizationGateway(
       return call(
         () => client.send("retrievePaymentMethodSession", params, { signal, isSingleAttempt }),
         (body) => readPaymentMethodSession(body, reportContract),
-      );
-    },
-    listMethods({ signal } = {}) {
-      return call(
-        () => client.send("listPaymentMethodSessionMethods", params, { signal }),
-        (body) => readSessionMethodList(body, reportContract),
       );
     },
     tokenize(input, { signal } = {}) {

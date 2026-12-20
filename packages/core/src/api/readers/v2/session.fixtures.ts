@@ -11,7 +11,6 @@ export const SENSITIVE = {
   holderName: "Jane Holder",
   isin: "411111",
   fingerprint: "fp_secret_marker",
-  savedToken: "token_saved_marker",
   clientSecret: "CLIENT_SECRET_REDACTED",
   cvcStorage: "cvc_storage_marker",
 };
@@ -74,39 +73,6 @@ export function tokenizedBody(overrides: Record<string, unknown> = {}): Record<s
     card_cvc_token_storage: { token: SENSITIVE.cvcStorage },
     ...overrides,
   });
-}
-
-// `PaymentMethodListResponseForSession`: two connectors give two `card`/`credit` entries.
-export function listBody(): Record<string, unknown> {
-  const requiredFields = (paths: readonly string[]): unknown[] =>
-    paths.map((path) => ({
-      required_field: path,
-      display_name: path.split(".").at(-1),
-      field_type: path.endsWith("country") ? { user_country: { options: ["US", "DE"] } } : "text",
-      value: null,
-    }));
-  return {
-    payment_methods_enabled: [
-      {
-        payment_method_type: "card",
-        payment_method_subtype: "credit",
-        customer_acceptance_support: "supported",
-        required_fields: requiredFields([
-          "payment_method_data.billing.address.country",
-          "payment_method_data.billing.address.first_name",
-        ]),
-      },
-      {
-        payment_method_type: "card",
-        payment_method_subtype: "credit",
-        customer_acceptance_support: "supported",
-        required_fields: requiredFields(["payment_method_data.billing.address.country"]),
-      },
-    ],
-    customer_payment_methods: [
-      { payment_method_token: SENSITIVE.savedToken, card: { last4_digits: "1111" } },
-    ],
-  };
 }
 
 export function collect(): { issues: ContractIssue[]; report: (issue: ContractIssue) => void } {

@@ -10,11 +10,6 @@ import { SensitiveIntentPrefill } from "../api/readers/intent-prefill.js";
 import { markSensitive } from "../lib/brand.js";
 import { anyNumber } from "../lib/matchers.fixtures.js";
 import type { Logger } from "../telemetry/logger.js";
-import { createV2FieldConfig } from "../field-config/hyperswitch-v2/provider.js";
-import {
-  BANKOFAMERICA_DEBIT,
-  ODD_ROWS,
-} from "../field-config/hyperswitch-v2/required-fields.fixtures.js";
 import { createFormsEngine, mandateOf } from "./forms-engine.js";
 import { createE2FieldConfig, E2_WAIT_MS, SCHEMA_WAIT_MS } from "./e2-field-config.js";
 import type { SdkConfigState } from "./sdk-config-slot.js";
@@ -372,30 +367,6 @@ describe("createFormsEngine with an injected provider", () => {
       dropped_countries: 2,
       dropped_regexes: 0,
       rejected_targets: 1,
-    });
-  });
-
-  it("compiles a v2 form from required_fields and logs only the count of rows it dropped", async () => {
-    const logs: { name: string; attributes: unknown }[] = [];
-    const provider = createV2FieldConfig([
-      { ...BANKOFAMERICA_DEBIT, paths: [...BANKOFAMERICA_DEBIT.paths, ...ODD_ROWS] },
-    ]);
-    const engine = createFormsEngine({
-      fieldConfig: () => Promise.resolve(provider),
-      getList: () => listOf(),
-      clock: { now: () => 0 },
-      logger: {
-        log: (name, attributes) => {
-          logs.push({ name, attributes });
-        },
-        flush: () => undefined,
-        destroy: () => undefined,
-      },
-    });
-    const form = await engine.compile(request());
-    expect(ids(form)).toContain("email");
-    expect(logs.find((record) => record.name === "forms.v2_rows_dropped")?.attributes).toEqual({
-      count: ODD_ROWS.length,
     });
   });
 

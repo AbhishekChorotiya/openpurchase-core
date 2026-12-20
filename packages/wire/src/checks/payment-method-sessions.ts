@@ -3,7 +3,6 @@
 import type { ENDPOINTS_V2 } from "@openpurchase/core/api";
 import type {
   PaymentMethodSessionConfirmRequestWire,
-  PaymentMethodSessionListWire,
   PaymentMethodSessionWire,
 } from "@openpurchase/core/api/wire/v2-payment-method-sessions";
 
@@ -37,14 +36,6 @@ export type PaymentMethodSessionConfirmResponseCheck = Expect<
   CheckSchema<
     SpecResponseV2<"/v2/payment-method-sessions/{id}/confirm", "post">,
     PaymentMethodSessionWire,
-    never
-  >
->;
-
-export type PaymentMethodSessionListCheck = Expect<
-  CheckSchema<
-    SpecResponseV2<"/v2/payment-method-sessions/{id}/list-payment-methods", "get">,
-    PaymentMethodSessionListWire,
     never
   >
 >;

@@ -1,10 +1,9 @@
-// Tests for the v2 payment-method session readers: retrieve, the list and the tokenize answer.
+// Tests for the v2 payment-method session readers: retrieve and the tokenize answer.
 import { describe, expect, it } from "vitest";
 
 import { readPaymentMethodSession } from "./payment-method-session.js";
-import { readSessionMethodList } from "./session-method-list.js";
 import { readTokenizeResult } from "./tokenize-result.js";
-import { collect, listBody, SENSITIVE, sessionBody, tokenizedBody } from "./session.fixtures.js";
+import { collect, SENSITIVE, sessionBody, tokenizedBody } from "./session.fixtures.js";
 
 describe("readPaymentMethodSession", () => {
   it("reads the expiry, the storage and the tokens", () => {
@@ -43,40 +42,6 @@ describe("readPaymentMethodSession", () => {
       expect(issues).toHaveLength(1);
       expect(issues[0]).toMatchObject({ kind: "schema_mismatch" });
     }
-  });
-});
-
-describe("readSessionMethodList", () => {
-  it("keeps every connector entry with its required fields, and drops the customer's saved methods", () => {
-    const list = readSessionMethodList(listBody(), collect().report);
-    expect(list?.methods).toHaveLength(2);
-    expect(list?.methods[0]).toMatchObject({
-      type: "card",
-      subtype: "credit",
-      requiredFields: [
-        {
-          path: "payment_method_data.billing.address.country",
-          fieldType: { user_country: { options: ["US", "DE"] } },
-        },
-        { path: "payment_method_data.billing.address.first_name", fieldType: "text" },
-      ],
-    });
-    const text = JSON.stringify(list);
-    expect(text).not.toContain(SENSITIVE.savedToken);
-    expect(text).not.toContain("customer_payment_methods");
-    expect(text).not.toContain("1111");
-  });
-
-  it("is unusable without the list", () => {
-    const { issues, report } = collect();
-    expect(readSessionMethodList({ customer_payment_methods: [] }, report)).toBeUndefined();
-    expect(issues).toEqual([
-      {
-        kind: "schema_mismatch",
-        endpoint: "listPaymentMethodSessionMethods",
-        path: "payment_methods_enabled",
-      },
-    ]);
   });
 });
 

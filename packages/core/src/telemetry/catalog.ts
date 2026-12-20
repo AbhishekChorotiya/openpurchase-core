@@ -160,8 +160,6 @@ export interface TelemetryCatalog {
     dropped_regexes: number;
     rejected_targets: number;
   };
-  // v2 `required_fields` rows the form source could not map (ADR-068); a count, never the paths.
-  "forms.v2_rows_dropped": { count: number };
   "forms.rule_unknown": FormsIdAttributes;
   "forms.kind_unknown": FormsIdAttributes;
   "forms.target_rejected": FormsIdAttributes;

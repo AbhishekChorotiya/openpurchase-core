@@ -9,7 +9,6 @@ import {
 } from "./credential.js";
 import {
   collect,
-  listBody,
   PUBLISHABLE_KEY,
   SESSION_ID,
   SESSION_TOKEN,
@@ -113,34 +112,6 @@ describe("retrieveSession", () => {
   });
 });
 
-describe("listMethods", () => {
-  it("lists under the prefix of the deployment, and only that one", async () => {
-    for (const pathPrefix of ["v2", "v1"]) {
-      const { gateway, requests } = gatewayFor(() => json(200, listBody()), { pathPrefix });
-      const result = await gateway.listMethods();
-      expect(result.ok && result.value.methods).toHaveLength(2);
-      expect(requests[0]?.url).toBe(
-        `https://api.example.test/${pathPrefix}/payment-method-sessions/${SESSION_ID}/list-payment-methods`,
-      );
-    }
-  });
-
-  it("reports an unusable list", async () => {
-    const { gateway, issues } = gatewayFor(() => json(200, { nope: true }));
-    expect(await gateway.listMethods()).toMatchObject({
-      ok: false,
-      error: { error: { code: "api_unexpected_response" } },
-    });
-    expect(issues).toEqual([
-      {
-        kind: "schema_mismatch",
-        endpoint: "listPaymentMethodSessionMethods",
-        path: "payment_methods_enabled",
-      },
-    ]);
-  });
-});
-
 describe("tokenize", () => {
   it("posts the card to confirm with a JSON content type and no consent the merchant did not give", async () => {
     const { gateway, requests } = gatewayFor(() => json(200, tokenizedBody()));
@@ -238,20 +209,12 @@ describe("what the v2 caller never sends", () => {
 
   it("keeps the client secret and the profile out of every URL, body and header but the token", async () => {
     const { gateway, requests } = gatewayFor((request) =>
-      json(
-        200,
-        request.method === "POST"
-          ? tokenizedBody()
-          : request.url.endsWith("list-payment-methods")
-            ? listBody()
-            : sessionBody(),
-      ),
+      json(200, request.method === "POST" ? tokenizedBody() : sessionBody()),
     );
     await gateway.retrieveSession({ isSingleAttempt: true });
-    await gateway.listMethods();
     await gateway.tokenize({ card: CARD, acceptance: { userAgent: "UA" } });
 
-    expect(requests).toHaveLength(3);
+    expect(requests).toHaveLength(2);
     for (const request of requests) {
       expect(request.url).not.toContain(clientSecret);
       expect(request.url).not.toContain("?");
