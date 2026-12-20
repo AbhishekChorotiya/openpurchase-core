@@ -41,11 +41,7 @@ export function createStartGate({
   readonly sheets: SheetOccupancy;
   readonly onError: (error: unknown) => void;
 }): StartGate {
-  // A start sent from inside a session listener is queued by the actor: the state is still `ready` when `begin` returns, so a
-  // second start in the same tick would be accepted. The flag holds the queued start until the session reports a change.
-  const queued = { isStart: false };
   const check = (kind: StartKind, sheetId?: string): StartRefusal | undefined => {
-    if (queued.isStart) return "busy";
     const refused = session.startRefusal();
     if (refused === "loading" || refused === "failed") return "destroyed";
     if (refused !== undefined) return refused;
@@ -58,7 +54,6 @@ export function createStartGate({
     onError,
   );
   const update = (): void => {
-    queued.isStart = false;
     busy.dispatch(check("click") !== undefined);
   };
   session.subscribe(update);
@@ -69,7 +64,6 @@ export function createStartGate({
       const refused = check(kind);
       if (refused !== undefined) return refused;
       session.send({ type: kind === "refresh" ? "refresh.start" : "flow.start" });
-      queued.isStart = session.startRefusal() === undefined;
       return undefined;
     },
     busy: {
