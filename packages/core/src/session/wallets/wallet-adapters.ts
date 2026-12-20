@@ -11,7 +11,7 @@ import {
   GOOGLE_PAY_ROW,
   PAYPAL_ROW,
   type WalletRow,
-} from "../../api/methods/wallet-registry.js";
+} from "../../api/methods/registry.js";
 import type { WalletToken } from "../../api/requests/confirm/confirm-request-input.js";
 import type { OpErrorCode } from "../../errors/codes.js";
 import { markSensitive, revealSensitive, type Sensitive } from "../../lib/brand.js";

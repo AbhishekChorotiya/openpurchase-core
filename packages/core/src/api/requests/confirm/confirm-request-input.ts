@@ -4,8 +4,7 @@ import type { CardFunding } from "../../../domain/card/card-funding.js";
 import type { FormWrite, PlannedFieldId } from "../../../forms/types.js";
 import type { Sensitive } from "../../../lib/brand.js";
 import type { BrowserInfo } from "../../../ports/device.js";
-import type { MethodRow } from "../../methods/registry.js";
-import type { WalletRow } from "../../methods/wallet-registry.js";
+import type { RedirectRow, WalletRow } from "../../methods/registry.js";
 
 // What Google Pay hands over for the payment itself (its `paymentMethodData` without the contacts), as Google names it.
 export interface GooglePayPaymentData {
@@ -58,7 +57,7 @@ export type ConfirmMethodInput =
       readonly cvc: Sensitive<string> | undefined;
     }
   // A redirect method of the registry: the body skeleton, type and experience come from its row.
-  | { readonly kind: "method"; readonly row: MethodRow }
+  | { readonly kind: "method"; readonly row: RedirectRow }
   // A wallet sheet's result. `connector` is the one the token was created for: only it can decrypt the token.
   | {
       readonly kind: "wallet";
@@ -68,7 +67,7 @@ export type ConfirmMethodInput =
     };
 
 // The row of a method that has one: a redirect method or a wallet.
-export function rowOf(method: ConfirmMethodInput): MethodRow | WalletRow | undefined {
+export function rowOf(method: ConfirmMethodInput): RedirectRow | WalletRow | undefined {
   return method.kind === "method" || method.kind === "wallet" ? method.row : undefined;
 }
 

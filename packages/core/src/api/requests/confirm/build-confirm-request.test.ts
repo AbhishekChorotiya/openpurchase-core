@@ -6,8 +6,7 @@ import type { FieldKind, FormWrite } from "../../../forms/types.js";
 import { SealedValue } from "../../../forms/sealed.js";
 import { objectMatching } from "../../../lib/matchers.fixtures.js";
 import { markSensitive, type Sensitive } from "../../../lib/brand.js";
-import { METHOD_ROWS } from "../../methods/registry.js";
-import { APPLE_PAY_ROW, GOOGLE_PAY_ROW } from "../../methods/wallet-registry.js";
+import { APPLE_PAY_ROW, GOOGLE_PAY_ROW, REDIRECT_ROWS } from "../../methods/registry.js";
 import { buildConfirmRequest, CONFIRM_CONTRIBUTORS } from "./build-confirm-request.js";
 import type { ConfirmContributor, WriteDrops } from "./contributors/contributor.js";
 import type {
@@ -81,7 +80,7 @@ const APPLE_PAY: ConfirmMethodInput = {
 };
 
 const METHODS: ConfirmMethodInput[] = [
-  ...METHOD_ROWS.map((row): ConfirmMethodInput => ({ kind: "method", row })),
+  ...REDIRECT_ROWS.map((row): ConfirmMethodInput => ({ kind: "method", row })),
   GOOGLE_PAY,
   APPLE_PAY,
 ];
@@ -470,14 +469,14 @@ describe("formPatch contributor", () => {
       w(["payment_method_data", "card", "card_number"], "x"),
     ];
     expect(build({ form: stray })).toEqual(build());
-    const row = METHOD_ROWS[0];
+    const row = REDIRECT_ROWS[0];
     if (row === undefined) throw new Error("no method row");
     const method: ConfirmMethodInput = { kind: "method", row };
     expect(build({ method, form: stray })).toEqual(build({ method }));
   });
 
   it("keeps a write inside the selected method's own variant and drops a bare leaf on it", () => {
-    const row = METHOD_ROWS[0];
+    const row = REDIRECT_ROWS[0];
     if (row === undefined) throw new Error("no method row");
     const own = [row.category, row.variant] as const;
     const body = build({

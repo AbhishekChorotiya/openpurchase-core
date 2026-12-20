@@ -3,7 +3,12 @@ import { describe, expect, it } from "vitest";
 
 // The recorded fixture is test data of the forms layer, not part of its public surface.
 import fixture from "../field-config/superposition/sdk-config-card.fixtures.json" with { type: "json" };
-import { METHOD_ROWS } from "../api/methods/registry.js";
+import {
+  REDIRECT_ROWS,
+  type RedirectRow,
+  type WalletRow,
+  WALLET_ROWS,
+} from "../api/methods/registry.js";
 import type { CardFunding } from "../domain/card/card-funding.js";
 import { revealSensitive } from "../lib/brand.js";
 import { readPaymentMethodList } from "../api/readers/payment-method-list.js";
@@ -366,14 +371,15 @@ describe("formProjection", () => {
 });
 
 describe("non-card methods", () => {
-  const rows = METHOD_ROWS.map((row) => [row.type, row] as const);
-  const withMethods = (): ReturnType<typeof json> => {
+  type Row = RedirectRow | WalletRow;
+  const rows = REDIRECT_ROWS.map((row) => [row.type, row] as const);
+  const withMethods = (methodRows: readonly Row[] = REDIRECT_ROWS): ReturnType<typeof json> => {
     const body = e1Body();
     return json(200, {
       ...body,
       payment_methods_enabled: [
         ...body.payment_methods_enabled,
-        ...METHOD_ROWS.map((row) => ({
+        ...methodRows.map((row) => ({
           payment_method: row.category,
           payment_method_type: row.type,
           customer_acceptance_support: "unsupported",
@@ -384,8 +390,8 @@ describe("non-card methods", () => {
 
   // The recorded config holds card rules only: every method gets the connector `stripe` and the card's name override.
   const overrideKey = fixture.raw_configs.contexts[0]?.override_with_keys[0] ?? "";
-  const e2WithMethods = (): ReturnType<typeof json> => {
-    const methods = METHOD_ROWS.map((row) => ({
+  const e2WithMethods = (methodRows: readonly Row[] = REDIRECT_ROWS): ReturnType<typeof json> => {
+    const methods = methodRows.map((row) => ({
       payment_method: row.category,
       payment_method_types: [
         {
@@ -394,7 +400,7 @@ describe("non-card methods", () => {
         },
       ],
     }));
-    const contexts = METHOD_ROWS.map((row) => ({
+    const contexts = methodRows.map((row) => ({
       id: `ctx_${row.type}`,
       condition: {
         connector: "stripe",
@@ -420,7 +426,7 @@ describe("non-card methods", () => {
   it.each(rows)(
     "%s: schema is the method form of the engine, with no values",
     async (type, row) => {
-      const { engine } = await startEngine({ e1: withMethods, e2: e2WithMethods() });
+      const { engine } = await startEngine({ e1: () => withMethods(), e2: e2WithMethods() });
       const schema = await engine.formSchema({ paymentMethodType: type });
       const { schema: projected } = await engine.formProjection({
         mode: "method",
@@ -444,7 +450,7 @@ describe("non-card methods", () => {
   it.each(rows)(
     "%s: validates required fields, answering with ids and codes only",
     async (type) => {
-      const { engine } = await startEngine({ e1: withMethods, e2: e2WithMethods() });
+      const { engine } = await startEngine({ e1: () => withMethods(), e2: e2WithMethods() });
       const errors = await engine.validateForm({
         paymentMethodType: type,
         values: { "billing.address.first_name": SENTINEL, "billing.address.country": "US" },
@@ -458,6 +464,26 @@ describe("non-card methods", () => {
       engine.destroy();
     },
   );
+
+  // A wallet is listed as a wallet: its form is the registry's, as for the methods of the payment frame.
+  it.each(WALLET_ROWS.map((row) => [row.type, row] as const))(
+    "%s: the headless schema and projection are the wallet's form, not an empty one",
+    async (type, row) => {
+      const { engine } = await startEngine({
+        e1: () => withMethods([row]),
+        e2: e2WithMethods([row]),
+      });
+      const schema = await engine.formSchema({ paymentMethodType: type });
+      const { schema: projected } = await engine.formProjection({
+        mode: "method",
+        category: row.category,
+        type,
+      });
+      expect(ids(schema)).toEqual(["billing.address.first_name", "billing.address.last_name"]);
+      expect(ids(projected)).toEqual(ids(schema));
+      engine.destroy();
+    },
+  );
 });
 
 describe("the saved card's type", () => {
@@ -467,7 +493,7 @@ describe("the saved card's type", () => {
       ...body,
       payment_methods_enabled: [
         ...body.payment_methods_enabled,
-        ...METHOD_ROWS.map((row) => ({
+        ...REDIRECT_ROWS.map((row) => ({
           payment_method: row.category,
           payment_method_type: row.type,
           customer_acceptance_support: "unsupported",

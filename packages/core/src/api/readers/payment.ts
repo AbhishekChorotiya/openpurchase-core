@@ -21,7 +21,8 @@ export const paymentSchema: z.ZodMiniType<PaymentsResponseWire> = z.object({
     undefined,
   ),
   currency: z.string(),
-  payment_method: z.nullish(z.string()),
+  // `catch`: informational only, a malformed value is left out rather than failing the payment.
+  payment_method: z.catch(z.nullish(z.string()), undefined),
   unified_code: z.nullish(z.string()),
   unified_message: z.nullish(z.string()),
   next_action: z.nullish(z.looseObject({ type: z.string() })),

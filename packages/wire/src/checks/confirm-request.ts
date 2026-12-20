@@ -66,7 +66,7 @@ export type PaypalSdkCheck = Expect<
   CheckRequest<SpecData<"PayPalWalletData">, Variant<WalletTokenWire, "paypal_sdk">>
 >;
 
-// Each redirect method of the registry (`METHOD_ROWS`): the row's `skeleton` is typed against these wire unions, so a row
+// Each redirect method of the registry (`REDIRECT_ROWS`): the row's `skeleton` is typed against these wire unions, so a row
 // without a check here cannot exist.
 type SpecBankRedirect = SpecData<"BankRedirectData">;
 type WireBankRedirect = Wire<"bank_redirect">;

@@ -3,8 +3,12 @@ import { type ApiFailure, toOpError } from "../api/map-api-failure.js";
 import { type PaymentMethodList } from "../api/readers/payment-method-list.js";
 import { type PaymentsGateway } from "../api/payments-gateway.js";
 import { type PaymentUpdate } from "../api/readers/payment.js";
-import { findMethodRow, type MethodRow } from "../api/methods/registry.js";
-import type { WalletRow } from "../api/methods/wallet-registry.js";
+import {
+  CARD_ROW,
+  findRedirectRow,
+  type RedirectRow,
+  type WalletRow,
+} from "../api/methods/registry.js";
 import type { WalletToken } from "../api/requests/confirm/confirm-request-input.js";
 import { classifyPaymentStatus, isTerminalPaymentStatus } from "../domain/payment-status.js";
 import { type PaymentSummary } from "../domain/payment.js";
@@ -185,7 +189,6 @@ export async function runConfirm(
   const refusal = deps.gate.begin(kind);
   if (refusal !== undefined)
     return refusedConfirm(refusal, payment, messages, deps.lastConfirm.category);
-  deps.lastConfirm.category = chosen.category;
   logger.log("payment.confirm.started", {
     "openpurchase.payment_method.type": safe(chosen.type),
     trigger: wallet === undefined ? "headless" : "wallet",
@@ -220,6 +223,8 @@ export async function runConfirm(
 
     const refusal = await wallet?.beforeSend();
     if (refusal !== undefined) return refusal;
+    // Recorded only now that the request goes out: a refused or stopped-before-send confirm keeps the previous one.
+    deps.lastConfirm.category = chosen.category;
     let response = await gateway.confirmPayment(
       {
         method: collected.value,
@@ -282,9 +287,10 @@ export async function runConfirm(
       {
         paymentMethod: chosen.type,
         category: chosen.category,
+        kind:
+          chosen.kind === "method" || chosen.kind === "wallet" ? chosen.row.kind : CARD_ROW.kind,
         mandateType: mandateOf(list),
         values,
-        experience: wallet?.row.wireExperience,
       },
       { cardType: saved === undefined ? undefined : list.savedFunding.get(saved.id) },
     );
@@ -437,20 +443,20 @@ function refusedConfirm(
 type ChosenMethod =
   | {
       readonly kind: "newCard";
-      readonly category: "card";
-      readonly type: "card";
+      readonly category: typeof CARD_ROW.category;
+      readonly type: typeof CARD_ROW.type;
     }
   | {
       readonly kind: "savedCard";
-      readonly category: "card";
-      readonly type: "card";
+      readonly category: typeof CARD_ROW.category;
+      readonly type: typeof CARD_ROW.type;
       readonly selection: SavedMethodSelection;
     }
   | {
       readonly kind: "method";
       readonly category: string;
       readonly type: string;
-      readonly row: MethodRow;
+      readonly row: RedirectRow;
     }
   | {
       readonly kind: "wallet";
@@ -459,16 +465,16 @@ type ChosenMethod =
       readonly row: WalletRow;
     };
 
-const NEW_CARD = { kind: "newCard", category: "card", type: "card" } as const;
+const NEW_CARD = { kind: "newCard", category: CARD_ROW.category, type: CARD_ROW.type } as const;
 
 // Throws for a type the SDK does not confirm (a card and the registry's rows are the only ones).
 function chooseMethod(selection: ConfirmOptions["paymentMethod"]): ChosenMethod {
   if (selection === undefined) return NEW_CARD;
   if ("savedPaymentMethodId" in selection) {
-    return { kind: "savedCard", category: "card", type: "card", selection };
+    return { kind: "savedCard", category: CARD_ROW.category, type: CARD_ROW.type, selection };
   }
-  if (selection.category === "card" && selection.type === "card") return NEW_CARD;
-  const row = findMethodRow(selection.category, selection.type);
+  if (selection.category === CARD_ROW.category && selection.type === CARD_ROW.type) return NEW_CARD;
+  const row = findRedirectRow(selection.category, selection.type);
   if (row === undefined) {
     throw new IntegrationError(
       "unknown_payment_method",

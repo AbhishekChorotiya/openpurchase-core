@@ -102,7 +102,7 @@ export function createSheetBuilder({
         : await forms.compile({
             paymentMethod: adapter.row.type,
             category: adapter.row.category,
-            experience: adapter.row.wireExperience,
+            kind: adapter.row.kind,
             mandateType: mandateOf(list),
           });
     // E3 and E5 were requested again while the form compiled: this answer is for the old payment.

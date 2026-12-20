@@ -98,7 +98,7 @@ export function createSuperpositionFieldConfig(
     id: SUPERPOSITION_PROVIDER_ID,
     fieldsFor(request) {
       const pairs =
-        request.category === "card"
+        request.kind === "card"
           ? pairsFor(eligibility, request.cardNetworks, request.cardType)
           : selectMethodPairs(eligibility, request);
       const country = normalizeCountry(request.countryCandidate, countryEnum);

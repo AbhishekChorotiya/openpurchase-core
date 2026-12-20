@@ -2,7 +2,7 @@
 import { type PaymentMethodList } from "../api/readers/payment-method-list.js";
 import { type ConfirmMethodInput } from "../api/requests/confirm/confirm-request-input.js";
 import { toOpError } from "../api/map-api-failure.js";
-import type { MethodRow } from "../api/methods/registry.js";
+import type { RedirectRow } from "../api/methods/registry.js";
 import type { CardDetails } from "../domain/card/card-details.js";
 import type { OpError } from "../errors/op-error.js";
 import type { OpErrorCode } from "../errors/codes.js";
@@ -37,7 +37,7 @@ export async function collectNewCard(
 }
 
 // A registry method (a redirect method) has no secure input: nothing is collected from a frame.
-export function collectRegistryMethod(row: MethodRow): Result<ConfirmMethodInput> {
+export function collectRegistryMethod(row: RedirectRow): Result<ConfirmMethodInput> {
   return ok({ kind: "method", row });
 }
 

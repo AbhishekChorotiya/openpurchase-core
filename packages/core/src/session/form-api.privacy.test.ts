@@ -170,6 +170,7 @@ describe("privacy sentinels", () => {
     const compiled = await forms.compile({
       paymentMethod: "card",
       category: "card",
+      kind: "card",
       mandateType: "non_mandate",
       values: typedValues(),
     });

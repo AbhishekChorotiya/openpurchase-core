@@ -1,6 +1,7 @@
 // Shared contracts of the form engine (docs 24 and 28). Types only: no runtime code, no DOM, no wire imports.
 // The builder must not import `api` or a provider; `session/forms-engine.ts` adapts E1 and the provider to it.
 import type { CardFunding } from "../domain/card/card-funding.js";
+import type { ListedKind, MethodKind } from "../domain/payment.js";
 import type { Sensitive } from "../lib/brand.js";
 import type { SealedValue, SealedValues } from "./sealed.js";
 
@@ -133,10 +134,10 @@ export interface FormRequest {
   /** ISO 3166-1 alpha-2 as typed or prefilled; normalised by the engine. */
   readonly billingCountry?: Sensitive<string> | undefined;
   /**
-   * The wire experience of a wallet sheet. `(category, type)` alone cannot tell PayPal's redirect from its button, so the
-   * wallet row is chosen only when this names it; absent, the method is the registry's.
+   * What the method is: the registry row is looked up by it with `(category, type)`, because those alone cannot tell
+   * PayPal's redirect from its button. A listed method's kind comes from the payment list; `unsupported` has no form.
    */
-  readonly experience?: string | undefined;
+  readonly kind: ListedKind;
   /** `mandate` for setup and payment-and-save, else `non_mandate`. */
   readonly mandateType: "mandate" | "non_mandate";
   readonly values?: Sensitive<Readonly<Record<PlannedFieldId, string>>> | undefined;
@@ -196,6 +197,8 @@ export interface FieldConfigRequest {
   readonly paymentMethod: string;
   /** Backend `payment_method` of the method: with `paymentMethod` it is the registry key. */
   readonly category: string;
+  /** What the method is; `card` asks for the card's connectors, the others for the method's own. */
+  readonly kind: MethodKind;
   /** Backend `payment_experience` the SDK will run (the registry row's), when the method has one. */
   readonly experience: string | undefined;
   /** Bank codes the payment lists for the method (E1 `bank_names`); empty when it lists none. */

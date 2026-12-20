@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import recorded from "./recorded-write-paths.fixtures.json" with { type: "json" };
 import { fieldIdOfTarget, isAllowedWritePath, parseTarget } from "./write-path.js";
 
 const NO_EMAIL = { intentHasEmail: false };
@@ -130,5 +131,14 @@ describe("fieldIdOfTarget", () => {
       path: ["payment_method_data", "billing", "address", "line1"],
     });
     expect(root).not.toBe(nested);
+  });
+});
+
+// Public field ids (ADR-061): the ids below are what merchants receive and may not change without an ADR and a changeset.
+describe("public field ids of the recorded non-card write paths", () => {
+  it.each(Object.values(recorded))("$path keeps its id", ({ path, id }) => {
+    const target = parseTarget(path);
+    expect(target).toBeDefined();
+    expect(target && fieldIdOfTarget(target)).toBe(id);
   });
 });

@@ -3,8 +3,10 @@
 import type { PaymentMethodType } from "./saved-payment-method.js";
 
 /**
- * Stable id of a form field: the base name of the field in the payment's field config, such as
- * `billing.address.line1` or `email`. The set of ids is open: render unknown ids as text fields and do not hard-code the list.
+ * Stable id of a form field, such as `billing.address.line1` or `email`. It is derived from the place in the confirm
+ * body the field writes to, so it stays the same across releases and is the id to use in `fields` and `defaultValues`.
+ * A change to an id is a breaking change and is announced in the release notes. The set of ids is open: render
+ * unknown ids as text fields and do not hard-code the list.
  * @since 0.1.0
  */
 export type FieldId = string;

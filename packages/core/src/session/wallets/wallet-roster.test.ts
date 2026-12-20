@@ -2,7 +2,7 @@
 // entry readers) or checked here, so a wallet added to the roster fails until each place has it.
 import { describe, expect, expectTypeOf, it } from "vitest";
 
-import { findWalletRow } from "../../api/methods/wallet-registry.js";
+import { findWalletRow } from "../../api/methods/registry.js";
 import sample from "../../api/readers/session-tokens/session-tokens.fixtures.json" with { type: "json" };
 import {
   SESSION_TOKEN_WALLETS,

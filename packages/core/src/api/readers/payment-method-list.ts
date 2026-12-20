@@ -4,6 +4,7 @@ import * as z from "zod/mini";
 import type { SavedPaymentMethod } from "../../public/saved-payment-method.js";
 import {
   type AvailablePaymentMethod,
+  type ListedMethod,
   type PaymentExperience,
   type PaymentKind,
   type PaymentSummary,
@@ -15,6 +16,7 @@ import type {
   PaymentMethodListIntentDataWire,
   ResponsePaymentMethodsEnabledForClientWire,
 } from "../wire/client-payment-methods-list.js";
+import { CARD_ROW, listedKind } from "../methods/registry.js";
 import { readIntentPrefill, type SensitiveIntentPrefill } from "./intent-prefill.js";
 import { readSavedMethods, type SavedMethods } from "./saved-methods.js";
 import { readTimestamp } from "../timestamp.js";
@@ -56,7 +58,7 @@ export const paymentMethodListSchema: z.ZodMiniType<ClientPaymentMethodsListWire
 
 export interface PaymentMethodList {
   readonly payment: PaymentSummary;
-  readonly paymentMethods: readonly AvailablePaymentMethod[];
+  readonly paymentMethods: readonly ListedMethod[];
   readonly savedPaymentMethods: readonly SavedPaymentMethod[];
   // Engine-internal, never in the snapshot: what the confirm request needs but the public types hide.
   readonly savedFunding: SavedMethods["funding"];
@@ -119,7 +121,7 @@ function cardNetworksByType(
 ): Record<string, readonly string[]> {
   const byType = new Map<string, Set<string>>();
   for (const method of methods) {
-    if (method.payment_method !== "card") continue;
+    if (method.payment_method !== CARD_ROW.category) continue;
     const type = method.payment_method_type.toLowerCase();
     const networks = byType.get(type) ?? new Set<string>();
     for (const network of method.card_networks ?? []) networks.add(network);
@@ -194,8 +196,8 @@ const EXPERIENCE_VALUES = typedKeys(EXPERIENCES);
 function toAvailableMethod(
   method: ResponsePaymentMethodsEnabledForClientWire,
   report: ContractReporter,
-): AvailablePaymentMethod {
-  const isCard = method.payment_method === "card";
+): ListedMethod {
+  const kind = listedKind(method.payment_method, method.payment_method_type);
   const saveSupport = readEnum(method.customer_acceptance_support, SAVE_SUPPORT_VALUES, {
     location: "payment_methods_enabled.customer_acceptance_support",
     fallback: undefined,
@@ -211,8 +213,9 @@ function toAvailableMethod(
     return mapped === undefined ? [] : [mapped];
   });
   return {
-    type: isCard ? "card" : method.payment_method_type,
+    type: kind === "card" ? CARD_ROW.type : method.payment_method_type,
     category: method.payment_method,
+    kind,
     saveSupport: saveSupport === undefined ? "no" : SAVE_SUPPORT[saveSupport],
     experience,
     ...(method.card_networks && { cardNetworks: method.card_networks }),
@@ -221,9 +224,9 @@ function toAvailableMethod(
 }
 
 // `credit` and `debit` become one `card` entry with the networks of both.
-function mergeCardTypes(methods: readonly AvailablePaymentMethod[]): AvailablePaymentMethod[] {
-  const cards = methods.filter((method) => method.type === "card");
-  const others = methods.filter((method) => method.type !== "card");
+function mergeCardTypes(methods: readonly ListedMethod[]): ListedMethod[] {
+  const cards = methods.filter((method) => method.kind === "card");
+  const others = methods.filter((method) => method.kind !== "card");
   const [first] = cards;
   if (first === undefined) return others;
   const networks = new Set(cards.flatMap((card) => card.cardNetworks ?? []));

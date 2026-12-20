@@ -659,6 +659,34 @@ describe("runConfirm", () => {
       });
       expect(events).toEqual([{ type: "flow.start" }, { type: "flow.end", payment: BASE_PAYMENT }]);
     });
+
+    it("records the chosen category once the request is sent", async () => {
+      const update: PaymentUpdate = { status: "succeeded", amount: 1000, currency: "usd" };
+      const { gateway } = stubGateway({ confirmPayment: () => Promise.resolve(ok(update)) });
+      const { deps } = confirmDeps({
+        gateway,
+        secureInput: fakeSecureInput(ok(CARD)),
+        lastCategory: "bank_redirect",
+      });
+      await runConfirm(deps);
+      expect(deps.lastConfirm.category).toBe("card");
+    });
+
+    it("leaves the previous category when the confirm stops before the request is sent", async () => {
+      const collectError: OpError = {
+        type: "validation_error",
+        code: "card_number_incomplete",
+        message: "msg:card_number_incomplete",
+        isRetryable: false,
+      };
+      const { deps } = confirmDeps({
+        gateway: uncalledGateway(),
+        secureInput: fakeSecureInput(err(collectError)),
+        lastCategory: "bank_redirect",
+      });
+      await runConfirm(deps);
+      expect(deps.lastConfirm.category).toBe("bank_redirect");
+    });
   });
 
   describe("declines", () => {
@@ -697,6 +725,7 @@ describe("runConfirm", () => {
     const ideal = {
       type: "ideal",
       category: "bank_redirect",
+      kind: "redirect",
       saveSupport: "no",
       experience: ["redirect"],
     } as const;
@@ -1296,7 +1325,9 @@ describe("runConfirm", () => {
         saved: [savedCard()],
         list: {
           intent: { hasMandate: true, hasMandatePayment: true, isGuest: true },
-          paymentMethods: [{ type: "card", category: "card", saveSupport: "yes", experience: [] }],
+          paymentMethods: [
+            { type: "card", category: "card", kind: "card", saveSupport: "yes", experience: [] },
+          ],
         },
       });
       await runConfirm(deps, { paymentMethod: select });
@@ -1309,8 +1340,14 @@ describe("runConfirm", () => {
   describe("registry method", () => {
     const ideal = { category: "bank_redirect", type: "ideal" };
     const listed = [
-      { type: "ideal", category: "bank_redirect", saveSupport: "no", experience: ["redirect"] },
-      { type: "card", category: "card", saveSupport: "yes", experience: [] },
+      {
+        type: "ideal",
+        category: "bank_redirect",
+        kind: "redirect",
+        saveSupport: "no",
+        experience: ["redirect"],
+      },
+      { type: "card", category: "card", kind: "card", saveSupport: "yes", experience: [] },
     ] as const;
     const noReturnUrl: PaymentSummary = {
       id: "pay_123",
@@ -1412,6 +1449,9 @@ describe("runConfirm", () => {
         { category: "bank_redirect", type: "blik" },
         { category: "wallet", type: "ideal" },
         { category: "card", type: "ideal" },
+        // The card is `card/card` only: the reader folds credit and debit into it, a choice does not.
+        { category: "card", type: "credit" },
+        { category: "card", type: "debit" },
       ]) {
         const { deps, events } = confirmDeps({
           gateway: uncalledGateway(),

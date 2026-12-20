@@ -1,13 +1,15 @@
 import { describe, expect, it } from "vitest";
 
-import type { AvailablePaymentMethod } from "../domain/payment.js";
+import type { ListedMethod } from "../domain/payment.js";
+import { listedKind } from "../api/methods/registry.js";
 import type { SavedPaymentMethod } from "../public/saved-payment-method.js";
 import { deriveSessionEvents } from "./session-events.js";
 import type { SessionSnapshot } from "./snapshot.js";
 
-const method = (type: string, category: string): AvailablePaymentMethod => ({
+const method = (type: string, category: string): ListedMethod => ({
   type,
   category,
+  kind: listedKind(category, type),
   saveSupport: "no",
   experience: [],
 });

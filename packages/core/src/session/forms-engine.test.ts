@@ -94,6 +94,7 @@ function setup(
 const request = (over: Record<string, unknown> = {}) => ({
   paymentMethod: "card",
   category: "card",
+  kind: "card" as const,
   mandateType: "non_mandate" as const,
   ...over,
 });
@@ -109,7 +110,8 @@ describe("createFormsEngine", () => {
     expect(none.waits).toEqual([]);
 
     const wallet = setup();
-    expect(ids(await wallet.engine.compile(request({ paymentMethod: "paypal" })))).toEqual([]);
+    const paypal = { paymentMethod: "paypal", category: "wallet" };
+    expect(ids(await wallet.engine.compile(request({ ...paypal, kind: "redirect" })))).toEqual([]);
 
     for (const state of [
       { status: "pending" },
@@ -430,11 +432,12 @@ describe("createFormsEngine for a registry method", () => {
   const ideal = {
     type: "ideal",
     category: "bank_redirect",
+    kind: "redirect",
     banks: ["ing", "bunq"],
     saveSupport: "no",
     experience: ["redirect"],
   } as const;
-  const method = { paymentMethod: "ideal", category: "bank_redirect" };
+  const method = { paymentMethod: "ideal", category: "bank_redirect", kind: "redirect" };
 
   function recording(list: PaymentMethodList | undefined) {
     const requests: Parameters<FieldConfigProvider["fieldsFor"]>[0][] = [];
@@ -472,31 +475,63 @@ describe("createFormsEngine for a registry method", () => {
     });
   });
 
-  it("tells PayPal's redirect from its button by the experience the request names", async () => {
+  it("tells PayPal's redirect from its button by the kind the request names", async () => {
     const paypal = {
       type: "paypal",
       category: "wallet",
+      kind: "redirect",
       saveSupport: "no",
       experience: ["redirect", "sdk"],
     } as const;
     const { engine, requests } = recording(listOf({ paymentMethods: [paypal] }));
     const base = { paymentMethod: "paypal", category: "wallet" };
-    await engine.compile(request(base));
-    await engine.compile(request({ ...base, experience: "invoke_sdk_client" }));
-    await engine.compile(request({ ...base, experience: "redirect_to_url" }));
-    expect(requests.map(({ experience }) => experience)).toEqual([
-      "redirect_to_url",
-      "invoke_sdk_client",
-      "redirect_to_url",
+    await engine.compile(request({ ...base, kind: "redirect" }));
+    await engine.compile(request({ ...base, kind: "wallet" }));
+    expect(requests.map(({ kind, experience }) => [kind, experience])).toEqual([
+      ["redirect", "redirect_to_url"],
+      ["wallet", "invoke_sdk_client"],
     ]);
     // Both rows are the field config's `Wallet` / `Paypal`.
     expect(requests[1]?.dimensions).toEqual(requests[0]?.dimensions);
   });
 
+  it("compiles a wallet listed as a wallet, so its form is not empty", async () => {
+    const googlePay = {
+      type: "google_pay",
+      category: "wallet",
+      kind: "wallet",
+      saveSupport: "no",
+      experience: ["sdk"],
+    } as const;
+    const { engine, requests } = recording(listOf({ paymentMethods: [googlePay] }));
+    await engine.compile(
+      request({ paymentMethod: "google_pay", category: "wallet", kind: "wallet" }),
+    );
+    expect(requests).toMatchObject([
+      {
+        kind: "wallet",
+        experience: "invoke_sdk_client",
+        dimensions: { paymentMethod: "Wallet", paymentMethodType: "GooglePay" },
+      },
+    ]);
+  });
+
+  it("looks a row up in the table of its kind only, never by the name alone", async () => {
+    const { engine, requests } = recording(listOf({ paymentMethods: [ideal] }));
+    for (const kind of ["wallet", "unsupported"])
+      await engine.compile(request({ ...method, kind }));
+    expect(requests).toEqual([]);
+  });
+
   it("asks the card with no dimensions and no banks", async () => {
     const { engine, requests } = recording(listOf({ paymentMethods: [ideal] }));
     await engine.compile(request());
-    expect(requests[0]).toMatchObject({ category: "card", dimensions: undefined, banks: [] });
+    expect(requests[0]).toMatchObject({
+      category: "card",
+      kind: "card",
+      dimensions: undefined,
+      banks: [],
+    });
   });
 
   it("gives an empty form, without asking E2, for a method the list lacks or the registry does not hold", async () => {
@@ -504,11 +539,13 @@ describe("createFormsEngine for a registry method", () => {
     expect(ids(await unlisted.engine.compile(request(method)))).toEqual([]);
     const unknown = recording(listOf({ paymentMethods: [{ ...ideal, type: "blik" }] }));
     const compiled = await unknown.engine.compile(
-      request({ paymentMethod: "blik", category: "bank_redirect" }),
+      request({ paymentMethod: "blik", category: "bank_redirect", kind: "redirect" }),
     );
     expect(compiled.schema.requiresCardFields).toBe(false);
     // Another category's row of the same type name is not the method either.
-    await unlisted.engine.compile(request({ paymentMethod: "ideal", category: "wallet" }));
+    await unlisted.engine.compile(
+      request({ paymentMethod: "ideal", category: "wallet", kind: "redirect" }),
+    );
     expect([...unlisted.requests, ...unknown.requests]).toEqual([]);
   });
 

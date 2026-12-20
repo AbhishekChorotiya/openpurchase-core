@@ -117,6 +117,8 @@ describe("createSessionEngine", () => {
     expect(snapshot.state).toBe("ready");
     expect(snapshot.payment.status).toBe("requires_payment_method");
     expect(snapshot.paymentMethods).toHaveLength(1);
+    // The controller reads the kind the reader gave each method; the host link strips it.
+    expect(snapshot.paymentMethods[0]?.kind).toBe("card");
 
     const request = requests[0];
     expect(request?.method).toBe("GET");

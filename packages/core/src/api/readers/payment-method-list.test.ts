@@ -90,6 +90,7 @@ describe("readPaymentMethodList", () => {
       {
         type: "card",
         category: "card",
+        kind: "card",
         saveSupport: "some-connectors",
         experience: [],
         cardNetworks: ["Visa", "Mastercard"],
@@ -97,10 +98,51 @@ describe("readPaymentMethodList", () => {
       {
         type: "apple_pay",
         category: "wallet",
+        kind: "wallet",
         saveSupport: "no",
         experience: ["sdk"],
       },
     ]);
+  });
+
+  it("sets each method's kind from the registry: PayPal lists as a redirect, the rest of the unknown as unsupported", () => {
+    const method = (category: string, type: string) =>
+      card({
+        payment_method: category,
+        payment_method_type: type,
+        customer_acceptance_support: "unsupported",
+      });
+    const { list } = read({
+      payment_methods_enabled: [
+        method("bank_redirect", "ideal"),
+        method("wallet", "paypal"),
+        method("wallet", "google_pay"),
+        method("bank_debit", "sepa"),
+        method("bank_redirect", "klarna"),
+      ],
+      intent_data: intent(),
+    });
+    expect(list?.paymentMethods.map(({ type, kind }) => [type, kind])).toEqual([
+      ["ideal", "redirect"],
+      ["paypal", "redirect"],
+      ["google_pay", "wallet"],
+      ["sepa", "unsupported"],
+      ["klarna", "unsupported"],
+    ]);
+  });
+
+  it("calls any entry of the card category the card, whatever its type or casing, with its networks", () => {
+    const { list } = read({
+      payment_methods_enabled: [
+        card({ payment_method_type: "Credit", card_networks: ["Visa"] }),
+        card({ payment_method_type: "prepaid", card_networks: ["Mastercard"] }),
+      ],
+      intent_data: intent(),
+    });
+    expect(list?.paymentMethods).toMatchObject([
+      { type: "card", kind: "card", cardNetworks: ["Visa", "Mastercard"] },
+    ]);
+    expect(list?.cardNetworksByType).toEqual({ credit: ["Visa"], prepaid: ["Mastercard"] });
   });
 
   it("falls back to processing for an unknown status and reports it", () => {

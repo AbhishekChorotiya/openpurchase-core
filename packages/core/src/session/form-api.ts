@@ -1,12 +1,14 @@
 // The headless form calls of the session engine: the schema a merchant renders and the check of its values (doc 24 §9).
 // They reuse the forms engine's compile, so a call makes no E1 or E2 request of its own.
 // SECURITY: values and the country are sealed as soon as they enter; schema and errors hold ids, codes and labels only.
+import { CARD_ROW } from "../api/methods/registry.js";
 import type { PaymentMethodList } from "../api/readers/payment-method-list.js";
 import { IntegrationError } from "../errors/integration-error.js";
 import { projectDefaults } from "../forms/patch.js";
 import { type CompiledForm, type PlannedFieldId, type FieldScope } from "../forms/types.js";
 import { validateForm } from "../forms/validate.js";
 import type { CardFunding } from "../domain/card/card-funding.js";
+import type { ListedKind } from "../domain/payment.js";
 import { markSensitive, type Sensitive } from "../lib/brand.js";
 import type { SessionState } from "../public/payment-session.js";
 import { type Logger } from "../telemetry/logger.js";
@@ -93,13 +95,12 @@ const MODE_SCOPES: Record<FormProjectionRequest["mode"], ReadonlySet<FieldScope>
   method: new Set<FieldScope>(["billing", "shipping", "other"]),
 };
 
-/** A method's registry key. */
+/** A method's registry key and what the list says it is. */
 interface MethodKey {
   readonly category: string;
   readonly type: string;
+  readonly kind: ListedKind;
 }
-
-const CARD: MethodKey = { category: "card", type: "card" };
 
 const COUNTRY_CODE = /^[A-Za-z]{2}$/u;
 
@@ -143,10 +144,10 @@ export function createFormApi(deps: FormApiDeps): FormApi {
     return {
       list,
       cardType:
-        savedId === undefined || listed.type !== "card"
+        savedId === undefined || listed.kind !== "card"
           ? undefined
           : list.savedFunding.get(savedId),
-      method: { category: listed.category, type: listed.type },
+      method: { category: listed.category, type: listed.type, kind: listed.kind },
     };
   };
 
@@ -177,6 +178,7 @@ export function createFormApi(deps: FormApiDeps): FormApi {
         {
           paymentMethod: method.type,
           category: method.category,
+          kind: method.kind,
           mandateType: mandateOf(found.list),
           billingCountry: country === undefined ? undefined : markSensitive(country),
         },
@@ -199,17 +201,20 @@ export function createFormApi(deps: FormApiDeps): FormApi {
       const { country } = request;
       const list = hasEnded() ? undefined : getList();
       // The address element's form is the card's; a method form is the registered method's.
-      const method: MethodKey =
-        request.mode === "method" ? { category: request.category, type: request.type } : CARD;
+      const key =
+        request.mode === "method"
+          ? { category: request.category, type: request.type }
+          : { category: CARD_ROW.category, type: CARD_ROW.type };
       let projection: FormProjection = {
-        schema: emptySchema(method.type),
+        schema: emptySchema(key.type),
         defaults: markSensitive({}),
       };
       let isIgnored = false;
-      const isListed = list?.paymentMethods.some(
-        (listed) => listed.type === method.type && listed.category === method.category,
+      const listed = list?.paymentMethods.find(
+        (entry) => entry.type === key.type && entry.category === key.category,
       );
-      if (list !== undefined && isListed === true) {
+      if (list !== undefined && listed !== undefined) {
+        const method: MethodKey = { ...key, kind: listed.kind };
         const override = country !== undefined && COUNTRY_CODE.test(country) ? country : undefined;
         const { compiled, isOverrideIgnored } = await compileWithCountry(
           { list, cardType: undefined },
@@ -285,6 +290,7 @@ export function createFormApi(deps: FormApiDeps): FormApi {
         {
           paymentMethod: found.method.type,
           category: found.method.category,
+          kind: found.method.kind,
           mandateType: mandateOf(found.list),
           values,
         },
@@ -314,7 +320,7 @@ function emptySchema(paymentMethodType: string): FormApiSchema {
   return {
     version: 1,
     paymentMethodType,
-    requiresCardFields: paymentMethodType === "card",
+    requiresCardFields: paymentMethodType === CARD_ROW.type,
     complete: true,
     fields: [],
   };

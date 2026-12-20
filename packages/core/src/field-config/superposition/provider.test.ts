@@ -37,6 +37,7 @@ function source(conditions: Record<string, unknown>[]): SuperpositionConfigSourc
 const request = {
   paymentMethod: "card",
   category: "card",
+  kind: "card",
   experience: undefined,
   banks: [],
   dimensions: undefined,
@@ -87,6 +88,7 @@ describe("createSuperpositionFieldConfig for a registry method", () => {
   const eps = {
     paymentMethod: "eps",
     category: "bank_redirect",
+    kind: "redirect",
     experience: "redirect_to_url",
     banks: ["bank_austria", "erste_bank_und_sparkassen"],
     dimensions: { paymentMethod: "BankRedirect", paymentMethodType: "Eps" },

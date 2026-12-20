@@ -1,4 +1,5 @@
 // Confirm request contributor: the fields every confirm sends.
+import { CARD_ROW } from "../../../methods/registry.js";
 import type { PaymentsConfirmRequestWire } from "../../../wire/payments.js";
 import {
   type ConfirmMethodInput,
@@ -54,7 +55,7 @@ export const baseContributor: ConfirmContributor = {
       PaymentsConfirmRequestWire,
       "payment_method" | "payment_method_type" | "return_url" | "browser_info"
     > = {
-      payment_method: rowOf(method)?.category ?? "card",
+      payment_method: (rowOf(method) ?? CARD_ROW).category,
       ...(returnUrl !== undefined && { return_url: returnUrl }),
       browser_info: toBrowserInformation(browserInfo, locale),
       ...readMethodType(method),

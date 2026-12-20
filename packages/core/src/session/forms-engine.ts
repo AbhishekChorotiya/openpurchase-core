@@ -5,8 +5,7 @@
 // the session; only counts, field ids, rule ids and kinds are logged (doc 09).
 import type { PaymentMethodList } from "../api/readers/payment-method-list.js";
 import type { SdkConfig } from "../api/readers/sdk-config.js";
-import { findMethodRow } from "../api/methods/registry.js";
-import { findWalletRow } from "../api/methods/wallet-registry.js";
+import { findRedirectRow, findWalletRow } from "../api/methods/registry.js";
 import {
   type CardNetworksByType,
   type CompiledForm,
@@ -23,6 +22,7 @@ import { planForm } from "../forms/plan.js";
 import { createSuperpositionFieldConfig } from "../field-config/superposition/provider.js";
 import { mandateType } from "../field-config/superposition/dimensions.js";
 import type { CardFunding } from "../domain/card/card-funding.js";
+import type { MethodKind } from "../domain/payment.js";
 import type { Sensitive } from "../lib/brand.js";
 import type { ClockPort } from "../ports/clock.js";
 import { type Logger } from "../telemetry/logger.js";
@@ -134,6 +134,7 @@ export function createFormsEngine(deps: FormsEngineDeps): FormsEngine {
     const result = provider.fieldsFor({
       paymentMethod: request.paymentMethod,
       category: request.category,
+      kind: method.kind,
       experience: method.experience,
       banks: method.banks,
       dimensions: method.dimensions,
@@ -149,7 +150,7 @@ export function createFormsEngine(deps: FormsEngineDeps): FormsEngine {
     const compiled = planForm({
       specs: result.specs,
       paymentMethodType: request.paymentMethod,
-      requiresCardFields: isCard(request),
+      requiresCardFields: request.kind === "card",
       prefill,
       values: request.values,
       dependsOnCountry: COUNTRY_FIELD,
@@ -180,17 +181,15 @@ function emptyForm(request: FormRequest): CompiledForm {
   return planForm({
     specs: [],
     paymentMethodType: request.paymentMethod,
-    requiresCardFields: isCard(request),
+    requiresCardFields: request.kind === "card",
     prefill: { get: () => undefined, has: () => false },
     intentHasEmail: false,
     diagnostics: zeroDiagnostics(),
   });
 }
 
-const isCard = (request: FormRequest): boolean =>
-  request.category === "card" && request.paymentMethod === "card";
-
 interface ResolvedMethod {
+  readonly kind: MethodKind;
   readonly dimensions: MethodDimensions | undefined;
   /** The wire `payment_experience` the SDK runs for the method. */
   readonly experience: string | undefined;
@@ -200,17 +199,20 @@ interface ResolvedMethod {
 // The registry row of a method that the list offers (its banks come from the list); none for a method the SDK or the
 // session does not know, whose form is empty. The card has no row: it needs no dimensions.
 function resolveMethod(request: FormRequest, list: PaymentMethodList): ResolvedMethod | undefined {
-  if (isCard(request)) return { dimensions: undefined, experience: undefined, banks: [] };
-  const walletRow = findWalletRow(request.category, request.paymentMethod);
+  const { kind, category, paymentMethod } = request;
+  if (kind === "card") return { kind, dimensions: undefined, experience: undefined, banks: [] };
   const row =
-    request.experience !== undefined && walletRow?.wireExperience === request.experience
-      ? walletRow
-      : (findMethodRow(request.category, request.paymentMethod) ?? walletRow);
+    kind === "redirect"
+      ? findRedirectRow(category, paymentMethod)
+      : kind === "wallet"
+        ? findWalletRow(category, paymentMethod)
+        : undefined;
   const listed = list.paymentMethods.find(
-    (method) => method.category === request.category && method.type === request.paymentMethod,
+    (method) => method.category === category && method.type === paymentMethod,
   );
   if (row === undefined || listed === undefined) return undefined;
   return {
+    kind: row.kind,
     dimensions: row.dimensions,
     experience: row.wireExperience,
     banks: listed.banks ?? [],

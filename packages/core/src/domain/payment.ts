@@ -43,3 +43,14 @@ export interface AvailablePaymentMethod {
   /** How the method completes. */
   readonly experience: readonly PaymentExperience[];
 }
+
+/** What the SDK does with a method: `card` takes card fields (or a saved card), `redirect` leaves the page, `wallet` runs a wallet sheet. */
+export type MethodKind = "card" | "redirect" | "wallet";
+
+/** A listed method's kind; `unsupported` is a method the SDK has no flow for. */
+export type ListedKind = MethodKind | "unsupported";
+
+/** A listed method with the kind the reader gave it. Internal: the public `AvailablePaymentMethod` has no `kind`. */
+export interface ListedMethod extends AvailablePaymentMethod {
+  readonly kind: ListedKind;
+}

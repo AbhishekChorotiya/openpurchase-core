@@ -1,7 +1,7 @@
 // Tests for the wallet adapter table: each wallet's plan, gate, authorization and answers, read from the table the shared flow reads.
 import { describe, expect, it } from "vitest";
 
-import { APPLE_PAY_ROW, GOOGLE_PAY_ROW, PAYPAL_ROW } from "../../api/methods/wallet-registry.js";
+import { APPLE_PAY_ROW, GOOGLE_PAY_ROW, PAYPAL_ROW } from "../../api/methods/registry.js";
 import { toOpError } from "../../api/map-api-failure.js";
 import type { PaymentSummary } from "../../domain/payment.js";
 import { markSensitive, revealSensitive } from "../../lib/brand.js";

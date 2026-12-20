@@ -10,7 +10,7 @@ import {
 } from "../requests/confirm/build-confirm-request.js";
 import type { ConfirmContributor } from "../requests/confirm/contributors/contributor.js";
 import type { ConfirmRequestInput } from "../requests/confirm/confirm-request-input.js";
-import { findMethodRow, METHOD_ROWS, type MethodRow } from "./registry.js";
+import { findRedirectRow, REDIRECT_ROWS, type RedirectRow } from "./registry.js";
 
 // 2026-12-15T00:00:00Z
 const NOW = 1_797_292_800_000;
@@ -93,7 +93,7 @@ const BILLING_WRITES = [
 ];
 
 function build(
-  row: MethodRow,
+  row: RedirectRow,
   over: Partial<ConfirmRequestInput> = {},
 ): PaymentsConfirmRequestWire {
   return buildConfirmRequest(
@@ -122,8 +122,8 @@ function withContributor(extra: ConfirmContributor, run: () => void): void {
   }
 }
 
-function rowOf(type: string): MethodRow {
-  const row = findMethodRow("bank_redirect", type);
+function rowOf(type: string): RedirectRow {
+  const row = findRedirectRow("bank_redirect", type);
   if (row === undefined) throw new Error(`no row for ${type}`);
   return row;
 }
@@ -132,10 +132,10 @@ const IDEAL = rowOf("ideal");
 
 describe("the confirm body of every registry row", () => {
   it("has a sample for each row and no other", () => {
-    expect(Object.keys(SAMPLES)).toEqual(METHOD_ROWS.map((row) => row.type));
+    expect(Object.keys(SAMPLES)).toEqual(REDIRECT_ROWS.map((row) => row.type));
   });
 
-  it.each(METHOD_ROWS.map((row) => [`${row.category}/${row.type}`, row] as const))(
+  it.each(REDIRECT_ROWS.map((row) => [`${row.category}/${row.type}`, row] as const))(
     "%s",
     (name, row) => {
       const sample = SAMPLES[row.type];
@@ -154,7 +154,7 @@ describe("the confirm body of every registry row", () => {
   );
 
   it("is the bare skeleton when nothing was collected", () => {
-    for (const row of METHOD_ROWS) {
+    for (const row of REDIRECT_ROWS) {
       expect(build(row).payment_method_data).toEqual(row.skeleton);
     }
   });
@@ -168,7 +168,7 @@ describe("the confirm body of every registry row", () => {
   });
 
   it("sends no acceptance for a method, even on a mandate payment or a ticked save", () => {
-    for (const row of METHOD_ROWS) {
+    for (const row of REDIRECT_ROWS) {
       const intent = { hasMandate: true, hasMandatePayment: true, isGuest: false };
       const body = build(row, { intent });
       expect(body).not.toHaveProperty("customer_acceptance");
@@ -266,10 +266,10 @@ describe("the deep merge", () => {
   });
 });
 
-describe("findMethodRow", () => {
+describe("findRedirectRow", () => {
   it("finds a row by category and type, never by type alone", () => {
-    expect(findMethodRow("pay_later", "klarna")?.variant).toBe("klarna_redirect");
-    expect(findMethodRow("wallet", "klarna")).toBeUndefined();
-    expect(findMethodRow("card", "card")).toBeUndefined();
+    expect(findRedirectRow("pay_later", "klarna")?.variant).toBe("klarna_redirect");
+    expect(findRedirectRow("wallet", "klarna")).toBeUndefined();
+    expect(findRedirectRow("card", "card")).toBeUndefined();
   });
 });

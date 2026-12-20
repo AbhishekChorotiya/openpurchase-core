@@ -1,0 +1,282 @@
+{
+  "bank_debit.ach_bank_debit.account_number": {
+    "path": "payment_method_data.bank_debit.ach_bank_debit.account_number",
+    "id": "bank_debit.ach_bank_debit.account_number"
+  },
+  "bank_debit.ach_bank_debit.bank_account_holder_name": {
+    "path": "payment_method_data.bank_debit.ach_bank_debit.bank_account_holder_name",
+    "id": "bank_debit.ach_bank_debit.bank_account_holder_name"
+  },
+  "bank_debit.ach_bank_debit.bank_type": {
+    "path": "payment_method_data.bank_debit.ach_bank_debit.bank_type",
+    "id": "bank_debit.ach_bank_debit.bank_type"
+  },
+  "bank_debit.ach_bank_debit.routing_number": {
+    "path": "payment_method_data.bank_debit.ach_bank_debit.routing_number",
+    "id": "bank_debit.ach_bank_debit.routing_number"
+  },
+  "bank_debit.bacs_bank_debit.account_number": {
+    "path": "payment_method_data.bank_debit.bacs_bank_debit.account_number",
+    "id": "bank_debit.bacs_bank_debit.account_number"
+  },
+  "bank_debit.bacs_bank_debit.sort_code": {
+    "path": "payment_method_data.bank_debit.bacs_bank_debit.sort_code",
+    "id": "bank_debit.bacs_bank_debit.sort_code"
+  },
+  "bank_debit.becs_bank_debit.account_number": {
+    "path": "payment_method_data.bank_debit.becs_bank_debit.account_number",
+    "id": "bank_debit.becs_bank_debit.account_number"
+  },
+  "bank_debit.becs_bank_debit.bsb_number": {
+    "path": "payment_method_data.bank_debit.becs_bank_debit.bsb_number",
+    "id": "bank_debit.becs_bank_debit.bsb_number"
+  },
+  "bank_debit.becs_bank_debit.sort_code": {
+    "path": "payment_method_data.bank_debit.becs_bank_debit.sort_code",
+    "id": "bank_debit.becs_bank_debit.sort_code"
+  },
+  "bank_debit.eft_debit_order.account_number": {
+    "path": "payment_method_data.bank_debit.eft_debit_order.account_number",
+    "id": "bank_debit.eft_debit_order.account_number"
+  },
+  "bank_debit.eft_debit_order.bank_account_holder_name": {
+    "path": "payment_method_data.bank_debit.eft_debit_order.bank_account_holder_name",
+    "id": "bank_debit.eft_debit_order.bank_account_holder_name"
+  },
+  "bank_debit.eft_debit_order.bank_name": {
+    "path": "payment_method_data.bank_debit.eft_debit_order.bank_name",
+    "id": "bank_debit.eft_debit_order.bank_name"
+  },
+  "bank_debit.eft_debit_order.bank_type": {
+    "path": "payment_method_data.bank_debit.eft_debit_order.bank_type",
+    "id": "bank_debit.eft_debit_order.bank_type"
+  },
+  "bank_debit.sepa_bank_debit.iban": {
+    "path": "payment_method_data.bank_debit.sepa_bank_debit.iban",
+    "id": "bank_debit.sepa_bank_debit.iban"
+  },
+  "bank_redirect.bancontact_card.card_exp_month": {
+    "path": "payment_method_data.bank_redirect.bancontact_card.card_exp_month",
+    "id": "bank_redirect.bancontact_card.card_exp_month"
+  },
+  "bank_redirect.bancontact_card.card_exp_year": {
+    "path": "payment_method_data.bank_redirect.bancontact_card.card_exp_year",
+    "id": "bank_redirect.bancontact_card.card_exp_year"
+  },
+  "bank_redirect.bancontact_card.card_number": {
+    "path": "payment_method_data.bank_redirect.bancontact_card.card_number",
+    "id": "bank_redirect.bancontact_card.card_number"
+  },
+  "bank_redirect.blik.blik_code": {
+    "path": "payment_method_data.bank_redirect.blik.blik_code",
+    "id": "bank_redirect.blik.blik_code"
+  },
+  "bank_redirect.eps.bank_name": {
+    "path": "payment_method_data.bank_redirect.eps.bank_name",
+    "id": "bank_redirect.eps.bank_name"
+  },
+  "bank_redirect.ideal.bank_name": {
+    "path": "payment_method_data.bank_redirect.ideal.bank_name",
+    "id": "bank_redirect.ideal.bank_name"
+  },
+  "bank_redirect.online_banking_czech_republic.issuer": {
+    "path": "payment_method_data.bank_redirect.online_banking_czech_republic.issuer",
+    "id": "bank_redirect.online_banking_czech_republic.issuer"
+  },
+  "bank_redirect.online_banking_fpx.issuer": {
+    "path": "payment_method_data.bank_redirect.online_banking_fpx.issuer",
+    "id": "bank_redirect.online_banking_fpx.issuer"
+  },
+  "bank_redirect.online_banking_poland.issuer": {
+    "path": "payment_method_data.bank_redirect.online_banking_poland.issuer",
+    "id": "bank_redirect.online_banking_poland.issuer"
+  },
+  "bank_redirect.online_banking_slovakia.issuer": {
+    "path": "payment_method_data.bank_redirect.online_banking_slovakia.issuer",
+    "id": "bank_redirect.online_banking_slovakia.issuer"
+  },
+  "bank_redirect.online_banking_thailand.issuer": {
+    "path": "payment_method_data.bank_redirect.online_banking_thailand.issuer",
+    "id": "bank_redirect.online_banking_thailand.issuer"
+  },
+  "bank_redirect.open_banking_czech_republic.issuer": {
+    "path": "payment_method_data.bank_redirect.open_banking_czech_republic.issuer",
+    "id": "bank_redirect.open_banking_czech_republic.issuer"
+  },
+  "bank_redirect.open_banking_fpx.issuer": {
+    "path": "payment_method_data.bank_redirect.open_banking_fpx.issuer",
+    "id": "bank_redirect.open_banking_fpx.issuer"
+  },
+  "bank_redirect.open_banking_slovakia.issuer": {
+    "path": "payment_method_data.bank_redirect.open_banking_slovakia.issuer",
+    "id": "bank_redirect.open_banking_slovakia.issuer"
+  },
+  "bank_redirect.open_banking_thailand.issuer": {
+    "path": "payment_method_data.bank_redirect.open_banking_thailand.issuer",
+    "id": "bank_redirect.open_banking_thailand.issuer"
+  },
+  "bank_redirect.open_banking_uk.issuer": {
+    "path": "payment_method_data.bank_redirect.open_banking_uk.issuer",
+    "id": "bank_redirect.open_banking_uk.issuer"
+  },
+  "bank_transfer.pix.pix_key": {
+    "path": "payment_method_data.bank_transfer.pix.pix_key",
+    "id": "bank_transfer.pix.pix_key"
+  },
+  "bank_transfer.pix.source_bank_account_id": {
+    "path": "payment_method_data.bank_transfer.pix.source_bank_account_id",
+    "id": "bank_transfer.pix.source_bank_account_id"
+  },
+  "bank_transfer.pix_automatico_push.account_number": {
+    "path": "payment_method_data.bank_transfer.pix_automatico_push.account_number",
+    "id": "bank_transfer.pix_automatico_push.account_number"
+  },
+  "bank_transfer.pix_automatico_push.bank_identifier": {
+    "path": "payment_method_data.bank_transfer.pix_automatico_push.bank_identifier",
+    "id": "bank_transfer.pix_automatico_push.bank_identifier"
+  },
+  "bank_transfer.pix_automatico_push.branch_code": {
+    "path": "payment_method_data.bank_transfer.pix_automatico_push.branch_code",
+    "id": "bank_transfer.pix_automatico_push.branch_code"
+  },
+  "bank_transfer.pix_emv.pix_key": {
+    "path": "payment_method_data.bank_transfer.pix_emv.pix_key",
+    "id": "bank_transfer.pix_emv.pix_key"
+  },
+  "bank_transfer.pix_emv.source_bank_account_id": {
+    "path": "payment_method_data.bank_transfer.pix_emv.source_bank_account_id",
+    "id": "bank_transfer.pix_emv.source_bank_account_id"
+  },
+  "bank_transfer.pix_qr.pix_key": {
+    "path": "payment_method_data.bank_transfer.pix_qr.pix_key",
+    "id": "bank_transfer.pix_qr.pix_key"
+  },
+  "bank_transfer.pix_qr.source_bank_account_id": {
+    "path": "payment_method_data.bank_transfer.pix_qr.source_bank_account_id",
+    "id": "bank_transfer.pix_qr.source_bank_account_id"
+  },
+  "billing.address.city": {
+    "path": "payment_method_data.billing.address.city",
+    "id": "billing.address.city"
+  },
+  "billing.address.country": {
+    "path": "payment_method_data.billing.address.country",
+    "id": "billing.address.country"
+  },
+  "billing.address.first_name": {
+    "path": "payment_method_data.billing.address.first_name",
+    "id": "billing.address.first_name"
+  },
+  "billing.address.last_name": {
+    "path": "payment_method_data.billing.address.last_name",
+    "id": "billing.address.last_name"
+  },
+  "billing.address.line1": {
+    "path": "payment_method_data.billing.address.line1",
+    "id": "billing.address.line1"
+  },
+  "billing.address.line2": {
+    "path": "payment_method_data.billing.address.line2",
+    "id": "billing.address.line2"
+  },
+  "billing.address.state": {
+    "path": "payment_method_data.billing.address.state",
+    "id": "billing.address.state"
+  },
+  "billing.address.zip": {
+    "path": "payment_method_data.billing.address.zip",
+    "id": "billing.address.zip"
+  },
+  "billing.email": { "path": "payment_method_data.billing.email", "id": "billing.email" },
+  "billing.phone.country_code": {
+    "path": "payment_method_data.billing.phone.country_code",
+    "id": "billing.phone.country_code"
+  },
+  "billing.phone.number": {
+    "path": "payment_method_data.billing.phone.number",
+    "id": "billing.phone.number"
+  },
+  "crypto.network": { "path": "payment_method_data.crypto.network", "id": "crypto.network" },
+  "crypto.pay_currency": {
+    "path": "payment_method_data.crypto.pay_currency",
+    "id": "crypto.pay_currency"
+  },
+  "customer.date_of_birth": { "path": "customer.date_of_birth", "id": "customer.date_of_birth" },
+  "customer.document_details.document_number": {
+    "path": "customer.document_details.document_number",
+    "id": "customer.document_details.document_number"
+  },
+  "customer.document_details.document_type": {
+    "path": "customer.document_details.document_type",
+    "id": "customer.document_details.document_type"
+  },
+  "description": { "path": "description", "id": "description" },
+  "email": { "path": "email", "id": "email" },
+  "gift_card.cvc": {
+    "path": "payment_method_data.gift_card.givex.cvc",
+    "id": "gift_card.givex.cvc"
+  },
+  "gift_card.givex.cvc": {
+    "path": "payment_method_data.gift_card.givex.cvc",
+    "id": "gift_card.givex.cvc"
+  },
+  "gift_card.givex.number": {
+    "path": "payment_method_data.gift_card.givex.number",
+    "id": "gift_card.givex.number"
+  },
+  "gift_card.number": {
+    "path": "payment_method_data.gift_card.givex.number",
+    "id": "gift_card.givex.number"
+  },
+  "mobile_payment.direct_carrier_billing.client_uid": {
+    "path": "payment_method_data.mobile_payment.direct_carrier_billing.client_uid",
+    "id": "mobile_payment.direct_carrier_billing.client_uid"
+  },
+  "mobile_payment.direct_carrier_billing.msisdn": {
+    "path": "payment_method_data.mobile_payment.direct_carrier_billing.msisdn",
+    "id": "mobile_payment.direct_carrier_billing.msisdn"
+  },
+  "order_details.0.product_name": {
+    "path": "order_details.0.product_name",
+    "id": "order_details.0.product_name"
+  },
+  "shipping.address.city": { "path": "shipping.address.city", "id": "shipping.address.city" },
+  "shipping.address.country": {
+    "path": "shipping.address.country",
+    "id": "shipping.address.country"
+  },
+  "shipping.address.first_name": {
+    "path": "shipping.address.first_name",
+    "id": "shipping.address.first_name"
+  },
+  "shipping.address.last_name": {
+    "path": "shipping.address.last_name",
+    "id": "shipping.address.last_name"
+  },
+  "shipping.address.line1": { "path": "shipping.address.line1", "id": "shipping.address.line1" },
+  "shipping.address.line2": { "path": "shipping.address.line2", "id": "shipping.address.line2" },
+  "shipping.address.state": { "path": "shipping.address.state", "id": "shipping.address.state" },
+  "shipping.address.zip": { "path": "shipping.address.zip", "id": "shipping.address.zip" },
+  "shipping.email": { "path": "shipping.email", "id": "shipping.email" },
+  "shipping.phone.country_code": {
+    "path": "shipping.phone.country_code",
+    "id": "shipping.phone.country_code"
+  },
+  "shipping.phone.number": { "path": "shipping.phone.number", "id": "shipping.phone.number" },
+  "upi.upi_collect.vpa_id": {
+    "path": "payment_method_data.upi.upi_collect.vpa_id",
+    "id": "upi.upi_collect.vpa_id"
+  },
+  "voucher.boleto.social_security_number": {
+    "path": "payment_method_data.voucher.boleto.social_security_number",
+    "id": "voucher.boleto.social_security_number"
+  },
+  "wallet.mifinity.date_of_birth": {
+    "path": "payment_method_data.wallet.mifinity.date_of_birth",
+    "id": "wallet.mifinity.date_of_birth"
+  },
+  "wallet.mifinity.language_preference": {
+    "path": "payment_method_data.wallet.mifinity.language_preference",
+    "id": "wallet.mifinity.language_preference"
+  }
+}

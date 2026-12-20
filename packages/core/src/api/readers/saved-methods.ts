@@ -7,6 +7,7 @@ import type { CardBrand } from "../../domain/card/card-brand.js";
 import { CARD_FUNDING, type CardFunding } from "../../domain/card/card-funding.js";
 import type { SavedPaymentMethod } from "../../public/saved-payment-method.js";
 import type { CustomerPaymentMethodForClientWire } from "../wire/client-payment-methods-list.js";
+import { CARD_ROW } from "../methods/registry.js";
 import { readTimestamp } from "../timestamp.js";
 import { type ContractReporter, readEnum, reportSchemaMismatch } from "../tolerant.js";
 
@@ -90,7 +91,7 @@ function toSavedMethod(
   now: number,
 ): SavedPaymentMethod | undefined {
   const card = item.payment_method_data?.card;
-  if (item.payment_method !== "card" || card === undefined) {
+  if (item.payment_method !== CARD_ROW.category || card === undefined) {
     // Wallets and bank debits are not saved methods of this SDK yet.
     report({
       kind: "unknown_value",
@@ -121,7 +122,7 @@ function toSavedMethod(
   const lastUsedAt = item.last_used_at ? readTimestamp(item.last_used_at) : undefined;
   return {
     id: item.payment_token,
-    type: "card",
+    type: CARD_ROW.type,
     card: {
       ...(brand && { brand }),
       last4: card.last4_digits,

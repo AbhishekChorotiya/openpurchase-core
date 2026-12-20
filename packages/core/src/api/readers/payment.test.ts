@@ -106,4 +106,17 @@ describe("readPayment charge total", () => {
     }
     expect(issues).toEqual([]);
   });
+
+  it("drops a malformed payment_method without failing the payment or reporting", () => {
+    const { update, issues } = read({ ...BASE, payment_method: { kind: "card" } });
+    expect(update).toMatchObject({ status: "requires_customer_action", amount: 10 });
+    expect(update).not.toHaveProperty("paymentMethod");
+    expect(issues).toEqual([]);
+  });
+
+  it("reads a named payment_method", () => {
+    expect(read({ ...BASE, payment_method: "card" }).update).toMatchObject({
+      paymentMethod: "card",
+    });
+  });
 });

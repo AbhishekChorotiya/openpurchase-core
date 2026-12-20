@@ -50,7 +50,7 @@ export {
 } from "./readers/sdk-config.js";
 export { readIntentPrefill, SensitiveIntentPrefill } from "./readers/intent-prefill.js";
 export type { PaymentMethodList } from "./readers/payment-method-list.js";
-export { findMethodRow, METHOD_ROWS, type MethodRow } from "./methods/registry.js";
+export { CARD_ROW } from "./methods/registry.js";
 export type {
   ConfirmIntentInput,
   ConfirmMethodInput,

@@ -1,6 +1,6 @@
 // Builds the E4 confirm request body by merging the contributors' fragments.
 import { isRecord } from "../../../lib/narrow.js";
-import { METHOD_ROWS } from "../../methods/registry.js";
+import { CARD_ROW, REDIRECT_ROWS } from "../../methods/registry.js";
 import type { PaymentMethodWire, PaymentsConfirmRequestWire } from "../../wire/payments.js";
 import {
   type ConfirmMethodInput,
@@ -49,8 +49,8 @@ function mergeDeep(owner: string, path: string, first: unknown, second: unknown)
 type BaseKeys = Pick<PaymentsConfirmRequestWire, "payment_method" | "browser_info">;
 
 const PAYMENT_METHODS: ReadonlySet<string> = new Set<PaymentMethodWire>([
-  "card",
-  ...METHOD_ROWS.map((row) => row.category),
+  CARD_ROW.category,
+  ...REDIRECT_ROWS.map((row) => row.category),
 ]);
 
 // Runtime check of the keys only the base contributor supplies (their inner shape comes from its typed fragment).
@@ -68,7 +68,7 @@ function hasBaseKeys(body: Record<string, unknown>): body is Record<string, unkn
 function familyKey(method: ConfirmMethodInput): string {
   const row = rowOf(method);
   if (row !== undefined) return row.category;
-  return method.kind === "newCard" ? "card" : "card_token";
+  return method.kind === "newCard" ? CARD_ROW.category : "card_token";
 }
 
 // A request carries exactly one method: the data holds the selected family (and for a redirect method exactly its

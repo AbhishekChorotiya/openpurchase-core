@@ -8,3 +8,4 @@ export {
   validateForm,
   validateValue,
 } from "./validate.js";
+export { checkPinnedFieldIds, type FieldIdCheck } from "./field-id-check.js";

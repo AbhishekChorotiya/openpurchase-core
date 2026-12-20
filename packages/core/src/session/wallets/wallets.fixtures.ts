@@ -199,9 +199,27 @@ export function createConfirmFixture(over: FixtureOptions = {}) {
   const list: PaymentMethodList = {
     payment: PAYMENT,
     paymentMethods: [
-      { type: "google_pay", category: "wallet", saveSupport: "no", experience: ["sdk"] },
-      { type: "apple_pay", category: "wallet", saveSupport: "no", experience: ["sdk"] },
-      { type: "paypal", category: "wallet", saveSupport: "no", experience: ["sdk", "redirect"] },
+      {
+        type: "google_pay",
+        category: "wallet",
+        kind: "wallet",
+        saveSupport: "no",
+        experience: ["sdk"],
+      },
+      {
+        type: "apple_pay",
+        category: "wallet",
+        kind: "wallet",
+        saveSupport: "no",
+        experience: ["sdk"],
+      },
+      {
+        type: "paypal",
+        category: "wallet",
+        kind: "redirect",
+        saveSupport: "no",
+        experience: ["sdk", "redirect"],
+      },
     ],
     savedPaymentMethods: [],
     savedFunding: new Map(),
