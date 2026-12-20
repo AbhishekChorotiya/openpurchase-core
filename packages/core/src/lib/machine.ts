@@ -17,7 +17,8 @@ export interface Holder<State, Event, Refusal> {
 /**
  * Holds the state of one machine. The state changes at once, so a refusal is answered at once. Listeners are told in
  * order, also for an event dispatched from a listener (the notifications queue, the transitions do not). A listener that
- * throws goes to `onError` and never stops the others or escapes `dispatch`.
+ * throws goes to `onError` and never stops the others or escapes `dispatch` (nor does an `onError` that throws). A listener
+ * that unsubscribed is not told again, not even about an event queued before it left.
  */
 export function createHolder<State, Event, Refusal>(
   initial: State,
@@ -40,10 +41,15 @@ export function createHolder<State, Event, Refusal>(
       try {
         for (let next = heard.shift(); next !== undefined; next = heard.shift()) {
           for (const listener of [...listeners]) {
+            if (!listeners.has(listener)) continue;
             try {
               listener(...next);
             } catch (error) {
-              onError(error);
+              try {
+                onError(error);
+              } catch {
+                // The reporter is a listener's last resort: if it fails too, the others must still hear.
+              }
             }
           }
         }

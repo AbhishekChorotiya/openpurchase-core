@@ -86,7 +86,20 @@ export async function createSessionEngine(
 
   // Aborted by destroy(): ends a confirm that is waiting on a navigation, a frame or a poll.
   const lifetime = new AbortController();
-  const actor = startSessionMachine(() => gateway.loadPaymentMethodList(), ports.clock);
+  // A listener that throws is a bug of ours: logged by class name, never allowed to stop the flow that triggered it.
+  const onListenerError = (error: unknown): void => {
+    // SECURITY: only the error class name; the message may contain anything.
+    logger.log(
+      "exception",
+      { "exception.type": safe(error instanceof Error ? error.name : typeof error) },
+      "ERROR",
+    );
+  };
+  const actor = startSessionMachine(
+    () => gateway.loadPaymentMethodList(),
+    ports.clock,
+    onListenerError,
+  );
   // E2 starts in the same tick as E1 and is never awaited: initPaymentSession resolves on E1 only.
   const sdkConfig = createSdkConfigSlot({ gateway, logger, clock: ports.clock });
   // The backend rejects E2 for a token without its own payment_id, so no request is made (nor on refresh).
@@ -106,7 +119,7 @@ export async function createSessionEngine(
     clearPrefill(loaded);
   }
 
-  const store = createSnapshotStore(initialSnapshot(credential.paymentId, loaded));
+  const store = createSnapshotStore(initialSnapshot(credential.paymentId, loaded), onListenerError);
   if (loaded.state === "expired") {
     logger.log("session.expired", { reason: "backend" }, "WARN");
   } else {
@@ -138,15 +151,6 @@ export async function createSessionEngine(
     logger,
   });
 
-  // A listener that throws is a bug of ours: logged by class name, never allowed to stop the flow that triggered it.
-  const onListenerError = (error: unknown): void => {
-    // SECURITY: only the error class name; the message may contain anything.
-    logger.log(
-      "exception",
-      { "exception.type": safe(error instanceof Error ? error.name : typeof error) },
-      "ERROR",
-    );
-  };
   const sheets = createWalletSheets({ clock: ports.clock, onError: onListenerError });
   // The one start gate: the session machine's `flow.start` and `refresh.start` decide for the session, the sheets for the rest.
   const gate = createStartGate({ session: actor, sheets, onError: onListenerError });

@@ -7,6 +7,10 @@ import { ok } from "../lib/result.js";
 import type { ClockPort } from "../ports/clock.js";
 import { startSessionMachine } from "./session-machine.js";
 
+const rethrow = (error: unknown): never => {
+  throw error;
+};
+
 const clock: ClockPort = { now: () => 0, setTimeout: () => 0, clearTimeout: () => undefined };
 
 // A clock whose timers fire on demand, for the expiry timer.
@@ -53,7 +57,7 @@ async function ready(
   port: ClockPort = clock,
   first = listWith("first", "requires_payment_method"),
 ) {
-  const actor = startSessionMachine(() => Promise.resolve(ok(first)), port);
+  const actor = startSessionMachine(() => Promise.resolve(ok(first)), port, rethrow);
   await actor.settled;
   return actor;
 }
@@ -186,6 +190,49 @@ describe("startRefusal", () => {
     const actor = await ready(clock, listWith("first", "succeeded"));
     expect(actor.startRefusal()).toBe("completed");
     expect(takes(actor)).toBe(false);
+    actor.stop();
+  });
+});
+
+describe("listeners", () => {
+  it("isolates a throwing subscriber: the others hear, the send is answered, onError hears it once", async () => {
+    const errors: unknown[] = [];
+    const actor = startSessionMachine(
+      () => Promise.resolve(ok(listWith("first", "requires_payment_method"))),
+      clock,
+      (error) => {
+        errors.push(error);
+      },
+    );
+    await actor.settled;
+    const heard: string[] = [];
+    actor.subscribe(() => {
+      throw new Error("boom");
+    });
+    actor.subscribe((snapshot) => {
+      heard.push(snapshot.state);
+    });
+    actor.send({ type: "flow.start" });
+    expect(actor.current().state).toBe("busy");
+    expect(heard).toEqual(["busy"]);
+    expect(errors).toHaveLength(1);
+    actor.stop();
+  });
+
+  it("takes a start sent from inside a listener at once and tells the listeners in order", async () => {
+    const actor = await ready();
+    const heard: string[] = [];
+    actor.subscribe((snapshot) => {
+      if (snapshot.state === "refreshing") {
+        actor.send({ type: "list.refreshed", list: listWith("second", "requires_payment_method") });
+      }
+    });
+    actor.subscribe((snapshot) => {
+      heard.push(snapshot.state);
+    });
+    actor.send({ type: "refresh.start" });
+    expect(actor.current().state).toBe("ready");
+    expect(heard).toEqual(["refreshing", "ready"]);
     actor.stop();
   });
 });

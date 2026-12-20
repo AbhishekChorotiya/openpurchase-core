@@ -1,10 +1,10 @@
-// XState machine for the session lifecycle and its expiry timer.
-import { assign, createActor, fromPromise, setup, waitFor } from "xstate";
-
+// The session lifecycle and its expiry timer as a transition table on `lib/machine.ts`. The table is pure (the wall clock is
+// read through the injected `now`); the load, the expiry timer and the listeners are the runtime's job, below the table.
 import type { ApiFailure } from "../api/map-api-failure.js";
 import type { PaymentMethodList } from "../api/readers/payment-method-list.js";
 import { isTerminalPaymentStatus } from "../domain/payment-status.js";
 import { type PaymentSummary } from "../domain/payment.js";
+import { armTimers, createHolder, type Moved, type Timer, until } from "../lib/machine.js";
 import type { Result } from "../lib/result.js";
 import type { ClockPort } from "../ports/clock.js";
 
@@ -22,8 +22,26 @@ export type SessionFlowEvent =
   // A refresh failed or was aborted without changing the session.
   | { readonly type: "refresh.end" };
 
+type Load = () => Promise<Result<PaymentMethodList, ApiFailure>>;
+
+export type SessionTableEvent =
+  | SessionFlowEvent
+  | { readonly type: "session.destroy" }
+  // Fed by the runtime: the load answered or threw, and the expiry timer fired. Never by a caller.
+  | { readonly type: "load.done"; readonly result: Result<PaymentMethodList, ApiFailure> }
+  | { readonly type: "load.threw"; readonly bug: unknown }
+  | { readonly type: "expiry.due" };
+
 // What ended the session: the backend said so during a flow or a refresh, or the expiry timer fired.
 type ExpiryReason = "backend" | "timer";
+
+export interface SessionTableState {
+  readonly type: SessionMachineState;
+  readonly expiry: ExpiryReason | undefined;
+  readonly list: PaymentMethodList | undefined;
+  readonly failure: ApiFailure | undefined;
+  readonly bug: unknown;
+}
 
 interface SessionMachineSnapshot {
   readonly state: SessionMachineState;
@@ -44,185 +62,175 @@ export interface SessionActor {
   stop(): void;
 }
 
-type Load = () => Promise<Result<PaymentMethodList, ApiFailure>>;
-
 // setTimeout fires immediately above 2^31-1 ms, but session_expiry can be 3 months out; re-arm in steps of this size.
 const MAX_TIMER_MS = 2_147_483_647;
 
 const isExpiredFailure = (failure: ApiFailure): boolean =>
   failure.kind === "error" && failure.error.code === "session_expired";
 
-interface MachineTypes {
-  readonly context: Omit<SessionMachineSnapshot, "state"> & { readonly now: () => number };
-  readonly events: { readonly type: "session.destroy" } | SessionFlowEvent;
-  readonly input: { readonly now: () => number };
+const loading: SessionTableState = {
+  type: "loading",
+  expiry: undefined,
+  list: undefined,
+  failure: undefined,
+  bug: undefined,
+};
+
+// A list arrived (the first, a refreshed one, or the one a flow ended with): a terminal payment completes the session.
+function loaded(
+  state: SessionTableState,
+  list: PaymentMethodList | undefined,
+): Moved<SessionTableState, SessionMachineState> {
+  const isTerminal = list !== undefined && isTerminalPaymentStatus(list.payment.status);
+  return { to: { ...state, type: isTerminal ? "completed" : "ready", list } };
 }
 
-// XState reads only the type of `types`; these values are never used at run time.
-function machineTypes(): MachineTypes {
-  const now = (): number => 0;
-  return {
-    context: { expiry: undefined, list: undefined, failure: undefined, bug: undefined, now },
-    events: { type: "session.destroy" },
-    input: { now },
-  };
-}
-
-const machine = setup({
-  types: machineTypes(),
-  actors: {
-    load: fromPromise<Result<PaymentMethodList, ApiFailure>>(() =>
-      Promise.reject(new Error("`load` is provided by the engine")),
-    ),
-  },
-  delays: {
-    // `now` must read the same clock (ClockPort) the actor's timer runs on.
-    untilExpiry: ({ context }) => {
-      const expiresAt = context.list?.payment.expiresAt;
-      const remaining = expiresAt === undefined ? 0 : Date.parse(expiresAt) - context.now();
-      return Math.min(Math.max(0, remaining), MAX_TIMER_MS);
-    },
-  },
-  guards: {
-    isTerminal: ({ context }) =>
-      context.list !== undefined && isTerminalPaymentStatus(context.list.payment.status),
-    hasExpiry: ({ context }) => context.list?.payment.expiresAt !== undefined,
-    isPastExpiry: ({ context }) => {
-      const expiresAt = context.list?.payment.expiresAt;
-      return expiresAt !== undefined && Date.parse(expiresAt) <= context.now();
-    },
-  },
-}).createMachine({
-  id: "session",
-  context: ({ input }) => ({
-    now: input.now,
-    list: undefined,
-    failure: undefined,
-    bug: undefined,
-    expiry: undefined,
-  }),
-  initial: "loading",
-  on: { "session.destroy": ".destroyed" },
-  states: {
-    loading: {
-      invoke: {
-        src: "load",
-        onDone: [
-          {
-            guard: ({ event }) => event.output.ok,
-            target: "loaded",
-            actions: assign({
-              list: ({ event }) => (event.output.ok ? event.output.value : undefined),
-            }),
-          },
-          {
-            guard: ({ event }) => !event.output.ok && isExpiredFailure(event.output.error),
-            target: "expired",
-          },
-          {
-            target: "failed",
-            actions: assign({
-              failure: ({ event }) => (event.output.ok ? undefined : event.output.error),
-            }),
-          },
-        ],
-        onError: { target: "failed", actions: assign({ bug: ({ event }) => event.error }) },
-      },
-    },
-    loaded: {
-      always: [{ guard: "isTerminal", target: "completed" }, { target: "ready" }],
-    },
-    ready: {
-      on: {
-        "flow.start": "busy",
-        "refresh.start": "refreshing",
-      },
-      after: {
-        untilExpiry: [
-          { guard: "isPastExpiry", target: "expired", actions: assign({ expiry: "timer" }) },
-          { guard: "hasExpiry", target: "ready", reenter: true },
-        ],
-      },
-    },
-    // A refresh is loading the list again. The expiry timer keeps running, as in `ready`.
-    refreshing: {
-      on: {
-        // Re-enters through `loaded`: a terminal status completes the session and the expiry timer re-arms.
-        "list.refreshed": {
-          target: "loaded",
-          actions: assign({ list: ({ event }) => event.list }),
-        },
-        "refresh.end": "ready",
-        // The backend ended the session during the refresh.
-        "flow.expired": { target: "expired", actions: assign({ expiry: "backend" }) },
-      },
-      after: {
-        untilExpiry: [
-          { guard: "isPastExpiry", target: "expired", actions: assign({ expiry: "timer" }) },
-          { guard: "hasExpiry", target: "refreshing", reenter: true },
-        ],
-      },
-    },
-    // No expiry timer while busy, so a running flow is never cut off; `ready` rechecks expiry on exit.
-    busy: {
-      on: {
-        "flow.end": {
-          target: "loaded",
-          actions: assign({
-            list: ({ context, event }) =>
-              context.list && { ...context.list, payment: event.payment },
-          }),
-        },
-        "flow.expired": { target: "expired", actions: assign({ expiry: "backend" }) },
-      },
-    },
-    completed: {},
-    expired: {},
-    failed: { type: "final" },
-    destroyed: { type: "final" },
-  },
+const expiredByBackend = (
+  state: SessionTableState,
+): Moved<SessionTableState, SessionMachineState> => ({
+  to: { ...state, type: "expired", expiry: "backend" },
 });
 
-export function startSessionMachine(load: Load, clock: ClockPort): SessionActor {
-  const actor = createActor(machine.provide({ actors: { load: fromPromise(load) } }), {
-    clock,
-    input: { now: () => clock.now() },
-  });
-  const toSnapshot = (): SessionMachineSnapshot => {
-    const { value, context } = actor.getSnapshot();
-    // `loaded` is transient (`always`), so it is never observed outside the machine.
-    return {
-      state: value === "loaded" ? "loading" : value,
-      list: context.list,
-      failure: context.failure,
-      bug: context.bug,
-      expiry: context.expiry,
-    };
+export function sessionTable(now: () => number): {
+  readonly transition: (
+    state: SessionTableState,
+    event: SessionTableEvent,
+  ) => Moved<SessionTableState, SessionMachineState>;
+  readonly timers: (state: SessionTableState) => readonly Timer<SessionTableEvent>[];
+} {
+  const expiresAt = (state: SessionTableState): string | undefined => state.list?.payment.expiresAt;
+  // The expiry timer's event: the session is over once its expiry has passed; otherwise the timer was early (the clamp), so
+  // the same state stays and the timer re-arms.
+  const expiryDue = (state: SessionTableState): Moved<SessionTableState, SessionMachineState> => {
+    const at = expiresAt(state);
+    if (at === undefined) return { refused: state.type };
+    return Date.parse(at) <= now()
+      ? { to: { ...state, type: "expired", expiry: "timer" } }
+      : { to: state };
   };
-  actor.start();
   return {
-    settled: waitFor(actor, (snapshot) => snapshot.value !== "loading", { timeout: Infinity }).then(
-      toSnapshot,
+    transition(state, event) {
+      if (event.type === "session.destroy") {
+        return state.type === "failed" || state.type === "destroyed"
+          ? { refused: state.type }
+          : { to: { ...state, type: "destroyed" } };
+      }
+      switch (state.type) {
+        case "loading":
+          switch (event.type) {
+            case "load.done": {
+              const { result } = event;
+              if (result.ok) return loaded(state, result.value);
+              return isExpiredFailure(result.error)
+                ? { to: { ...state, type: "expired" } }
+                : { to: { ...state, type: "failed", failure: result.error } };
+            }
+            case "load.threw":
+              return { to: { ...state, type: "failed", bug: event.bug } };
+            default:
+              return { refused: state.type };
+          }
+        case "ready":
+          switch (event.type) {
+            case "flow.start":
+              return { to: { ...state, type: "busy" } };
+            case "refresh.start":
+              return { to: { ...state, type: "refreshing" } };
+            case "expiry.due":
+              return expiryDue(state);
+            default:
+              return { refused: state.type };
+          }
+        // A refresh is loading the list again. The expiry timer keeps running, as in `ready`.
+        case "refreshing":
+          switch (event.type) {
+            case "list.refreshed":
+              return loaded(state, event.list);
+            case "refresh.end":
+              return { to: { ...state, type: "ready" } };
+            case "flow.expired":
+              return expiredByBackend(state);
+            case "expiry.due":
+              return expiryDue(state);
+            default:
+              return { refused: state.type };
+          }
+        // No expiry timer while busy, so a running flow is never cut off; `ready` rechecks the expiry on entry.
+        case "busy":
+          switch (event.type) {
+            case "flow.end":
+              return loaded(state, state.list && { ...state.list, payment: event.payment });
+            case "flow.expired":
+              return expiredByBackend(state);
+            default:
+              return { refused: state.type };
+          }
+        case "completed":
+        case "expired":
+        case "failed":
+        case "destroyed":
+          return { refused: state.type };
+      }
+    },
+    timers(state) {
+      const at = expiresAt(state);
+      if ((state.type !== "ready" && state.type !== "refreshing") || at === undefined) return [];
+      const remaining = Date.parse(at) - now();
+      return [
+        {
+          key: "expiry",
+          after: Math.min(Math.max(0, remaining), MAX_TIMER_MS),
+          event: { type: "expiry.due" },
+        },
+      ];
+    },
+  };
+}
+
+const toSnapshot = ({
+  type,
+  expiry,
+  list,
+  failure,
+  bug,
+}: SessionTableState): SessionMachineSnapshot => ({ state: type, expiry, list, failure, bug });
+
+/** Starts loading now. `onError` hears a listener that threw; it never stops the others or the flow that triggered it. */
+export function startSessionMachine(
+  load: Load,
+  clock: ClockPort,
+  onError: (error: unknown) => void,
+): SessionActor {
+  const table = sessionTable(() => clock.now());
+  const holder = createHolder(loading, table.transition, onError);
+  const stopTimers = armTimers(holder, table.timers, clock);
+  // `load` is called now; a throw before its promise exists is a bug like a rejection.
+  void new Promise<Result<PaymentMethodList, ApiFailure>>((resolve) => {
+    resolve(load());
+  }).then(
+    (result) => holder.dispatch({ type: "load.done", result }),
+    (bug: unknown) => holder.dispatch({ type: "load.threw", bug }),
+  );
+  return {
+    settled: until(holder, (state) => state.type !== "loading").then(({ state }) =>
+      toSnapshot(state),
     ),
-    current: toSnapshot,
+    current: () => toSnapshot(holder.get()),
     subscribe(listener) {
-      actor.subscribe(() => {
-        listener(toSnapshot());
+      holder.subscribe((state) => {
+        listener(toSnapshot(state));
       });
     },
     startRefusal() {
-      const { state } = toSnapshot();
-      return state === "ready" ? undefined : state;
+      const { type } = holder.get();
+      return type === "ready" ? undefined : type;
     },
     send(event) {
-      // A flow that ends after `destroy()` has nothing left to update.
-      if (actor.getSnapshot().status === "active") actor.send(event);
+      holder.dispatch(event);
     },
     stop() {
-      // A final state (`failed`, `destroyed`) has already stopped the actor.
-      if (actor.getSnapshot().status !== "active") return;
-      actor.send({ type: "session.destroy" });
-      actor.stop();
+      holder.dispatch({ type: "session.destroy" });
+      stopTimers();
     },
   };
 }

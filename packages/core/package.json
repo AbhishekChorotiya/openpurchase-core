@@ -32,9 +32,7 @@
     "card-validator": "catalog:",
     "credit-card-type": "catalog:",
     "uuid": "catalog:",
-    "xstate": "catalog:",
-    "zod": "catalog:",
-    "zustand": "catalog:"
+    "zod": "catalog:"
   },
   "devDependencies": {
     "@repo/eslint-config": "workspace:*",

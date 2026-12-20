@@ -193,6 +193,27 @@ describe("refresh", () => {
     engine.destroy();
   });
 
+  it("logs a throwing subscriber by class name only and still tells the others and finishes the refresh", async () => {
+    const { engine, logs } = await start(
+      sequence(listBody([savedItem("tok_1")]), listBody([savedItem("tok_2")])),
+    );
+    const seen: string[] = [];
+    engine.snapshot.subscribe(() => {
+      throw new RangeError("SENTINEL-secret-detail");
+    });
+    engine.snapshot.subscribe((state) => {
+      seen.push(state.state);
+    });
+
+    await expect(engine.refresh()).resolves.toEqual({});
+
+    expect(seen).toEqual(["ready"]);
+    const failed = logs.filter((record) => record.name === "exception");
+    expect(failed.map((record) => record.attributes)).toEqual([{ "exception.type": "RangeError" }]);
+    expect(JSON.stringify(logs)).not.toContain("SENTINEL");
+    engine.destroy();
+  });
+
   it("makes a vanished saved id unknown for the next confirm", async () => {
     const secureInput = {
       collect: () => Promise.resolve(ok(markSensitive<CardParts>({ cardCvc: "123" }))),

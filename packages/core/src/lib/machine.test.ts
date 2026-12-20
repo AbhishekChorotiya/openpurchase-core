@@ -127,6 +127,41 @@ describe("createHolder", () => {
     expect(heard).toEqual(["on", "done"]);
   });
 
+  it("does not tell a listener that unsubscribed during the round, nor about an event queued before it left", () => {
+    const holder = createHolder<State, Event, Refusal>("off", transition, () => undefined);
+    const heard: State[] = [];
+    let stopLater = (): void => undefined;
+    holder.subscribe((state, previous, event) => {
+      if (event === "toggle") {
+        holder.dispatch("finish");
+        stopLater();
+      }
+    });
+    stopLater = holder.subscribe((state) => {
+      heard.push(state);
+    });
+    holder.dispatch("toggle");
+    expect(heard).toEqual([]);
+  });
+
+  it("still tells everyone, in order, when onError itself throws", () => {
+    const holder = createHolder<State, Event, Refusal>("off", transition, () => {
+      throw new Error("reporter");
+    });
+    const heard: State[] = [];
+    holder.subscribe((state, previous, event) => {
+      if (event === "toggle") holder.dispatch("finish");
+      throw new Error("boom");
+    });
+    holder.subscribe((state) => {
+      heard.push(state);
+    });
+    expect(holder.dispatch("toggle")).toBeUndefined();
+    expect(heard).toEqual(["on", "done"]);
+    expect(holder.dispatch("finish")).toBe("done");
+    expect(heard).toEqual(["on", "done"]);
+  });
+
   it("stops telling a listener that unsubscribed", () => {
     const holder = createHolder<State, Event, Refusal>("off", transition, () => undefined);
     const heard: State[] = [];
