@@ -68,11 +68,11 @@ export interface CardFieldChangeEvent {
 export type CardElementChangeEvent = CardFieldChangeEvent;
 
 /**
- * What `update()` accepts for options type `T`: every creation option except `brand`, each optional.
- * A key set to `undefined` goes back to its default.
+ * What `update()` accepts for options type `T`: every creation option except the create-only keys `TCreateOnly`,
+ * each optional. A key set to `undefined` goes back to its default.
  */
-export type ElementUpdateOptions<T> = {
-  readonly [K in Exclude<keyof T, "brand">]?: T[K] | undefined;
+export type ElementUpdateOptions<T, TCreateOnly extends keyof T = never> = {
+  readonly [K in Exclude<keyof T, TCreateOnly>]?: T[K] | undefined;
 };
 
 /**
@@ -97,7 +97,7 @@ export type CardElementUpdateOptions = ElementUpdateOptions<CardElementOptions>;
  * A field rendered in an SDK-origin iframe.
  * @since 0.1.0
  */
-export interface FrameElement<TChange, TUpdate = CardFieldUpdateOptions> {
+export interface OpElement<TChange, TUpdate> {
   /**
    * Shows the element inside `target`.
    * @param target - a CSS selector or an element
@@ -172,8 +172,11 @@ export interface AddressElementChangeEvent {
   readonly empty: boolean;
   /** First visible validation problem, if any: the field id and a generic localized text, never a value. */
   readonly error?: {
+    /** `field_required` for a blank required field, `field_invalid` for a value that fails a rule. */
     readonly code: "field_required" | "field_invalid";
+    /** The field that failed. */
     readonly field: FieldId;
+    /** Localized, generic text. */
     readonly message: string;
   };
 }
@@ -182,7 +185,7 @@ export interface AddressElementChangeEvent {
  * Options of `update()` on the address element: every creation option except `mode`, each optional.
  * @since 0.1.0
  */
-export type AddressElementUpdateOptions = ElementUpdateOptions<Omit<AddressElementOptions, "mode">>;
+export type AddressElementUpdateOptions = ElementUpdateOptions<AddressElementOptions, "mode">;
 
 /**
  * Options of `elements.create('payment')`.
@@ -214,25 +217,17 @@ export interface PaymentElementOptions {
   /** Shows the element but ignores input. It does not affect the wallet strip. */
   readonly readOnly?: boolean;
   /**
-   * `'hide'` removes a wallet from the strip above the methods; `'show'` keeps it. The strip appears only when the
-   * payment offers a wallet and not every wallet is hidden. As in the express element, every wallet that can pay is
-   * shown by default, Apple Pay included; opt out with `'hide'`. `paypal: 'hide'` also keeps the PayPal row of the
-   * methods visible. A wallet this element and an `expressCheckout` element both show is offered twice: hide it in one
-   * of them.
+   * The wallet strip above the methods: the options of `expressCheckout` (`buttons`, `collect`, `order`, `confirmation`
+   * and `wallets`). The strip appears only when the payment offers a wallet and not every wallet is hidden. A wallet is
+   * hidden by this element's own `exclude` (or by `include` leaving it out) or by `wallets: { paypal: 'hide' }`; as in the
+   * express element, every wallet that can pay is shown otherwise, Apple Pay included. Hiding PayPal also keeps its row of
+   * the methods visible. A wallet this element and an `expressCheckout` element both show is offered twice: hide it in one
+   * of them. `update()` merges the keys you give into the current ones, one level deep; `confirmation` is fixed at
+   * creation, and `update()` rejects it. With `confirmation: 'manual'` the `walletapprove` event fires and waits for its
+   * `confirm()`; with `'auto'` (the default), gate your own Pay button on `walletclick`, `walletcancel` and
+   * `confirmresult` so a card payment cannot start while a sheet is open.
    */
-  readonly wallets?: Partial<Record<WalletType, "show" | "hide">>;
-  /** How the strip's wallet buttons look; the same as `expressCheckout`'s `buttons`. */
-  readonly walletButtons?: ExpressCheckoutElementOptions["buttons"];
-  /** What the wallet sheet collects and sends with the payment; the same as `expressCheckout`'s `collect`. */
-  readonly walletCollect?: ExpressCheckoutElementOptions["collect"];
-  /**
-   * `'auto'` (the default) pays when the customer approves in the wallet sheet. `'manual'` fires `approve` and
-   * waits for that event's `confirm()`, as `expressCheckout`'s `confirmation` does. With `'auto'`, gate your own Pay
-   * button on the `click`, `cancel` and `confirmresult` events so a card payment cannot start while a sheet is
-   * open. Fixed at creation: `update()` does not accept it. A duplicate wallet next to an `expressCheckout`
-   * element is your choice and stays manual.
-   */
-  readonly walletConfirmation?: "auto" | "manual";
+  readonly wallets?: WalletOptions;
 }
 
 /**
@@ -247,6 +242,7 @@ export interface PaymentElementChangeEvent {
   readonly empty: boolean;
   /** The selection; `null` when nothing is selected (after `collapse()`). */
   readonly selected: {
+    /** The selected method. */
     readonly type: PaymentMethodType;
     /** `SavedPaymentMethod.id`, when the customer chose a saved card. */
     readonly savedPaymentMethodId?: string;
@@ -255,34 +251,38 @@ export interface PaymentElementChangeEvent {
   readonly saveRequested: boolean;
   /** First visible validation problem, if any: a generic localized text, never a value. `field` is absent when no method is selected. */
   readonly error?: {
+    /** `field_required` for a blank required field, `field_invalid` for a value that fails a rule. */
     readonly code: "field_required" | "field_invalid";
+    /** The field that failed. */
     readonly field?: FieldId;
+    /** Localized, generic text. */
     readonly message: string;
   };
 }
 
 /**
- * Options of `update()` on the payment element: every creation option except `layout`, each optional.
+ * Options of `update()` on the payment element: every creation option except `layout`, each optional; `wallets` takes the express options without `confirmation`.
  * @since 0.1.0
  */
-export type PaymentElementUpdateOptions = ElementUpdateOptions<
-  Omit<PaymentElementOptions, "layout" | "walletConfirmation">
->;
+export type PaymentElementUpdateOptions = Omit<
+  ElementUpdateOptions<PaymentElementOptions, "layout">,
+  "wallets"
+> & { readonly wallets?: WalletUpdateOptions | undefined };
 
 /** One of the split card fields: `cardNumber`, `cardExpiry`, `cardCvc` or `cardholderName`. */
-export type CardFieldElement = FrameElement<CardFieldChangeEvent>;
+export type CardFieldElement = OpElement<CardFieldChangeEvent, CardFieldUpdateOptions>;
 
 /** The `cardNumber` field. */
-export type CardNumberElement = FrameElement<CardFieldChangeEvent, CardNumberUpdateOptions>;
+export type CardNumberElement = OpElement<CardFieldChangeEvent, CardNumberUpdateOptions>;
 
 /** The combined card number, expiry and security code field. */
-export type CardElement = FrameElement<CardElementChangeEvent, CardElementUpdateOptions>;
+export type CardElement = OpElement<CardElementChangeEvent, CardElementUpdateOptions>;
 
 /** The billing address element, rendered by the SDK in its own iframe. */
-export type AddressElement = FrameElement<AddressElementChangeEvent, AddressElementUpdateOptions>;
+export type AddressElement = OpElement<AddressElementChangeEvent, AddressElementUpdateOptions>;
 
 /** The payment element: the payment's methods, saved cards and each method's fields, rendered by the SDK in its own iframe. */
-export interface PaymentElement extends FrameElement<
+export interface PaymentElement extends OpElement<
   PaymentElementChangeEvent,
   PaymentElementUpdateOptions
 > {
@@ -302,35 +302,35 @@ export interface PaymentElement extends FrameElement<
    * removes the listener.
    * @since 0.1.0
    */
-  on(type: "click", listener: (event: ExpressCheckoutClickEvent) => void): () => void;
+  on(type: "walletclick", listener: (event: WalletClickEvent) => void): () => void;
   /**
    * Fires when a wallet sheet closed without a payment, or a manual approval expired (`reason: 'expired'`).
    * Returns a function that removes the listener.
    * @since 0.1.0
    */
-  on(type: "cancel", listener: (event: ExpressCheckoutCancelEvent) => void): () => void;
+  on(type: "walletcancel", listener: (event: WalletCancelEvent) => void): () => void;
   /**
-   * With `walletConfirmation: 'manual'`, fires when the customer approved a wallet sheet and the payment waits for
+   * With `wallets: { confirmation: 'manual' }`, fires when the customer approved a wallet sheet and the payment waits for
    * the event's `confirm()` (within 60 seconds). Returns a function that removes the listener.
    * @since 0.1.0
    */
-  on(type: "approve", listener: (event: ExpressCheckoutApproveEvent) => void): () => void;
+  on(type: "walletapprove", listener: (event: WalletApproveEvent) => void): () => void;
   /**
    * The strip's `ready`: fires once per mount, after every wallet answered or ran out of its 5 second limit, with
    * the wallets that can pay. It does not fire when no strip is shown. Returns a function that removes the listener.
    * @since 0.1.0
    */
-  on(type: "walletsready", listener: (event: ExpressCheckoutReadyEvent) => void): () => void;
+  on(type: "walletsready", listener: (event: WalletReadyEvent) => void): () => void;
 }
 
 /** Wallets the express checkout element can offer. */
 export type WalletType = "google_pay" | "apple_pay" | "paypal";
 
 /**
- * Options of `elements.create('expressCheckout')`.
+ * Options of `elements.create('expressCheckout')`, and of the payment element's `wallets`.
  * @since 0.1.0
  */
-export interface ExpressCheckoutElementOptions {
+export interface WalletOptions {
   /** `'hide'` removes a wallet's button. A wallet that is not listed is shown when it is available. */
   readonly wallets?: Partial<Record<WalletType, "show" | "hide">>;
   /** Shows these wallets first, in this order: the buttons and the wallets of `ready`. Wallets it does not list follow. */
@@ -352,8 +352,11 @@ export interface ExpressCheckoutElementOptions {
    * number is collected. `update()` changes it for the next sheet.
    */
   readonly collect?: {
+    /** Ask the sheet for the customer's email. */
     readonly email?: boolean;
+    /** Ask the sheet for the billing address, with the name. */
     readonly billingAddress?: boolean;
+    /** Ask the sheet for the shipping address, with the name. */
     readonly shippingAddress?: boolean;
   };
   /**
@@ -369,7 +372,7 @@ export interface ExpressCheckoutElementOptions {
  * Payload of the express checkout element's `ready` event.
  * @since 0.1.0
  */
-export interface ExpressCheckoutReadyEvent {
+export interface WalletReadyEvent {
   /** The wallets that can pay here and now, in the `order` you gave. Empty when none can. */
   readonly wallets: readonly WalletType[];
 }
@@ -378,7 +381,7 @@ export interface ExpressCheckoutReadyEvent {
  * Payload of the express checkout element's `click` event. A notification: it cannot change or block the sheet.
  * @since 0.1.0
  */
-export interface ExpressCheckoutClickEvent {
+export interface WalletClickEvent {
   /** The wallet whose button was clicked. */
   readonly wallet: WalletType;
 }
@@ -387,7 +390,7 @@ export interface ExpressCheckoutClickEvent {
  * Payload of the express checkout element's `cancel` event.
  * @since 0.1.0
  */
-export interface ExpressCheckoutCancelEvent {
+export interface WalletCancelEvent {
   /** The wallet whose sheet closed without a payment. */
   readonly wallet: WalletType;
   /** `'expired'`: with `confirmation: 'manual'`, you did not confirm within 60 seconds and nothing was charged. Absent when the customer closed the sheet. */
@@ -399,14 +402,16 @@ export interface ExpressCheckoutCancelEvent {
  * value: the wallet's token and contacts stay in the SDK until you confirm.
  * @since 0.1.0
  */
-export interface ExpressCheckoutApproveEvent {
+export interface WalletApproveEvent {
   /** The wallet that was approved. */
   readonly wallet: WalletType;
   /** What the sheet asked the customer for: not whether the customer has the value, and never the value. */
   readonly requested: {
+    /** The sheet asked for an email. */
     readonly email: boolean;
-    readonly phone: boolean;
+    /** The sheet asked for a billing address. */
     readonly billingAddress: boolean;
+    /** The sheet asked for a shipping address. */
     readonly shippingAddress: boolean;
   };
   /**
@@ -422,9 +427,7 @@ export interface ExpressCheckoutApproveEvent {
  * Options of `update()` on the express checkout element, each optional. `confirmation` is fixed at creation.
  * @since 0.1.0
  */
-export type ExpressCheckoutUpdateOptions = ElementUpdateOptions<
-  Omit<ExpressCheckoutElementOptions, "confirmation">
->;
+export type WalletUpdateOptions = ElementUpdateOptions<WalletOptions, "confirmation">;
 
 /**
  * Wallet buttons in an iframe the SDK renders on your page. The wallet's script and the customer's wallet data live
@@ -447,7 +450,7 @@ export interface ExpressCheckoutElement {
    * goes back to its default, and `{}` does nothing.
    * @throws IntegrationError `invalid_option` for an unknown key or a wrong type, `element_destroyed` after `destroy()`
    */
-  update(options: ExpressCheckoutUpdateOptions): void;
+  update(options: WalletUpdateOptions): void;
   /** Moves focus to the first wallet button. */
   focus(): void;
   /** Removes focus from the element. */
@@ -457,19 +460,19 @@ export interface ExpressCheckoutElement {
    * of availability do not fire it again. Returns a function that removes the listener.
    * A listener that throws does not stop the others or the payment.
    */
-  on(type: "ready", listener: (event: ExpressCheckoutReadyEvent) => void): () => void;
+  on(type: "ready", listener: (event: WalletReadyEvent) => void): () => void;
   /**
    * Fires when the customer clicks a wallet button. Does not wait for you, and does not promise an order relative to
    * `approve`. Returns a function that removes the listener.
    * @since 0.1.0
    */
-  on(type: "click", listener: (event: ExpressCheckoutClickEvent) => void): () => void;
+  on(type: "click", listener: (event: WalletClickEvent) => void): () => void;
   /**
    * Fires when a sheet closed without a payment: the customer closed it, the wallet failed, or a manual confirmation
    * expired (`reason: 'expired'`). Returns a function that removes the listener.
    * @since 0.1.0
    */
-  on(type: "cancel", listener: (event: ExpressCheckoutCancelEvent) => void): () => void;
+  on(type: "cancel", listener: (event: WalletCancelEvent) => void): () => void;
   /**
    * With `confirmation: 'manual'`, fires when the customer approved the sheet and the payment waits for you. Call the
    * event's `confirm()` within 60 seconds; `session.confirm()` is refused with `flow_in_progress` meanwhile. The
@@ -477,7 +480,7 @@ export interface ExpressCheckoutElement {
    * function that removes the listener.
    * @since 0.1.0
    */
-  on(type: "approve", listener: (event: ExpressCheckoutApproveEvent) => void): () => void;
+  on(type: "approve", listener: (event: WalletApproveEvent) => void): () => void;
 }
 
 /** Card element types a session can create. */
@@ -579,5 +582,5 @@ export interface Elements {
    * `invalid_option` for an unknown key or a value of the wrong kind
    * @since 0.1.0
    */
-  create(type: "expressCheckout", options?: ExpressCheckoutElementOptions): ExpressCheckoutElement;
+  create(type: "expressCheckout", options?: WalletOptions): ExpressCheckoutElement;
 }

@@ -10,15 +10,26 @@ import type { PaymentMethodType, SavedPaymentMethod } from "./saved-payment-meth
 /** Lifecycle state of a session. */
 export type SessionState = "ready" | "busy" | "completed" | "expired" | "destroyed";
 
-/** Options of `op.initPaymentSession()`. */
-export interface PaymentSessionOptions {
-  /** The payment's `client_secret`. Pass exactly one of `clientSecret` and `sdkAuthorization`. */
-  readonly clientSecret?: string;
-  /** SDK authorization token created by the merchant server. */
-  readonly sdkAuthorization?: string;
+/**
+ * The credential your server created for a payment: exactly one of the two keys. Both names are the payment
+ * backend's own.
+ * @since 0.1.0
+ */
+export type SessionCredential =
+  | {
+      /** The payment's `client_secret`. */
+      readonly clientSecret: string;
+    }
+  | {
+      /** SDK authorization token created by the merchant server. */
+      readonly sdkAuthorization: string;
+    };
+
+/** Options of `op.initPaymentSession()`: one credential, and an optional `signal`. */
+export type PaymentSessionOptions = SessionCredential & {
   /** Aborts loading; `initPaymentSession` then rejects with the abort reason. */
   readonly signal?: AbortSignal;
-}
+};
 
 /**
  * Pays with a saved card instead of the mounted card fields.
@@ -73,13 +84,19 @@ export interface HandleNextActionOptions {
 /** Outcome of `session.confirm()`. `error` is set exactly when the payment did not go through. */
 export type ConfirmResult =
   | {
+      /** The payment went through, or is on its way. */
       readonly status: "succeeded" | "requires_capture" | "processing";
+      /** The payment after the attempt. */
       readonly payment: PaymentSummary;
+      /** Absent: the payment did not fail. */
       readonly error?: undefined;
     }
   | {
+      /** The payment did not go through; `unknown` means the outcome could not be read. */
       readonly status: "failed" | "requires_payment_method" | "expired" | "unknown";
+      /** The payment after the attempt. */
       readonly payment: PaymentSummary;
+      /** Why the payment did not go through. */
       readonly error: OpError;
     };
 
@@ -87,8 +104,10 @@ export type ConfirmResult =
  * What `paymentmethodschange` delivers: the lists after a refresh.
  * @since 0.1.0
  */
-export interface PaymentMethodsChange {
+export interface PaymentMethodsChangeEvent {
+  /** The methods enabled for this payment. */
   readonly paymentMethods: readonly AvailablePaymentMethod[];
+  /** The customer's saved methods, masked. */
   readonly savedPaymentMethods: readonly SavedPaymentMethod[];
 }
 
@@ -105,8 +124,10 @@ export interface PaymentSessionErrorEvent {
  * What `statuschange` delivers.
  * @since 0.1.0
  */
-export interface PaymentStatusChange {
+export interface PaymentStatusChangeEvent {
+  /** The new status. */
   readonly status: PaymentStatus;
+  /** The status before the change. */
   readonly previous: PaymentStatus;
 }
 
@@ -117,10 +138,15 @@ export interface PaymentStatusChange {
  * @since 0.1.0
  */
 export interface PaymentSessionSnapshot {
+  /** Payment id. */
   readonly id: string;
+  /** Lifecycle state. */
   readonly state: SessionState;
+  /** Read-only payment data from the server. */
   readonly payment: PaymentSummary;
+  /** The methods enabled for this payment. */
   readonly paymentMethods: readonly AvailablePaymentMethod[];
+  /** The customer's saved methods, masked. */
   readonly savedPaymentMethods: readonly SavedPaymentMethod[];
 }
 
@@ -137,7 +163,8 @@ export interface PaymentSession {
   /** The customer's saved payment methods, masked. Empty for a guest or a customer without any. */
   readonly savedPaymentMethods: readonly SavedPaymentMethod[];
   /**
-   * Creates the card elements (the card element and the split card fields) for this session.
+   * The UI factory of this session: `create()` makes the payment, express checkout, address, card and split card
+   * field elements, all bound to this session and sharing one appearance and locale.
    * Every call returns the same instance. With `options` it applies them like `elements.update(options)`;
    * without, it leaves the current appearance and locale alone.
    * @throws IntegrationError `invalid_option` when the options are malformed or too large
@@ -227,13 +254,16 @@ export interface PaymentSession {
    * Fires after a refresh changed the available or saved payment methods. Returns a function that removes the listener.
    * @since 0.1.0
    */
-  on(type: "paymentmethodschange", listener: (change: PaymentMethodsChange) => void): () => void;
+  on(
+    type: "paymentmethodschange",
+    listener: (change: PaymentMethodsChangeEvent) => void,
+  ): () => void;
   /**
    * Fires when a snapshot changed the payment's status. It does not fire at init.
    * Returns a function that removes the listener.
    * @since 0.1.0
    */
-  on(type: "statuschange", listener: (change: PaymentStatusChange) => void): () => void;
+  on(type: "statuschange", listener: (change: PaymentStatusChangeEvent) => void): () => void;
   /**
    * Fires once when the session expires. A session that is already expired at init emits nothing.
    * Returns a function that removes the listener.

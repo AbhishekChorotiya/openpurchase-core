@@ -129,10 +129,15 @@ export interface Appearance {
  * @since 0.1.0
  */
 export interface FontSource {
+  /** CSS font family name the font is available under. */
   readonly family: string;
+  /** https URL of the font file. */
   readonly src: string;
+  /** CSS `font-weight` of this face. */
   readonly weight?: string;
+  /** CSS `font-style` of this face. */
   readonly style?: string;
+  /** CSS `font-display` of this face. */
   readonly display?: "auto" | "block" | "swap" | "fallback" | "optional";
 }
 
@@ -141,7 +146,9 @@ export interface FontSource {
  * @since 0.1.0
  */
 export interface ElementsOptions {
+  /** Theme, design tokens and per-part styles shared by every element. */
   readonly appearance?: Appearance;
+  /** Web fonts to load into the secure elements. */
   readonly fonts?: readonly FontSource[];
   /** UI language (BCP 47) or `'auto'`; overrides the `OpenPurchase()` locale for this session's elements. */
   readonly locale?: string;

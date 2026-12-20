@@ -40,6 +40,7 @@ export interface TokenizedCard {
   readonly last4: string;
   /** Two digits, as the backend returns them. */
   readonly expiryMonth: string;
+  /** Four digits, as the backend returns them. */
   readonly expiryYear: string;
 }
 
@@ -54,7 +55,9 @@ export interface TokenizedPaymentMethod {
    * returns none, so read the saved method on your server with your API key. It is valid for the profile's fulfilment time.
    */
   readonly token: string;
+  /** The kind of method; only `card` exists. */
   readonly type: "card";
+  /** The card summary: brand, last four digits and expiry. */
   readonly card: TokenizedCard;
   /**
    * `persistent` when the backend keeps the method for the customer; `volatile` when it keeps it only for this session (no

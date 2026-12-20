@@ -11,13 +11,13 @@ import type {
   ConfirmParams,
   ConfirmResult,
   Elements,
-  ExpressCheckoutApproveEvent,
-  ExpressCheckoutCancelEvent,
-  ExpressCheckoutClickEvent,
+  WalletApproveEvent,
+  WalletCancelEvent,
+  WalletClickEvent,
   ExpressCheckoutElement,
-  ExpressCheckoutElementOptions,
-  ExpressCheckoutReadyEvent,
-  ExpressCheckoutUpdateOptions,
+  WalletOptions,
+  WalletReadyEvent,
+  WalletUpdateOptions,
   FormErrors,
   FormField,
   FormFieldError,
@@ -26,6 +26,7 @@ import type {
   FormValues,
   GetFormSchemaOptions,
   NewPaymentMethodInput,
+  OpenPurchase,
   PaymentElement,
   PaymentElementChangeEvent,
   PaymentElementOptions,
@@ -37,9 +38,11 @@ import type {
   TokenizationElements,
   PaymentSession,
   PaymentSessionErrorEvent,
+  PaymentSessionOptions,
   PaymentSessionSnapshot,
+  SessionCredential,
   PaymentStatus,
-  PaymentStatusChange,
+  PaymentStatusChangeEvent,
   TokenizeParams,
   TokenizeResult,
 } from "@openpurchase/core/public";
@@ -50,14 +53,14 @@ describe("public session types", () => {
       (listener: () => void) => () => void
     >();
     expectTypeOf<PaymentSession["getSnapshot"]>().returns.toEqualTypeOf<PaymentSessionSnapshot>();
-    expectTypeOf<PaymentStatusChange>().toEqualTypeOf<{
+    expectTypeOf<PaymentStatusChangeEvent>().toEqualTypeOf<{
       readonly status: PaymentStatus;
       readonly previous: PaymentStatus;
     }>();
     // Compile-time only: never called.
     const check = (session: PaymentSession): void => {
       session.on("statuschange", (change) => {
-        expectTypeOf(change).toEqualTypeOf<PaymentStatusChange>();
+        expectTypeOf(change).toEqualTypeOf<PaymentStatusChangeEvent>();
       });
       session.on("expire", () => undefined);
       session.on("confirmresult", (result) => {
@@ -68,6 +71,23 @@ describe("public session types", () => {
       });
       // @ts-expect-error `nextaction` is not built
       session.on("nextaction", () => undefined);
+    };
+    expectTypeOf(check).toBeFunction();
+  });
+
+  it("takes exactly one credential to start a session and to retrieve a payment", () => {
+    expectTypeOf<SessionCredential>().toEqualTypeOf<
+      { readonly clientSecret: string } | { readonly sdkAuthorization: string }
+    >();
+    expectTypeOf<OpenPurchase["retrievePayment"]>().parameter(0).toEqualTypeOf<SessionCredential>();
+    expectTypeOf<PaymentSessionOptions>().toEqualTypeOf<
+      SessionCredential & { readonly signal?: AbortSignal }
+    >();
+    // Compile-time only: never called.
+    const check = (op: OpenPurchase): void => {
+      void op.initPaymentSession({ clientSecret: "cs", signal: new AbortController().signal });
+      // @ts-expect-error neither credential
+      void op.initPaymentSession({});
     };
     expectTypeOf(check).toBeFunction();
   });
@@ -182,8 +202,12 @@ describe("public payment element types", () => {
       readonly savedPaymentMethodId?: string;
     } | null>();
     expectTypeOf<keyof PaymentElementUpdateOptions>().toEqualTypeOf<
-      Exclude<keyof PaymentElementOptions, "layout" | "walletConfirmation">
+      Exclude<keyof PaymentElementOptions, "layout">
     >();
+    expectTypeOf<NonNullable<PaymentElementOptions["wallets"]>>().toEqualTypeOf<WalletOptions>();
+    expectTypeOf<
+      NonNullable<PaymentElementUpdateOptions["wallets"]>
+    >().toEqualTypeOf<WalletUpdateOptions>();
     expectTypeOf<PaymentElement["collapse"]>().toEqualTypeOf<() => void>();
     const check = (element: PaymentElement): void => {
       element.update({ readOnly: true, order: undefined, terms: "merchant-displayed" });
@@ -191,23 +215,23 @@ describe("public payment element types", () => {
       element.update({ layout: "list" });
       // @ts-expect-error `hidden` would send acceptance for terms the merchant never showed
       element.update({ terms: "hidden" });
-      // @ts-expect-error `walletConfirmation` is fixed at creation
-      element.update({ walletConfirmation: "manual" });
-      element.update({ wallets: { apple_pay: "show" }, walletCollect: { email: true } });
+      // @ts-expect-error `wallets.confirmation` is fixed at creation
+      element.update({ wallets: { confirmation: "manual" } });
+      element.update({ wallets: { wallets: { apple_pay: "show" }, collect: { email: true } } });
       element.on("change", (event) => {
         expectTypeOf(event).toEqualTypeOf<PaymentElementChangeEvent>();
       });
-      element.on("click", (event) => {
-        expectTypeOf(event).toEqualTypeOf<ExpressCheckoutClickEvent>();
+      element.on("walletclick", (event) => {
+        expectTypeOf(event).toEqualTypeOf<WalletClickEvent>();
       });
-      element.on("cancel", (event) => {
-        expectTypeOf(event).toEqualTypeOf<ExpressCheckoutCancelEvent>();
+      element.on("walletcancel", (event) => {
+        expectTypeOf(event).toEqualTypeOf<WalletCancelEvent>();
       });
-      element.on("approve", (event) => {
-        expectTypeOf(event).toEqualTypeOf<ExpressCheckoutApproveEvent>();
+      element.on("walletapprove", (event) => {
+        expectTypeOf(event).toEqualTypeOf<WalletApproveEvent>();
       });
       element.on("walletsready", (event) => {
-        expectTypeOf(event).toEqualTypeOf<ExpressCheckoutReadyEvent>();
+        expectTypeOf(event).toEqualTypeOf<WalletReadyEvent>();
       });
     };
     expectTypeOf(check).toBeFunction();
@@ -226,44 +250,39 @@ describe("public payment element types", () => {
 
 describe("public express checkout types", () => {
   it("types the events without a customer value, and fixes `confirmation` at creation", () => {
-    expectTypeOf<ExpressCheckoutClickEvent>().toEqualTypeOf<{
+    expectTypeOf<WalletClickEvent>().toEqualTypeOf<{
       readonly wallet: "google_pay" | "apple_pay" | "paypal";
     }>();
-    expectTypeOf<ExpressCheckoutCancelEvent["reason"]>().toEqualTypeOf<"expired" | undefined>();
-    expectTypeOf<keyof ExpressCheckoutApproveEvent>().toEqualTypeOf<
-      "wallet" | "requested" | "confirm"
-    >();
-    expectTypeOf<ExpressCheckoutApproveEvent["confirm"]>().toEqualTypeOf<
-      () => Promise<ConfirmResult>
-    >();
-    expectTypeOf<ExpressCheckoutApproveEvent["requested"]>().toEqualTypeOf<{
+    expectTypeOf<WalletCancelEvent["reason"]>().toEqualTypeOf<"expired" | undefined>();
+    expectTypeOf<keyof WalletApproveEvent>().toEqualTypeOf<"wallet" | "requested" | "confirm">();
+    expectTypeOf<WalletApproveEvent["confirm"]>().toEqualTypeOf<() => Promise<ConfirmResult>>();
+    expectTypeOf<WalletApproveEvent["requested"]>().toEqualTypeOf<{
       readonly email: boolean;
-      readonly phone: boolean;
       readonly billingAddress: boolean;
       readonly shippingAddress: boolean;
     }>();
-    expectTypeOf<NonNullable<ExpressCheckoutElementOptions["collect"]>>().toEqualTypeOf<{
+    expectTypeOf<NonNullable<WalletOptions["collect"]>>().toEqualTypeOf<{
       readonly email?: boolean;
       readonly billingAddress?: boolean;
       readonly shippingAddress?: boolean;
     }>();
     const check = (element: ExpressCheckoutElement): void => {
       element.on("click", (event) => {
-        expectTypeOf(event).toEqualTypeOf<ExpressCheckoutClickEvent>();
+        expectTypeOf(event).toEqualTypeOf<WalletClickEvent>();
       });
       element.on("cancel", (event) => {
-        expectTypeOf(event).toEqualTypeOf<ExpressCheckoutCancelEvent>();
+        expectTypeOf(event).toEqualTypeOf<WalletCancelEvent>();
       });
       element.on("approve", (event) => {
-        expectTypeOf(event).toEqualTypeOf<ExpressCheckoutApproveEvent>();
+        expectTypeOf(event).toEqualTypeOf<WalletApproveEvent>();
       });
       element.update({ collect: { email: true }, wallets: undefined });
       // @ts-expect-error `confirmation` is fixed at creation
       element.update({ confirmation: "manual" });
     };
     expectTypeOf(check).toBeFunction();
-    expectTypeOf<keyof ExpressCheckoutUpdateOptions>().toEqualTypeOf<
-      Exclude<keyof ExpressCheckoutElementOptions, "confirmation">
+    expectTypeOf<keyof WalletUpdateOptions>().toEqualTypeOf<
+      Exclude<keyof WalletOptions, "confirmation">
     >();
   });
 });

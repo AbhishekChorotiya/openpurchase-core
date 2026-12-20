@@ -4,7 +4,12 @@ import type {
   PaymentMethodSession,
   PaymentMethodSessionOptions,
 } from "./payment-method-session.js";
-import type { ConfirmResult, PaymentSession, PaymentSessionOptions } from "./payment-session.js";
+import type {
+  ConfirmResult,
+  PaymentSession,
+  PaymentSessionOptions,
+  SessionCredential,
+} from "./payment-session.js";
 
 /** Page-level options: the same for every payment on the page. */
 export interface OpOptions {
@@ -50,9 +55,7 @@ export interface OpenPurchase {
    * const result = await op.retrievePayment({ clientSecret });
    * ```
    */
-  retrievePayment(
-    options: { readonly clientSecret: string } | { readonly sdkAuthorization: string },
-  ): Promise<RetrievePaymentResult>;
+  retrievePayment(options: SessionCredential): Promise<RetrievePaymentResult>;
 }
 
 /**

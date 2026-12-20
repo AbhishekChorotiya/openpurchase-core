@@ -101,5 +101,4 @@ export type IntegrationErrorCode =
   | "required_field_missing"
   | "server_field_missing"
   | "wallet_activation_lost"
-  | "profile_id_required"
   | "browser_unsupported";

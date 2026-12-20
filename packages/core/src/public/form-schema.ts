@@ -46,17 +46,23 @@ export type FormFieldRule =
  * @since 0.1.0
  */
 export interface FormField {
+  /** Stable id; the key in `FormValues`, `FormErrors` and `confirm({ fields })`. */
   readonly id: FieldId;
+  /** The input to render. */
   readonly kind: FormFieldKind;
+  /** True when the field must be filled. */
   readonly required: boolean;
   /** Localized with the session's locale. */
   readonly label: string;
+  /** Localized hint text. */
   readonly placeholder?: string;
   /** Choices of a `country`, `state`, `phone_country_code`, `bank` or `select` field. */
   readonly options?: readonly { readonly value: string; readonly label?: string }[];
   /** HTML `autocomplete` token. */
   readonly autocomplete?: string;
+  /** Longest accepted value. */
   readonly maxLength?: number;
+  /** Rules `validateForm` applies to a typed value. */
   readonly rules: readonly FormFieldRule[];
   /** Ids that receive this field's value too (the email field fills its aliases). */
   readonly composes?: readonly FieldId[];
@@ -69,7 +75,9 @@ export interface FormField {
  * @since 0.1.0
  */
 export interface FormSchema {
+  /** Schema format version. */
   readonly version: 1;
+  /** The method the fields belong to. */
   readonly paymentMethodType: PaymentMethodType;
   /** True for `card`: card data is collected only by the card elements, never by these fields. */
   readonly requiresCardFields: boolean;
@@ -109,9 +117,11 @@ export type FormValues = Readonly<Record<FieldId, string>>;
  * @since 0.1.0
  */
 export interface FormFieldError {
+  /** `field_required` for a blank required field, `field_invalid` for a value that fails a rule. */
   readonly code: "field_required" | "field_invalid";
   /** The failed rule, such as `regex` or `max_length`. */
   readonly rule?: string;
+  /** Localized, generic text. */
   readonly message: string;
 }
 
