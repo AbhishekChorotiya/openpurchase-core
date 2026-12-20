@@ -1,6 +1,7 @@
 {
   "payment.group.label": "طريقة الدفع",
   "payment.loading.label": "جارٍ تحميل طرق الدفع",
+  "payment.divider.or": "أو",
   "payment.empty": "لا توجد طرق دفع متاحة.",
   "payment.select.required": "اختر طريقة الدفع",
   "payment.errors.summary": "بعض تفاصيل الدفع تحتاج إلى مراجعة.",

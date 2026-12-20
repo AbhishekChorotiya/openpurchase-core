@@ -211,8 +211,28 @@ export interface PaymentElementOptions {
    * element only; ids of fields it does not show are ignored.
    */
   readonly defaultValues?: FormValues;
-  /** Shows the element but ignores input. */
+  /** Shows the element but ignores input. It does not affect the wallet strip. */
   readonly readOnly?: boolean;
+  /**
+   * `'hide'` removes a wallet from the strip above the methods; `'show'` keeps it. The strip appears only when the
+   * payment offers a wallet and not every wallet is hidden. As in the express element, every wallet that can pay is
+   * shown by default, Apple Pay included; opt out with `'hide'`. `paypal: 'hide'` also keeps the PayPal row of the
+   * methods visible. A wallet this element and an `expressCheckout` element both show is offered twice: hide it in one
+   * of them.
+   */
+  readonly wallets?: Partial<Record<WalletType, "show" | "hide">>;
+  /** How the strip's wallet buttons look; the same as `expressCheckout`'s `buttons`. */
+  readonly walletButtons?: ExpressCheckoutElementOptions["buttons"];
+  /** What the wallet sheet collects and sends with the payment; the same as `expressCheckout`'s `collect`. */
+  readonly walletCollect?: ExpressCheckoutElementOptions["collect"];
+  /**
+   * `'auto'` (the default) pays when the customer approves in the wallet sheet. `'manual'` fires `approve` and
+   * waits for that event's `confirm()`, as `expressCheckout`'s `confirmation` does. With `'auto'`, gate your own Pay
+   * button on the `click`, `cancel` and `confirmresult` events so a card payment cannot start while a sheet is
+   * open. Fixed at creation: `update()` does not accept it. A duplicate wallet next to an `expressCheckout`
+   * element is your choice and stays manual.
+   */
+  readonly walletConfirmation?: "auto" | "manual";
 }
 
 /**
@@ -246,7 +266,7 @@ export interface PaymentElementChangeEvent {
  * @since 0.1.0
  */
 export type PaymentElementUpdateOptions = ElementUpdateOptions<
-  Omit<PaymentElementOptions, "layout">
+  Omit<PaymentElementOptions, "layout" | "walletConfirmation">
 >;
 
 /** One of the split card fields: `cardNumber`, `cardExpiry`, `cardCvc` or `cardholderName`. */
@@ -273,6 +293,34 @@ export interface PaymentElement extends FrameElement<
    * @since 0.1.0
    */
   collapse(): void;
+  /** Fires once the fields are interactive. Returns a function that removes the listener. */
+  on(type: "ready", listener: () => void): () => void;
+  /** Fires when the customer edits a field. Returns a function that removes the listener. */
+  on(type: "change", listener: (event: PaymentElementChangeEvent) => void): () => void;
+  /**
+   * Fires when the customer clicks a wallet button of the strip. Does not wait for you. Returns a function that
+   * removes the listener.
+   * @since 0.1.0
+   */
+  on(type: "click", listener: (event: ExpressCheckoutClickEvent) => void): () => void;
+  /**
+   * Fires when a wallet sheet closed without a payment, or a manual approval expired (`reason: 'expired'`).
+   * Returns a function that removes the listener.
+   * @since 0.1.0
+   */
+  on(type: "cancel", listener: (event: ExpressCheckoutCancelEvent) => void): () => void;
+  /**
+   * With `walletConfirmation: 'manual'`, fires when the customer approved a wallet sheet and the payment waits for
+   * the event's `confirm()` (within 60 seconds). Returns a function that removes the listener.
+   * @since 0.1.0
+   */
+  on(type: "approve", listener: (event: ExpressCheckoutApproveEvent) => void): () => void;
+  /**
+   * The strip's `ready`: fires once per mount, after every wallet answered or ran out of its 5 second limit, with
+   * the wallets that can pay. It does not fire when no strip is shown. Returns a function that removes the listener.
+   * @since 0.1.0
+   */
+  on(type: "walletsready", listener: (event: ExpressCheckoutReadyEvent) => void): () => void;
 }
 
 /** Wallets the express checkout element can offer. */

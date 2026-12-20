@@ -16,6 +16,7 @@ import type {
   ExpressCheckoutClickEvent,
   ExpressCheckoutElement,
   ExpressCheckoutElementOptions,
+  ExpressCheckoutReadyEvent,
   ExpressCheckoutUpdateOptions,
   FormErrors,
   FormField,
@@ -158,7 +159,7 @@ describe("public payment element types", () => {
       readonly savedPaymentMethodId?: string;
     } | null>();
     expectTypeOf<keyof PaymentElementUpdateOptions>().toEqualTypeOf<
-      Exclude<keyof PaymentElementOptions, "layout">
+      Exclude<keyof PaymentElementOptions, "layout" | "walletConfirmation">
     >();
     expectTypeOf<PaymentElement["collapse"]>().toEqualTypeOf<() => void>();
     const check = (element: PaymentElement): void => {
@@ -167,8 +168,23 @@ describe("public payment element types", () => {
       element.update({ layout: "list" });
       // @ts-expect-error `hidden` would send acceptance for terms the merchant never showed
       element.update({ terms: "hidden" });
+      // @ts-expect-error `walletConfirmation` is fixed at creation
+      element.update({ walletConfirmation: "manual" });
+      element.update({ wallets: { apple_pay: "show" }, walletCollect: { email: true } });
       element.on("change", (event) => {
         expectTypeOf(event).toEqualTypeOf<PaymentElementChangeEvent>();
+      });
+      element.on("click", (event) => {
+        expectTypeOf(event).toEqualTypeOf<ExpressCheckoutClickEvent>();
+      });
+      element.on("cancel", (event) => {
+        expectTypeOf(event).toEqualTypeOf<ExpressCheckoutCancelEvent>();
+      });
+      element.on("approve", (event) => {
+        expectTypeOf(event).toEqualTypeOf<ExpressCheckoutApproveEvent>();
+      });
+      element.on("walletsready", (event) => {
+        expectTypeOf(event).toEqualTypeOf<ExpressCheckoutReadyEvent>();
       });
     };
     expectTypeOf(check).toBeFunction();

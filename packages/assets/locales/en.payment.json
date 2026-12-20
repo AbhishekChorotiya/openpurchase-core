@@ -1,6 +1,7 @@
 {
   "payment.group.label": "Payment method",
   "payment.loading.label": "Loading payment methods",
+  "payment.divider.or": "or",
   "payment.empty": "No payment methods are available.",
   "payment.select.required": "Select a payment method",
   "payment.errors.summary": "Some payment details need attention.",
