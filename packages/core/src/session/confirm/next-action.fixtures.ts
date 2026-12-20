@@ -26,7 +26,7 @@ import type {
   PresenterOutcome,
 } from "../../ports/next-action-presenter.js";
 import type { Logger } from "../../telemetry/logger.js";
-import { type ConfirmDeps, type ConfirmOptions, runConfirm } from "../confirm/confirm.js";
+import { type ConfirmDeps, type ConfirmOptions, runConfirm } from "./confirm.js";
 import { runHandleNextAction } from "./handle-next-action.js";
 import type { CardParts } from "../../ports/secure-input.js";
 import { fakeStartGate } from "../state/start-gate.fixtures.js";

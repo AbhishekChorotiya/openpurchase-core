@@ -15,13 +15,13 @@ import type { ConfirmResult } from "../../public/payment-session.js";
 import { type Logger } from "../../telemetry/logger.js";
 import { safe } from "../../telemetry/safe-string.js";
 import { type ConfirmDeps, type ConfirmOptions, runConfirm } from "../confirm/confirm.js";
-import { runHandleNextAction } from "../next-action/handle-next-action.js";
+import { runHandleNextAction } from "../confirm/handle-next-action.js";
 import { createFormApi, type FormApi } from "../form-bridge/form-api.js";
 import { createFormsEngine } from "../form-bridge/forms-engine.js";
 import { createE2FieldConfig } from "../form-bridge/field-config-source.js";
 import { createGateway, messagesEn as messages } from "../gateway/create-gateway.js";
 import type { SecureInputProvider } from "../../ports/secure-input.js";
-import { failureToOpError } from "../confirm/failure-outcome.js";
+import { failureToOpError } from "../../api/failure-outcome.js";
 import {
   abortable,
   failedLoadToError,

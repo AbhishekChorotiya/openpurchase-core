@@ -23,7 +23,7 @@ import type { ConfirmDeps } from "../../confirm/confirm.js";
 import { readSdkConfig } from "../../../api/readers/sdk-config.js";
 import { ZERO_DIAGNOSTICS } from "../../../forms/forms.fixtures.js";
 import type { FieldSpec } from "../../../forms/types.js";
-import { SDK_CONFIG_BODY } from "../../state/sdk-config.fixtures.js";
+import { SDK_CONFIG_BODY } from "../../../api/readers/sdk-config.fixtures.js";
 import { createFormsEngine, type FormsEngine } from "../../form-bridge/forms-engine.js";
 import { createE2FieldConfig } from "../../form-bridge/field-config-source.js";
 import type { SessionFlowEvent, SessionMachineState } from "../../state/session-machine.js";

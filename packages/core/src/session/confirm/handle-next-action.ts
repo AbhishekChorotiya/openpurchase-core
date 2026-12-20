@@ -6,11 +6,11 @@ import type { OpErrorCode } from "../../errors/codes.js";
 import { checkReturnUrl } from "../../lib/url-policy.js";
 import type { ConfirmResult } from "../../public/payment-session.js";
 import { safe } from "../../telemetry/safe-string.js";
-import type { ConfirmDeps } from "../confirm/confirm.js";
-import { type Flow, runFlow } from "../confirm/run-flow.js";
-import { failureResult, settleUpdate } from "../confirm/settle-update.js";
+import type { ConfirmDeps } from "./confirm.js";
+import { type Flow, runFlow } from "./run-flow.js";
+import { failureResult, settleUpdate } from "./settle-update.js";
 import type { StartRefusal } from "../state/start-gate.js";
-import { toConfirmResult } from "../confirm/to-confirm-result.js";
+import { toConfirmResult } from "./to-confirm-result.js";
 
 export async function runHandleNextAction(deps: ConfirmDeps): Promise<ConfirmResult> {
   const { snapshot, gateway, messages, logger } = deps;

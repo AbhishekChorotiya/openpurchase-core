@@ -1,5 +1,6 @@
 // Compiles the Superposition `raw_configs` (E2) into an indexed, immutable structure (doc 24 §5).
 // Pure: no DOM, clock, random or logger. Problems come back as counts in `diagnostics`, never as values.
+import { isRecord } from "../../../lib/narrow.js";
 import type { ConditionScalar, RawCacConfig } from "../types.js";
 
 const KEY_PREFIX = "dynamic_fields.";
@@ -59,10 +60,6 @@ function splitDynamicKey(key: string): SplitKey | undefined {
   const at = rest.lastIndexOf(ATTRIBUTE_SEPARATOR);
   if (at <= 0 || at + ATTRIBUTE_SEPARATOR.length >= rest.length) return undefined;
   return { base: rest.slice(0, at), attribute: rest.slice(at + ATTRIBUTE_SEPARATOR.length) };
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 function isScalar(value: unknown): value is ConditionScalar {

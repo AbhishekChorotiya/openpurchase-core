@@ -5,7 +5,7 @@ import type { OpError } from "../../errors/op-error.js";
 import type { SessionState } from "../../public/payment-session.js";
 import { type Logger } from "../../telemetry/logger.js";
 import { safe } from "../../telemetry/safe-string.js";
-import { failureToOpError } from "../confirm/failure-outcome.js";
+import { failureToOpError } from "../../api/failure-outcome.js";
 import { messagesEn } from "../gateway/create-gateway.js";
 import type { SessionMachineState } from "../state/session-machine.js";
 

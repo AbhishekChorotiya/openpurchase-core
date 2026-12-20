@@ -7,15 +7,10 @@ import fixture from "../../field-config/superposition/sdk-config-card.fixtures.j
 import { readSdkConfig } from "../../api/readers/sdk-config.js";
 import { SensitiveIntentPrefill } from "../../api/readers/intent-prefill.js";
 import { markSensitive, revealSensitive } from "../../lib/brand.js";
-import { createFormsEngine } from "./forms-engine.js";
-import { createE2FieldConfig } from "./field-config-source.js";
-import {
-  confirmBodies,
-  e1Body,
-  e2Body,
-  json,
-  startEngine,
-} from "../engine/create-session-engine.fixtures.js";
+import { createFormsEngine } from "../form-bridge/forms-engine.js";
+import { createE2FieldConfig } from "../form-bridge/field-config-source.js";
+import { confirmBodies, e1Body, e2Body, json } from "../form-bridge/e1-e2-bodies.fixtures.js";
+import { startEngine } from "./create-session-engine.fixtures.js";
 
 const TYPED = "SENTINEL_TYPED_x7Qk";
 const PREFILL = "SENTINEL_PREFILL_m2Zp";

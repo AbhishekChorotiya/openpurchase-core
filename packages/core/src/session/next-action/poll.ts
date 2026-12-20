@@ -3,7 +3,7 @@ import type { PaymentUpdate } from "../../api/readers/payment.js";
 import { type Backoff, retry } from "../../lib/async.js";
 import type { BackendMessage } from "../../ports/next-action-presenter.js";
 import { safe } from "../../telemetry/safe-string.js";
-import { isOutcomeOpen } from "../confirm/failure-outcome.js";
+import { isOutcomeOpen } from "../../api/failure-outcome.js";
 import { ABORTED, type Runtime } from "./abort.js";
 import { apiFailureOutcome, clamp, stillRequiresAction, unknownOutcome } from "./outcome.js";
 import { retrieveSynced } from "./reconcile.js";

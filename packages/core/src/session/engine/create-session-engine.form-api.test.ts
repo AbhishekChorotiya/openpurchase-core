@@ -12,8 +12,9 @@ import {
 import type { CardFunding } from "../../domain/card/card-funding.js";
 import { revealSensitive } from "../../lib/brand.js";
 import { readPaymentMethodList } from "../../api/readers/payment-method-list.js";
-import { createFormApi } from "./form-api.js";
-import { e1Body, e2Body, json, startEngine } from "../engine/create-session-engine.fixtures.js";
+import { createFormApi } from "../form-bridge/form-api.js";
+import { e1Body, e2Body, json } from "../form-bridge/e1-e2-bodies.fixtures.js";
+import { startEngine } from "./create-session-engine.fixtures.js";
 
 const SENTINEL = "SENTINEL_PREFILL_7f3a";
 const saved = {

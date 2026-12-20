@@ -7,7 +7,7 @@ import { markSensitive } from "../../lib/brand.js";
 import type { HttpRequest, HttpResponse } from "../../ports/http.js";
 import type { Logger } from "../../telemetry/logger.js";
 import { createSessionEngine, type SessionEngine } from "./create-session-engine.js";
-import { SDK_CONFIG_BODY } from "../state/sdk-config.fixtures.js";
+import { SDK_CONFIG_BODY } from "../../api/readers/sdk-config.fixtures.js";
 import type { ApplePayAuthorization } from "../wallets/apple-pay/apple-authorization.js";
 import type { GooglePayAuthorization } from "../wallets/google-pay/google-authorization.js";
 import type { SheetOptions } from "../wallets/flow/wallet-sheet.js";

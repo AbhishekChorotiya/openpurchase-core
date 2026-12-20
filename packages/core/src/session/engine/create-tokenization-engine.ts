@@ -17,7 +17,7 @@ import type {
 } from "../../public/payment-method-session.js";
 import { type Logger } from "../../telemetry/logger.js";
 import { safe } from "../../telemetry/safe-string.js";
-import { failureToOpError, isOutcomeOpen } from "../confirm/failure-outcome.js";
+import { failureToOpError, isOutcomeOpen } from "../../api/failure-outcome.js";
 import { collectCard } from "../confirm/collect-method.js";
 import { createTokenizationGateway, messagesEn as messages } from "../gateway/create-gateway.js";
 import {

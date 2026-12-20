@@ -1,7 +1,7 @@
 // Tests for createSessionEngine's load and error paths.
 import { describe, expect, it, vi } from "vitest";
 
-import { SDK_CONFIG_BODY } from "../state/sdk-config.fixtures.js";
+import { SDK_CONFIG_BODY } from "../../api/readers/sdk-config.fixtures.js";
 import { IntegrationError } from "../../errors/integration-error.js";
 import { markSensitive } from "../../lib/brand.js";
 import { ok } from "../../lib/result.js";

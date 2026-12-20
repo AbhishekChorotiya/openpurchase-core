@@ -5,12 +5,8 @@ import { beforeAll, describe, expect, it } from "vitest";
 // The recorded fixture is test data of the forms layer, not part of its public surface.
 import fixture from "../../field-config/superposition/sdk-config-card.fixtures.json" with { type: "json" };
 import { markSensitive } from "../../lib/brand.js";
-import {
-  confirmBodies,
-  e2Body,
-  json,
-  startEngine,
-} from "../engine/create-session-engine.fixtures.js";
+import { confirmBodies, e2Body, json } from "../form-bridge/e1-e2-bodies.fixtures.js";
+import { startEngine } from "./create-session-engine.fixtures.js";
 
 const CONNECTORS = [
   ...new Set(

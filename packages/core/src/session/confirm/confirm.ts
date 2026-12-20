@@ -35,7 +35,7 @@ import {
   collectWalletMethod,
 } from "./collect-method.js";
 import { type FormsEngine, mandateOf } from "../form-bridge/forms-engine.js";
-import { isOutcomeOpen } from "./failure-outcome.js";
+import { isOutcomeOpen } from "../../api/failure-outcome.js";
 import type { SecureInputProvider } from "../../ports/secure-input.js";
 import { type Flow, runFlow } from "./run-flow.js";
 import type { SessionFlowEvent } from "../state/session-machine.js";
