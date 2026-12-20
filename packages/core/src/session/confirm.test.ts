@@ -21,6 +21,7 @@ import type { SavedPaymentMethod } from "../public/saved-payment-method.js";
 import type { Logger } from "../telemetry/logger.js";
 import { type ConfirmDeps, runConfirm } from "./confirm.js";
 import { createFormsEngine } from "./forms-engine.js";
+import { createE2FieldConfig } from "./e2-field-config.js";
 import {
   type CollectRequest,
   type FieldErrors,
@@ -242,7 +243,9 @@ function confirmDeps(options: {
     gateway: options.gateway,
     getList,
     forms: createFormsEngine({
-      slot: { whenSettled: () => Promise.resolve({ status: "unavailable", reason: "test" }) },
+      fieldConfig: createE2FieldConfig({
+        slot: { whenSettled: () => Promise.resolve({ status: "unavailable", reason: "test" }) },
+      }),
       getList,
       clock: fakeClock(),
       logger,
@@ -518,7 +521,7 @@ describe("runConfirm", () => {
       const result = await runConfirm(deps);
 
       expect(result.status).toBe("expired");
-      expect(events).toEqual([{ type: "flow.start" }, { type: "flow.end", payment: terminal }]);
+      expect(events).toEqual([{ type: "flow.start" }, { type: "flow.end", ended: terminal }]);
     });
 
     it("maps a reconcile failure to unknown + payment_outcome_unknown", async () => {
@@ -630,7 +633,7 @@ describe("runConfirm", () => {
         { type: "flow.start" },
         {
           type: "flow.end",
-          payment: { ...BASE_PAYMENT, status: "succeeded", amount: 1000, currency: "usd" },
+          ended: { ...BASE_PAYMENT, status: "succeeded", amount: 1000, currency: "usd" },
         },
       ]);
       expect(logNames).toEqual(["payment.confirm.started", "payment.confirm.completed"]);
@@ -657,7 +660,7 @@ describe("runConfirm", () => {
         payment: BASE_PAYMENT,
         error: collectError,
       });
-      expect(events).toEqual([{ type: "flow.start" }, { type: "flow.end", payment: BASE_PAYMENT }]);
+      expect(events).toEqual([{ type: "flow.start" }, { type: "flow.end", ended: BASE_PAYMENT }]);
     });
 
     it("records the chosen category once the request is sent", async () => {
@@ -823,7 +826,7 @@ describe("runConfirm", () => {
 
       await expect(runConfirm(deps)).rejects.toBe(integrationError);
 
-      expect(events).toEqual([{ type: "flow.start" }, { type: "flow.end", payment: BASE_PAYMENT }]);
+      expect(events).toEqual([{ type: "flow.start" }, { type: "flow.end", ended: BASE_PAYMENT }]);
     });
   });
 
@@ -1123,7 +1126,7 @@ describe("runConfirm", () => {
           field: "cardExpiry",
         },
       });
-      expect(events).toEqual([{ type: "flow.start" }, { type: "flow.end", payment: BASE_PAYMENT }]);
+      expect(events).toEqual([{ type: "flow.start" }, { type: "flow.end", ended: BASE_PAYMENT }]);
     });
 
     it("keeps the card-name text for the cardholder name even when form messages are set", async () => {
@@ -1152,7 +1155,7 @@ describe("runConfirm", () => {
       const provider: SecureInputProvider = { collect: () => Promise.reject(missing) };
       const { deps, events } = confirmDeps({ gateway: uncalledGateway(), secureInput: provider });
       await expect(runConfirm(deps)).rejects.toBe(missing);
-      expect(events).toEqual([{ type: "flow.start" }, { type: "flow.end", payment: BASE_PAYMENT }]);
+      expect(events).toEqual([{ type: "flow.start" }, { type: "flow.end", ended: BASE_PAYMENT }]);
     });
   });
 
@@ -1277,10 +1280,7 @@ describe("runConfirm", () => {
           status: "requires_payment_method",
           error: { type: "validation_error", code, field: "cardCvc" },
         });
-        expect(events).toEqual([
-          { type: "flow.start" },
-          { type: "flow.end", payment: BASE_PAYMENT },
-        ]);
+        expect(events).toEqual([{ type: "flow.start" }, { type: "flow.end", ended: BASE_PAYMENT }]);
       },
     );
 
@@ -1510,38 +1510,42 @@ describe("runConfirm", () => {
       });
       const getList = (): PaymentMethodList | undefined => deps.getList();
       const forms = createFormsEngine({
-        slot: { whenSettled: () => Promise.resolve({ status: "ready", config }) },
+        fieldConfig: createE2FieldConfig({
+          slot: { whenSettled: () => Promise.resolve({ status: "ready", config }) },
+          createFieldConfig: () => ({
+            id: "fake",
+            fieldsFor: (request) => {
+              compiled.push({ paymentMethod: request.paymentMethod, category: request.category });
+              return {
+                specs: [
+                  {
+                    id: "bank_redirect.ideal.bank_name",
+                    target: {
+                      path: ["payment_method_data", "bank_redirect", "ideal", "bank_name"],
+                    },
+                    kind: "bank",
+                    order: 1,
+                    shouldRenderWhenPrefilled: false,
+                    rules: [{ rule: "required" }],
+                    maxLength: 255,
+                    label: { text: "Bank" },
+                  },
+                ],
+                diagnostics: {
+                  rejectedTargets: 0,
+                  droppedRegexes: 0,
+                  optionsConflicts: 0,
+                  providerCounts: {},
+                },
+                events: [],
+                isCached: false,
+              };
+            },
+          }),
+        }),
         getList,
         clock: fakeClock(),
         logger: deps.logger,
-        createFieldConfig: () => ({
-          id: "fake",
-          fieldsFor: (request) => {
-            compiled.push({ paymentMethod: request.paymentMethod, category: request.category });
-            return {
-              specs: [
-                {
-                  id: "bank_redirect.ideal.bank_name",
-                  target: { path: ["payment_method_data", "bank_redirect", "ideal", "bank_name"] },
-                  kind: "bank",
-                  order: 1,
-                  shouldRenderWhenPrefilled: false,
-                  rules: [{ rule: "required" }],
-                  maxLength: 255,
-                  label: { text: "Bank" },
-                },
-              ],
-              diagnostics: {
-                rejectedTargets: 0,
-                droppedRegexes: 0,
-                optionsConflicts: 0,
-                providerCounts: {},
-              },
-              events: [],
-              isCached: false,
-            };
-          },
-        }),
       });
       const result = await runConfirm({ ...deps, forms }, { paymentMethod: ideal });
       expect(compiled).toEqual([{ paymentMethod: "ideal", category: "bank_redirect" }]);

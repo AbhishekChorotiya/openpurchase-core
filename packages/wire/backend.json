@@ -4,5 +4,9 @@
   "v1": {
     "specPath": "api-reference/v1/openapi_spec_v1.json",
     "sha256": "8f44a9a59337645aa5759ea7a133ddc0aab61299ae190b08abd169279c284fe4"
+  },
+  "v2": {
+    "specPath": "api-reference/v2/openapi_spec_v2.json",
+    "sha256": "21e6cde8f491a1e635f7e86432d49dab43e8dd9f9e02b25b28d58337dbeacaa6"
   }
 }

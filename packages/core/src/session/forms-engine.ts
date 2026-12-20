@@ -1,10 +1,9 @@
 // The session's form engine: adapts E1 (payment methods, intent prefill) and E2 (SDK config) to the pure `forms` layer
 // and compiles the extra fields a confirm needs (doc 24). It never blocks or fails a session: E2 missing, late or
 // unreadable gives an empty form.
-// SECURITY: the raw config (merchant and profile ids) and the prefill (customer PII) are read here and nowhere else in
-// the session; only counts, field ids, rule ids and kinds are logged (doc 09).
+// SECURITY: the raw config (merchant and profile ids) and the prefill (customer PII) are read here and in e2-field-config.ts (which only
+// hands the config to the provider) and nowhere else in the session; only counts, field ids, rule ids and kinds are logged (doc 09).
 import type { PaymentMethodList } from "../api/readers/payment-method-list.js";
-import type { SdkConfig } from "../api/readers/sdk-config.js";
 import { findRedirectRow, findWalletRow } from "../api/methods/registry.js";
 import {
   type CardNetworksByType,
@@ -19,7 +18,7 @@ import {
 } from "../forms/types.js";
 import { isBlank, lookupValue } from "../forms/validate.js";
 import { planForm } from "../forms/plan.js";
-import { createSuperpositionFieldConfig } from "../field-config/superposition/provider.js";
+import { V2_ROWS_DROPPED } from "../field-config/hyperswitch-v2/provider.js";
 import { mandateType } from "../field-config/superposition/dimensions.js";
 import type { CardFunding } from "../domain/card/card-funding.js";
 import type { MethodKind } from "../domain/payment.js";
@@ -27,15 +26,6 @@ import type { Sensitive } from "../lib/brand.js";
 import type { ClockPort } from "../ports/clock.js";
 import { type Logger } from "../telemetry/logger.js";
 import { safe } from "../telemetry/safe-string.js";
-import type { SdkConfigSlot } from "./sdk-config-slot.js";
-
-/** How long a confirm waits for a late E2 before it goes on without extra fields (doc 24 §5). */
-export const E2_WAIT_MS = 1500;
-/**
- * How long `getFormSchema` and `validateForm` wait for E2: its own request timeout (10 s) plus a margin. The loader's
- * `FORM_TIMEOUT_MS` (15 s) must stay longer.
- */
-export const SCHEMA_WAIT_MS = 11_000;
 
 /** The field whose value decides the state and zip rules. */
 export const COUNTRY_FIELD: PlannedFieldId = "billing.address.country";
@@ -45,54 +35,46 @@ const DECODE_EVENTS = {
   target_rejected: "forms.target_rejected",
 } as const satisfies Record<FieldConfigEvent["event"], string>;
 
+/**
+ * Where the field config comes from. It waits (a schema call waits longer, and for a reload in flight) and gives no
+ * provider when none is usable, so the form is empty. Never throws.
+ */
+export type FieldConfigSource = (options: {
+  readonly forSchema: boolean;
+}) => Promise<FieldConfigProvider | undefined>;
+
 export interface FormsEngineDeps {
-  readonly slot: Pick<SdkConfigSlot, "whenSettled">;
+  readonly fieldConfig: FieldConfigSource;
   readonly getList: () => PaymentMethodList | undefined;
   readonly clock: Pick<ClockPort, "now">;
   readonly logger: Logger;
-  /**
-   * Builds the field-config provider for one E2 config object (a refreshed config is a new object, so a new provider).
-   * Defaults to the Superposition provider; tests inject a fake.
-   */
-  readonly createFieldConfig?: (config: SdkConfig) => FieldConfigProvider;
 }
 
 interface CompileOptions {
   /** A saved card's funding: only connectors of that type are asked. */
   readonly cardType?: CardFunding | undefined;
   /**
-   * For the headless schema and validation calls: waits `SCHEMA_WAIT_MS` instead of `E2_WAIT_MS`, and for an E2
-   * reload that a refresh started, so the answer is not built from the old config.
+   * For the headless schema and validation calls: the source waits longer, and for a reload that a refresh started,
+   * so the answer is not built from the old config.
    */
   readonly forSchema?: boolean;
 }
 
 export interface FormsEngine {
   /**
-   * Compiles the fields the confirm must still collect. Waits at most `E2_WAIT_MS` for E2 (`SCHEMA_WAIT_MS` with
-   * `forSchema`); without a usable config
-   * (or list) the form is empty. Never throws for a config problem.
+   * Compiles the fields the confirm must still collect. Waits for the field config source; without a usable one
+   * (or a list) the form is empty. Never throws for a config problem.
    */
   compile(request: FormRequest, options?: CompileOptions): Promise<CompiledForm>;
-  /** Drops the cached providers; a compile after this gives an empty form. Called when the session is destroyed. */
+  /** A compile after this gives an empty form. Called when the session is destroyed. */
   dispose(): void;
 }
 
 export function createFormsEngine(deps: FormsEngineDeps): FormsEngine {
-  const { slot, getList, clock, logger } = deps;
-  const createFieldConfig = deps.createFieldConfig ?? createSuperpositionFieldConfig;
-  let providers = new WeakMap<SdkConfig, FieldConfigProvider>();
+  const { fieldConfig, getList, clock, logger } = deps;
   let isDestroyed = false;
   // A function, so the flag is read again after each await.
   const destroyed = (): boolean => isDestroyed;
-
-  const providerFor = (config: SdkConfig): FieldConfigProvider => {
-    const existing = providers.get(config);
-    if (existing !== undefined) return existing;
-    const provider = createFieldConfig(config);
-    providers.set(config, provider);
-    return provider;
-  };
 
   // SECURITY: a failure here (provider, planner) must never fail a confirm; only the exception type is logged.
   const compileOrEmpty = async (
@@ -120,15 +102,12 @@ export function createFormsEngine(deps: FormsEngineDeps): FormsEngine {
     if (destroyed() || list === undefined || resolveMethod(request, list) === undefined) {
       return emptyForm(request);
     }
-    const state = options.forSchema
-      ? await slot.whenSettled(SCHEMA_WAIT_MS, { fresh: true })
-      : await slot.whenSettled(E2_WAIT_MS);
-    if (state.status !== "ready" || destroyed()) return emptyForm(request);
+    const provider = await fieldConfig({ forSchema: options.forSchema === true });
+    if (provider === undefined || destroyed()) return emptyForm(request);
     // The list can change (refresh, terminal status) while E2 is awaited; read it again.
     const current = getList() ?? list;
     const method = resolveMethod(request, current);
     if (method === undefined) return emptyForm(request);
-    const provider = providerFor(state.config);
     const { prefill } = current;
 
     const result = provider.fieldsFor({
@@ -171,7 +150,6 @@ export function createFormsEngine(deps: FormsEngineDeps): FormsEngine {
     compile: (request, options = {}) => compileOrEmpty(request, options),
     dispose() {
       isDestroyed = true;
-      providers = new WeakMap();
     },
   };
 }
@@ -280,6 +258,10 @@ function logCompiled(
     dropped_regexes: diagnostics.droppedRegexes,
     rejected_targets: diagnostics.rejectedTargets,
   });
+  // Only the v2 source reports it; a count of rows it could not map, never the paths.
+  if (Object.hasOwn(diagnostics.providerCounts, V2_ROWS_DROPPED)) {
+    logger.log("forms.v2_rows_dropped", { count: providerCount(diagnostics, V2_ROWS_DROPPED) });
+  }
 }
 
 /** The mandate dimension of a list's payment (doc 24 §5). */

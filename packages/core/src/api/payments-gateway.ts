@@ -1,18 +1,9 @@
 // The v1 PaymentsGateway: calls the client endpoints and returns domain types.
-import { err, ok, type Result } from "../lib/result.js";
+import { type Result } from "../lib/result.js";
 import { hostnameOfOrigin } from "../lib/url-policy.js";
-import {
-  type ApiClientConfig,
-  type ApiResponse,
-  ApiTransportError,
-  createApiClient,
-} from "./http/api-client.js";
-import {
-  type ApiFailure,
-  type ErrorMessages,
-  mapApiFailure,
-  toOpError,
-} from "./map-api-failure.js";
+import { createCaller } from "./call.js";
+import { type ApiClientConfig, createApiClient } from "./http/api-client.js";
+import { type ApiFailure, type ErrorMessages, mapApiFailure } from "./map-api-failure.js";
 import { type PaymentUpdate, readPayment } from "./readers/payment.js";
 import {
   type MethodIndicator,
@@ -48,8 +39,6 @@ const CONFIRM_SOURCE_SDK = "sdk";
 const MERCHANT_DOMAIN_HEADER = "x-merchant-domain";
 // 3DS device channel: browser.
 const BROWSER_DEVICE_CHANNEL = "BRW";
-
-const isSuccessStatus = (status: number): boolean => status >= 200 && status < 300;
 
 // An abort stops the request and any retry of it.
 interface CallOptions {
@@ -112,27 +101,10 @@ export function createV1Gateway(config: PaymentsGatewayConfig): PaymentsGateway 
   const merchantDomain = config.client.hostOrigin && hostnameOfOrigin(config.client.hostOrigin);
   const walletHeaders = merchantDomain ? { [MERCHANT_DOMAIN_HEADER]: merchantDomain } : {};
 
-  const unexpectedResponse = (requestId: string | undefined): ApiFailure => ({
-    kind: "error",
-    error: toOpError("api_unexpected_response", messages, { requestId }),
+  const call = createCaller({
+    messages,
+    mapFailure: (failure) => mapApiFailure(failure, messages),
   });
-
-  const call = async <T>(
-    send: () => Promise<ApiResponse>,
-    read: (body: unknown) => T | undefined,
-  ): Promise<Result<T, ApiFailure>> => {
-    let response;
-    try {
-      response = await send();
-    } catch (error) {
-      if (error instanceof ApiTransportError) return err(mapApiFailure(error, messages));
-      throw error;
-    }
-    if (!isSuccessStatus(response.status)) return err(mapApiFailure(response, messages));
-    const value = read(response.body);
-    if (value !== undefined) return ok(value);
-    return err(unexpectedResponse(response.requestId));
-  };
 
   return {
     loadPaymentMethodList({ signal } = {}) {

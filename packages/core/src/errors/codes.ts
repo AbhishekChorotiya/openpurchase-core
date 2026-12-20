@@ -30,6 +30,7 @@ export type OpErrorCode =
   | "payment_failed"
   | "payment_method_unavailable"
   | "next_action_unsupported"
+  | "next_action_not_pending"
   | "authentication_failed"
   | "authentication_cancelled"
   | "session_expired"
@@ -63,6 +64,7 @@ export const OP_ERROR_TYPES: Readonly<Record<OpErrorCode, OpErrorType>> = {
   payment_failed: "payment_error",
   payment_method_unavailable: "payment_error",
   next_action_unsupported: "payment_error",
+  next_action_not_pending: "payment_error",
   authentication_failed: "authentication_error",
   authentication_cancelled: "authentication_error",
   session_expired: "session_error",

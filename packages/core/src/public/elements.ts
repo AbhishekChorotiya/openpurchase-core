@@ -486,6 +486,37 @@ export type CardFieldType = "card" | "cardNumber" | "cardExpiry" | "cardCvc" | "
 /** Every element type a session can create. */
 export type ElementType = CardFieldType | "address" | "payment" | "expressCheckout";
 
+/**
+ * Creates the card elements of a payment-method session: the combined card element or the split card fields. There is
+ * no payment, express checkout or address element, and no saved-card security code field (`brand`).
+ * @since 0.1.0
+ */
+export interface TokenizationElements {
+  /**
+   * Changes how the session's elements look or which language they use; see `Elements.update`.
+   * @throws IntegrationError `invalid_option` when the options are malformed or too large
+   */
+  update(options: ElementsOptions): void;
+  /**
+   * Creates the combined card element.
+   * @throws IntegrationError `element_conflict` when the session already has a card element or a split card field
+   */
+  create(type: "card", options?: CardElementOptions): CardElement;
+  /**
+   * Creates one split card field. A session has at most one of each type.
+   * @throws IntegrationError `element_conflict` when it already has that field or a combined card element
+   */
+  create(type: "cardNumber", options?: CardNumberOptions): CardNumberElement;
+  /**
+   * Creates one split card field. A session has at most one of each type.
+   * @throws IntegrationError `element_conflict` when it already has that field or a combined card element
+   */
+  create(
+    type: "cardExpiry" | "cardCvc" | "cardholderName",
+    options?: CardFieldOptions,
+  ): CardFieldElement;
+}
+
 /** Creates the card elements of one session. */
 export interface Elements {
   /**

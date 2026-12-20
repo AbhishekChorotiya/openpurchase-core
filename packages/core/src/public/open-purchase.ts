@@ -1,5 +1,9 @@
 // Public types for the OpenPurchase() entry point.
 import type { OpError } from "../errors/op-error.js";
+import type {
+  PaymentMethodSession,
+  PaymentMethodSessionOptions,
+} from "./payment-method-session.js";
 import type { ConfirmResult, PaymentSession, PaymentSessionOptions } from "./payment-session.js";
 
 /** Page-level options: the same for every payment on the page. */
@@ -31,6 +35,12 @@ export interface OpenPurchase {
    * @throws IntegrationError (rejects) for a malformed or mismatched credential
    */
   initPaymentSession(options: PaymentSessionOptions): Promise<PaymentSession>;
+  /**
+   * Starts a session that saves one card and returns its token (`tokenize()`), with no payment.
+   * @since 0.1.0
+   * @throws IntegrationError (rejects) for a malformed or mismatched credential
+   */
+  initPaymentMethodSession(options: PaymentMethodSessionOptions): Promise<PaymentMethodSession>;
   /**
    * Reads a payment's outcome without a session or any UI, for example after the customer returns from a redirect.
    * @since 0.1.0

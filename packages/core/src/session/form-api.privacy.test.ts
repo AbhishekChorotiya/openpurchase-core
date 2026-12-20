@@ -8,6 +8,7 @@ import { readSdkConfig } from "../api/readers/sdk-config.js";
 import { SensitiveIntentPrefill } from "../api/readers/intent-prefill.js";
 import { markSensitive, revealSensitive } from "../lib/brand.js";
 import { createFormsEngine } from "./forms-engine.js";
+import { createE2FieldConfig } from "./e2-field-config.js";
 import { confirmBodies, e1Body, e2Body, json, startEngine } from "./forms.fixtures.js";
 
 const TYPED = "SENTINEL_TYPED_x7Qk";
@@ -162,7 +163,9 @@ describe("privacy sentinels", () => {
     expect(JSON.stringify(list)).not.toContain(PREFILL);
 
     const forms = createFormsEngine({
-      slot: { whenSettled: () => Promise.resolve({ status: "ready", config }) },
+      fieldConfig: createE2FieldConfig({
+        slot: { whenSettled: () => Promise.resolve({ status: "ready", config }) },
+      }),
       getList: () => list,
       clock: { now: () => 0 },
       logger: { log: () => undefined, flush: () => undefined, destroy: () => undefined },

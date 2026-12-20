@@ -156,7 +156,7 @@ type CardRedirectDataWire = { readonly knet: NoFieldsWire } | { readonly benefit
 type NoFieldsWire = Readonly<Record<string, never>>;
 
 // The backend `Address`; `deny_unknown_fields`, so a new key must be added here first.
-interface AddressWire {
+export interface AddressWire {
   readonly address?: {
     readonly first_name?: string;
     readonly last_name?: string;
@@ -177,7 +177,7 @@ interface DocumentDetailsWire {
   readonly document_number?: string;
 }
 
-interface CardWire {
+export interface CardWire {
   readonly card_number: string;
   readonly card_exp_month: string;
   readonly card_exp_year: string;

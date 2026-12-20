@@ -25,6 +25,7 @@
   "error.payment_failed": "تعذر إتمام الدفع. جرّب طريقة دفع أخرى.",
   "error.payment_method_unavailable": "طريقة الدفع هذه غير متاحة.",
   "error.next_action_unsupported": "لا يمكن إتمام الدفع بهذه الطريقة هنا.",
+  "error.next_action_not_pending": "لا توجد خطوة متبقية لإتمام هذا الدفع. اختر طريقة دفع.",
   "error.authentication_failed": "تعذر التحقق من عملية الدفع.",
   "error.authentication_cancelled": "تم إلغاء التحقق من الدفع.",
   "error.session_expired": "انتهت صلاحية جلسة الدفع هذه. أعد تحميل الصفحة وحاول مرة أخرى.",

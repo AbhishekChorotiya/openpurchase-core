@@ -17,6 +17,7 @@ export const ERROR_MESSAGES_EN: Readonly<Record<OpErrorCode, string>> = {
   payment_failed: "The payment could not be completed. Try another payment method.",
   payment_method_unavailable: "This payment method is not available.",
   next_action_unsupported: "This payment method cannot be completed here.",
+  next_action_not_pending: "This payment has no step left to complete. Choose a payment method.",
   authentication_failed: "We could not verify your payment.",
   authentication_cancelled: "Payment verification was cancelled.",
   session_expired: "This payment session has expired. Refresh the page and try again.",

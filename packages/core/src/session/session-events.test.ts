@@ -3,7 +3,8 @@ import { describe, expect, it } from "vitest";
 import type { ListedMethod } from "../domain/payment.js";
 import { listedKind } from "../api/methods/registry.js";
 import type { SavedPaymentMethod } from "../public/saved-payment-method.js";
-import { deriveSessionEvents } from "./session-events.js";
+import type { PaymentMethodSessionSnapshot } from "../public/payment-method-session.js";
+import { derivePaymentMethodSessionEvents, deriveSessionEvents } from "./session-events.js";
 import type { SessionSnapshot } from "./snapshot.js";
 
 const method = (type: string, category: string): ListedMethod => ({
@@ -103,5 +104,28 @@ describe("deriveSessionEvents", () => {
       "expire",
       "paymentmethodschange",
     ]);
+  });
+});
+
+describe("derivePaymentMethodSessionEvents", () => {
+  const at = (state: PaymentMethodSessionSnapshot["state"]): PaymentMethodSessionSnapshot => ({
+    id: "pms_1",
+    state,
+  });
+
+  it("derives expire once, when the session becomes expired", () => {
+    expect(derivePaymentMethodSessionEvents(at("ready"), at("expired"))).toEqual([
+      { type: "expire" },
+    ]);
+    expect(derivePaymentMethodSessionEvents(at("expired"), at("expired"))).toEqual([]);
+    expect(derivePaymentMethodSessionEvents(at("busy"), at("expired"))).toEqual([
+      { type: "expire" },
+    ]);
+  });
+
+  it("derives nothing for the other changes", () => {
+    for (const state of ["busy", "completed", "destroyed"] as const) {
+      expect(derivePaymentMethodSessionEvents(at("ready"), at(state))).toEqual([]);
+    }
   });
 });

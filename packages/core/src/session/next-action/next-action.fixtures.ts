@@ -27,9 +27,10 @@ import type {
 } from "../../ports/next-action-presenter.js";
 import type { Logger } from "../../telemetry/logger.js";
 import { type ConfirmDeps, type ConfirmOptions, runConfirm } from "../confirm.js";
+import { runHandleNextAction } from "../handle-next-action.js";
 import type { CardParts } from "../../ports/secure-input.js";
 import { fakeStartGate } from "../start-gate.fixtures.js";
-import type { SessionFlowEvent } from "../session-machine.js";
+import type { SessionFlowEvent, SessionMachineState } from "../session-machine.js";
 import type { SessionSnapshot } from "../snapshot.js";
 
 export const RETURN_URL = "https://merchant.test/return";
@@ -177,7 +178,12 @@ interface DelayedPresenterOutcome {
 }
 
 export interface Scenario {
-  readonly confirm: PaymentUpdate;
+  // The update the confirm answers with; a `handleNextAction` scenario has no confirm and starts from `retrieve`.
+  readonly confirm?: PaymentUpdate;
+  // Runs the engine's handleNextAction instead of its confirm.
+  readonly isNextActionRun?: boolean;
+  // What the session machine is in when the flow starts; default `ready`.
+  readonly phase?: SessionMachineState;
   readonly retrieve?: readonly Result<PaymentUpdate, ApiFailure>[];
   readonly ddc?: readonly Scripted<DdcOutcome>[];
   readonly method?: readonly Scripted<ThreeDsMethodOutcome>[];
@@ -196,7 +202,7 @@ export interface Scenario {
 }
 
 export interface Harness {
-  readonly result: Promise<Awaited<ReturnType<typeof runConfirm>>>;
+  readonly result: ReturnType<typeof runConfirm>;
   readonly clock: ReturnType<typeof manualClock>;
   readonly events: SessionFlowEvent[];
   readonly logs: { name: string; attributes: object }[];
@@ -264,7 +270,9 @@ export function start(scenario: Scenario): Harness {
     loadPaymentMethodList: () => Promise.reject(new Error("not used")),
     confirmPayment: (input) => {
       confirms.push(input);
-      return Promise.resolve(ok(scenario.confirm));
+      return scenario.confirm === undefined
+        ? Promise.reject(new Error("no confirm in this scenario"))
+        : Promise.resolve(ok(scenario.confirm));
     },
     retrievePayment: (options) => {
       retrieves.push(options);
@@ -363,7 +371,7 @@ export function start(scenario: Scenario): Harness {
     },
     gateway,
     getList: () => undefined,
-    gate: fakeStartGate(() => "ready", events),
+    gate: fakeStartGate(() => scenario.phase ?? "ready", events),
     lastConfirm: { category: undefined },
     nextId: () => "flow-1",
     secureInput: { collect: () => Promise.resolve(ok(CARD)) },
@@ -383,7 +391,10 @@ export function start(scenario: Scenario): Harness {
     },
   };
   const state = { isSettled: false };
-  const result = runConfirm(deps, scenario.options);
+  const result =
+    scenario.isNextActionRun === true
+      ? runHandleNextAction(deps)
+      : runConfirm(deps, scenario.options);
   result.then(
     () => {
       state.isSettled = true;

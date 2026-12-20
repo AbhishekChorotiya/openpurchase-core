@@ -316,6 +316,92 @@ describe("createSessionEngine", () => {
     });
   });
 
+  describe("handleNextAction", () => {
+    const pendingList = listBody({
+      status: "requires_customer_action",
+      return_url: "https://merchant.test/return",
+    });
+    const redirectBody = {
+      payment_id: "pay_123",
+      status: "requires_customer_action",
+      amount: 1000,
+      currency: "USD",
+      next_action: { type: "redirect_to_url", redirect_to_url: "https://bank.test/3ds" },
+    };
+
+    it("opens a payment that needs the customer, reads it once and holds the single flight", async () => {
+      const navigated: string[] = [];
+      const host: NextActionHost = {
+        ...idleHost,
+        navigate: (url) => {
+          navigated.push(url);
+          return Promise.resolve({ accepted: true });
+        },
+      };
+      const { config, requests } = engineConfig(
+        (request) =>
+          request.url.includes("/client?") ? json(200, pendingList) : json(200, redirectBody),
+        {},
+        host,
+      );
+      const result = await createSessionEngine(config);
+      if (!result.ok) throw new Error("expected the engine to load");
+      const engine = result.value;
+      expect(engine.snapshot.getState()).toMatchObject({
+        state: "ready",
+        payment: { status: "requires_customer_action" },
+      });
+
+      const pending = engine.handleNextAction();
+      await vi.waitFor(() => {
+        expect(navigated).toEqual(["https://bank.test/3ds"]);
+      });
+      expect(engine.snapshot.getState().state).toBe("busy");
+      await expect(engine.handleNextAction()).rejects.toMatchObject({ code: "flow_in_progress" });
+      await expect(engine.confirm()).rejects.toMatchObject({ code: "flow_in_progress" });
+
+      const reads = requests.filter((request) => !request.url.includes("/client?"));
+      expect(reads.map((request) => request.method)).toEqual(["GET"]);
+      expect(reads[0]?.url).toContain("/payments/pay_123?");
+      expect(reads[0]?.url).toContain("force_sync=false");
+
+      engine.destroy();
+      await expect(pending).resolves.toMatchObject({
+        status: "failed",
+        error: { code: "authentication_cancelled" },
+      });
+    });
+
+    it("reads a payment that is processing after a confirm and resolves it without an action", async () => {
+      const { config } = engineConfig((request) =>
+        request.url.includes("/client?")
+          ? json(200, listBody({ status: "processing" }))
+          : json(200, {
+              payment_id: "pay_123",
+              status: "processing",
+              amount: 1000,
+              currency: "USD",
+            }),
+      );
+      const result = await createSessionEngine(config);
+      if (!result.ok) throw new Error("expected the engine to load");
+      await expect(result.value.handleNextAction()).resolves.toMatchObject({
+        status: "processing",
+      });
+      result.value.destroy();
+    });
+
+    it("throws session_destroyed once destroyed", async () => {
+      const { config } = engineConfig(() => json(200, pendingList));
+      const result = await createSessionEngine(config);
+      if (!result.ok) throw new Error("expected the engine to load");
+      result.value.destroy();
+      await expect(result.value.handleNextAction()).rejects.toMatchObject({
+        code: "session_destroyed",
+      });
+    });
+  });
+
   describe("confirm with a next action", () => {
     const card = markSensitive<CardParts>({
       cardNumber: "4242424242424242", // gitleaks:allow

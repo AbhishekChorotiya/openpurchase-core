@@ -18,7 +18,10 @@ export type ErrorMessages = (code: OpErrorCode) => string;
 type Mapping =
   OpErrorCode | "reconcile" | { readonly integration: readonly [IntegrationErrorCode, string] };
 
-const BY_BACKEND_CODE: Readonly<Record<string, Mapping>> = {
+// What a backend error code means: one table per API version, each owned by its gateway.
+export type BackendCodeTable = Readonly<Record<string, Mapping>>;
+
+const BY_BACKEND_CODE: BackendCodeTable = {
   IR_01: {
     integration: [
       "invalid_publishable_key",
@@ -76,8 +79,8 @@ function mapTransportFailure(failure: ApiTransportError, messages: ErrorMessages
   });
 }
 
-function lookupBackendMapping(code: string): Mapping | undefined {
-  return Object.hasOwn(BY_BACKEND_CODE, code) ? BY_BACKEND_CODE[code] : undefined;
+function lookupBackendMapping(table: BackendCodeTable, code: string): Mapping | undefined {
+  return Object.hasOwn(table, code) ? table[code] : undefined;
 }
 
 const MAX_MESSAGE_LENGTH = 512;
@@ -124,7 +127,11 @@ function isPathShaped(path: string): boolean {
   return segments.length <= MAX_PATH_SEGMENTS && segments.every((s) => PATH_SEGMENT.test(s));
 }
 
-function mapResponseFailure(failure: ApiResponse, messages: ErrorMessages): ApiFailure {
+function mapResponseFailure(
+  table: BackendCodeTable,
+  failure: ApiResponse,
+  messages: ErrorMessages,
+): ApiFailure {
   const { status, requestId } = failure;
   if (status >= SERVER_ERROR_STATUS) {
     return opError(messages, "internal_error", { isRetryable: true, requestId });
@@ -144,7 +151,7 @@ function mapResponseFailure(failure: ApiResponse, messages: ErrorMessages): ApiF
       };
     }
   }
-  const mapped = lookupBackendMapping(code);
+  const mapped = lookupBackendMapping(table, code);
   if (mapped === "reconcile") return { kind: "reconcile", backendCode: code };
   if (typeof mapped === "object") {
     const [integrationCode, message] = mapped.integration;
@@ -158,11 +165,20 @@ function mapResponseFailure(failure: ApiResponse, messages: ErrorMessages): ApiF
 }
 
 // Backend `message` text is never shown: it is not translated and may contain internal detail.
-export function mapApiFailure(
+export function mapApiFailureWith(
+  table: BackendCodeTable,
   failure: ApiResponse | ApiTransportError,
   messages: ErrorMessages,
 ): ApiFailure {
   return failure instanceof ApiTransportError
     ? mapTransportFailure(failure, messages)
-    : mapResponseFailure(failure, messages);
+    : mapResponseFailure(table, failure, messages);
+}
+
+// The v1 table.
+export function mapApiFailure(
+  failure: ApiResponse | ApiTransportError,
+  messages: ErrorMessages,
+): ApiFailure {
+  return mapApiFailureWith(BY_BACKEND_CODE, failure, messages);
 }

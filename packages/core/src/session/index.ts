@@ -26,7 +26,11 @@ export {
 export type { SdkConfigState } from "./sdk-config-slot.js";
 export type { ReadableStore } from "./snapshot-store.js";
 export type { SessionSnapshot } from "./snapshot.js";
-export { deriveSessionEvents, type SessionEvent } from "./session-events.js";
+export {
+  deriveSessionEvents,
+  derivePaymentMethodSessionEvents,
+  type SessionEvent,
+} from "./session-events.js";
 export type { Wallets } from "./wallets/create-wallets.js";
 export type { MerchantSessionResult } from "./wallets/wallet-merchant-session.js";
 export {
@@ -50,3 +54,9 @@ export type {
   WalletFlowOutcome,
   WalletFlowPort,
 } from "./wallets/run-wallet-flow.js";
+export {
+  createTokenizationEngine,
+  type TokenizationEngine,
+  type TokenizationEngineConfig,
+  type TokenizeOptions,
+} from "./create-tokenization-engine.js";

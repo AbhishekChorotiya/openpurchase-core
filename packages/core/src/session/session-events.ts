@@ -1,5 +1,6 @@
 // deriveSessionEvents: which typed events one snapshot change produces. Pure: no DOM, no clock, no state.
 import type { PaymentStatus } from "../domain/payment-status.js";
+import type { PaymentMethodSessionSnapshot } from "../public/payment-method-session.js";
 import type { SessionSnapshot } from "./snapshot.js";
 
 /**
@@ -52,4 +53,16 @@ export function deriveSessionEvents(
   if (next.state === "expired" && previous.state !== "expired") events.push({ type: "expire" });
   if (listsChanged(previous, next)) events.push({ type: "paymentmethodschange" });
   return events;
+}
+
+/**
+ * The events one payment-method session snapshot change produces: only `expire`, once. The snapshot holds no token and no
+ * card detail, so no event can carry one.
+ * @since 0.1.0
+ */
+export function derivePaymentMethodSessionEvents(
+  previous: PaymentMethodSessionSnapshot,
+  next: PaymentMethodSessionSnapshot,
+): readonly Extract<SessionEvent, { readonly type: "expire" }>[] {
+  return next.state === "expired" && previous.state !== "expired" ? [{ type: "expire" }] : [];
 }

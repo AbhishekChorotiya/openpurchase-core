@@ -31,11 +31,17 @@ import type {
   PaymentElementOptions,
   PaymentElementUpdateOptions,
   PaymentMethodInput,
+  PaymentMethodSession,
+  PaymentMethodSessionOptions,
+  PaymentMethodSessionSnapshot,
+  TokenizationElements,
   PaymentSession,
   PaymentSessionErrorEvent,
   PaymentSessionSnapshot,
   PaymentStatus,
   PaymentStatusChange,
+  TokenizeParams,
+  TokenizeResult,
 } from "@openpurchase/core/public";
 
 describe("public session types", () => {
@@ -62,6 +68,23 @@ describe("public session types", () => {
       });
       // @ts-expect-error `nextaction` is not built
       session.on("nextaction", () => undefined);
+    };
+    expectTypeOf(check).toBeFunction();
+  });
+
+  it("is started with an sdkAuthorization only, and offers the card elements and no other", () => {
+    expectTypeOf<keyof PaymentMethodSessionOptions>().toEqualTypeOf<
+      "sdkAuthorization" | "signal"
+    >();
+    expectTypeOf<PaymentMethodSession["elements"]>().returns.toEqualTypeOf<TokenizationElements>();
+    // Compile-time only: never called.
+    const check = (elements: TokenizationElements): void => {
+      elements.create("card");
+      elements.create("cardCvc");
+      // @ts-expect-error a payment-method session has no payment element
+      elements.create("payment");
+      // @ts-expect-error nor an address element
+      elements.create("address", { mode: "billing" });
     };
     expectTypeOf(check).toBeFunction();
   });
@@ -242,5 +265,45 @@ describe("public express checkout types", () => {
     expectTypeOf<keyof ExpressCheckoutUpdateOptions>().toEqualTypeOf<
       Exclude<keyof ExpressCheckoutElementOptions, "confirmation">
     >();
+  });
+});
+
+describe("public payment-method session types", () => {
+  it("has a snapshot of an id and a state only, and a result that is a token or an error", () => {
+    expectTypeOf<keyof PaymentMethodSessionSnapshot>().toEqualTypeOf<"id" | "state">();
+    expectTypeOf<
+      PaymentMethodSession["getSnapshot"]
+    >().returns.toEqualTypeOf<PaymentMethodSessionSnapshot>();
+    expectTypeOf<
+      PaymentMethodSession["tokenize"]
+    >().returns.resolves.toEqualTypeOf<TokenizeResult>();
+    expectTypeOf<TokenizeParams["consent"]>().toEqualTypeOf<"accepted" | undefined>();
+    // Compile-time only: never called.
+    const check = (result: TokenizeResult): void => {
+      if (result.error === undefined) {
+        expectTypeOf(result.paymentMethod.type).toEqualTypeOf<"card">();
+        expectTypeOf(result.paymentMethod.storage).toEqualTypeOf<"persistent" | "volatile">();
+      } else {
+        expectTypeOf(result.paymentMethod).toEqualTypeOf<undefined>();
+      }
+    };
+    expectTypeOf(check).toBeFunction();
+  });
+
+  it("is started with an sdkAuthorization only, and offers the card elements and no other", () => {
+    expectTypeOf<keyof PaymentMethodSessionOptions>().toEqualTypeOf<
+      "sdkAuthorization" | "signal"
+    >();
+    expectTypeOf<PaymentMethodSession["elements"]>().returns.toEqualTypeOf<TokenizationElements>();
+    // Compile-time only: never called.
+    const check = (elements: TokenizationElements): void => {
+      elements.create("card");
+      elements.create("cardCvc");
+      // @ts-expect-error a payment-method session has no payment element
+      elements.create("payment");
+      // @ts-expect-error nor an address element
+      elements.create("address", { mode: "billing" });
+    };
+    expectTypeOf(check).toBeFunction();
   });
 });

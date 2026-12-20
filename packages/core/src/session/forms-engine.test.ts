@@ -10,7 +10,13 @@ import { SensitiveIntentPrefill } from "../api/readers/intent-prefill.js";
 import { markSensitive } from "../lib/brand.js";
 import { anyNumber } from "../lib/matchers.fixtures.js";
 import type { Logger } from "../telemetry/logger.js";
-import { createFormsEngine, E2_WAIT_MS, mandateOf, SCHEMA_WAIT_MS } from "./forms-engine.js";
+import { createV2FieldConfig } from "../field-config/hyperswitch-v2/provider.js";
+import {
+  BANKOFAMERICA_DEBIT,
+  ODD_ROWS,
+} from "../field-config/hyperswitch-v2/required-fields.fixtures.js";
+import { createFormsEngine, mandateOf } from "./forms-engine.js";
+import { createE2FieldConfig, E2_WAIT_MS, SCHEMA_WAIT_MS } from "./e2-field-config.js";
 import type { SdkConfigState } from "./sdk-config-slot.js";
 
 const ALL = [
@@ -67,12 +73,14 @@ function setup(
   let state: SdkConfigState = options.state ?? { status: "ready", config };
   let list = "list" in options ? options.list : listOf();
   const engine = createFormsEngine({
-    slot: {
-      whenSettled: (ms) => {
-        waits.push(ms);
-        return Promise.resolve(state);
+    fieldConfig: createE2FieldConfig({
+      slot: {
+        whenSettled: (ms) => {
+          waits.push(ms);
+          return Promise.resolve(state);
+        },
       },
-    },
+    }),
     getList: () => list,
     clock: { now: () => 0 },
     logger,
@@ -128,12 +136,14 @@ describe("createFormsEngine", () => {
   it("waits longer, and for a reload in flight, for a schema call", async () => {
     const calls: unknown[][] = [];
     const engine = createFormsEngine({
-      slot: {
-        whenSettled: (...args) => {
-          calls.push(args);
-          return Promise.resolve({ status: "pending" });
+      fieldConfig: createE2FieldConfig({
+        slot: {
+          whenSettled: (...args) => {
+            calls.push(args);
+            return Promise.resolve({ status: "pending" });
+          },
         },
-      },
+      }),
       getList: () => listOf(),
       clock: { now: () => 0 },
       logger: { log: () => undefined, flush: () => undefined, destroy: () => undefined },
@@ -250,41 +260,43 @@ describe("createFormsEngine with an injected provider", () => {
     const requests: unknown[] = [];
     let built = 0;
     const engine = createFormsEngine({
-      slot: { whenSettled: () => Promise.resolve({ status: "ready", config }) },
+      fieldConfig: createE2FieldConfig({
+        slot: { whenSettled: () => Promise.resolve({ status: "ready", config }) },
+        createFieldConfig: () => {
+          built += 1;
+          return {
+            id: "fake",
+            fieldsFor: (req) => {
+              requests.push(req);
+              return {
+                specs: [
+                  {
+                    id: "billing.address.city",
+                    kind: "text",
+                    target: { path: ["payment_method_data", "billing", "address", "city"] },
+                    order: 1,
+                    shouldRenderWhenPrefilled: false,
+                    rules: [{ rule: "required" }],
+                    maxLength: 50,
+                    label: { text: "City" },
+                  },
+                ],
+                diagnostics: {
+                  rejectedTargets: 0,
+                  droppedRegexes: 0,
+                  optionsConflicts: 0,
+                  providerCounts: {},
+                },
+                events: [],
+                isCached: false,
+              };
+            },
+          };
+        },
+      }),
       getList: () => listOf({}, { email: "a@example.com" }),
       clock: { now: () => 0 },
       logger: { log: () => undefined, flush: () => undefined, destroy: () => undefined },
-      createFieldConfig: () => {
-        built += 1;
-        return {
-          id: "fake",
-          fieldsFor: (req) => {
-            requests.push(req);
-            return {
-              specs: [
-                {
-                  id: "billing.address.city",
-                  kind: "text",
-                  target: { path: ["payment_method_data", "billing", "address", "city"] },
-                  order: 1,
-                  shouldRenderWhenPrefilled: false,
-                  rules: [{ rule: "required" }],
-                  maxLength: 50,
-                  label: { text: "City" },
-                },
-              ],
-              diagnostics: {
-                rejectedTargets: 0,
-                droppedRegexes: 0,
-                optionsConflicts: 0,
-                providerCounts: {},
-              },
-              events: [],
-              isCached: false,
-            };
-          },
-        };
-      },
     });
     const first = await engine.compile(request());
     await engine.compile(request());
@@ -297,7 +309,45 @@ describe("createFormsEngine with an injected provider", () => {
     const config = configOf();
     const logs: { name: string; attributes: unknown }[] = [];
     const engine = createFormsEngine({
-      slot: { whenSettled: () => Promise.resolve({ status: "ready", config }) },
+      fieldConfig: createE2FieldConfig({
+        slot: { whenSettled: () => Promise.resolve({ status: "ready", config }) },
+        createFieldConfig: () => ({
+          id: "fake",
+          fieldsFor: () => ({
+            specs: [
+              {
+                id: "billing.address.city",
+                kind: "text",
+                target: { path: ["payment_method_data", "billing", "address", "city"] },
+                order: 1,
+                shouldRenderWhenPrefilled: false,
+                rules: [{ rule: "required" }],
+                maxLength: 50,
+                label: { text: "City" },
+              },
+              {
+                id: "amount",
+                kind: "text",
+                target: { path: ["amount"] },
+                order: 2,
+                shouldRenderWhenPrefilled: false,
+                rules: [{ rule: "required" }],
+                maxLength: 50,
+                label: { text: "Amount" },
+              },
+            ],
+            diagnostics: {
+              rejectedTargets: 0,
+              droppedRegexes: 0,
+              optionsConflicts: 0,
+              providerCounts: { unsupportedConditions: 3, droppedCountries: 2 },
+            },
+            events: [],
+            isCached: false,
+            isCountrySensitive: true,
+          }),
+        }),
+      }),
       getList: () => listOf(),
       clock: { now: () => 0 },
       logger: {
@@ -307,42 +357,6 @@ describe("createFormsEngine with an injected provider", () => {
         flush: () => undefined,
         destroy: () => undefined,
       },
-      createFieldConfig: () => ({
-        id: "fake",
-        fieldsFor: () => ({
-          specs: [
-            {
-              id: "billing.address.city",
-              kind: "text",
-              target: { path: ["payment_method_data", "billing", "address", "city"] },
-              order: 1,
-              shouldRenderWhenPrefilled: false,
-              rules: [{ rule: "required" }],
-              maxLength: 50,
-              label: { text: "City" },
-            },
-            {
-              id: "amount",
-              kind: "text",
-              target: { path: ["amount"] },
-              order: 2,
-              shouldRenderWhenPrefilled: false,
-              rules: [{ rule: "required" }],
-              maxLength: 50,
-              label: { text: "Amount" },
-            },
-          ],
-          diagnostics: {
-            rejectedTargets: 0,
-            droppedRegexes: 0,
-            optionsConflicts: 0,
-            providerCounts: { unsupportedConditions: 3, droppedCountries: 2 },
-          },
-          events: [],
-          isCached: false,
-          isCountrySensitive: true,
-        }),
-      }),
     });
     const form = await engine.compile(request());
     // No country field is visible, yet the provider says the country changes its answer.
@@ -361,11 +375,13 @@ describe("createFormsEngine with an injected provider", () => {
     });
   });
 
-  it("logs forms.compile_failed (exception type only) and gives an empty form when compile throws", async () => {
-    const config = configOf();
+  it("compiles a v2 form from required_fields and logs only the count of rows it dropped", async () => {
     const logs: { name: string; attributes: unknown }[] = [];
+    const provider = createV2FieldConfig([
+      { ...BANKOFAMERICA_DEBIT, paths: [...BANKOFAMERICA_DEBIT.paths, ...ODD_ROWS] },
+    ]);
     const engine = createFormsEngine({
-      slot: { whenSettled: () => Promise.resolve({ status: "ready", config }) },
+      fieldConfig: () => Promise.resolve(provider),
       getList: () => listOf(),
       clock: { now: () => 0 },
       logger: {
@@ -375,12 +391,36 @@ describe("createFormsEngine with an injected provider", () => {
         flush: () => undefined,
         destroy: () => undefined,
       },
-      createFieldConfig: () => ({
-        id: "broken",
-        fieldsFor: () => {
-          throw new TypeError("SENTINEL-secret-detail");
-        },
+    });
+    const form = await engine.compile(request());
+    expect(ids(form)).toContain("email");
+    expect(logs.find((record) => record.name === "forms.v2_rows_dropped")?.attributes).toEqual({
+      count: ODD_ROWS.length,
+    });
+  });
+
+  it("logs forms.compile_failed (exception type only) and gives an empty form when compile throws", async () => {
+    const config = configOf();
+    const logs: { name: string; attributes: unknown }[] = [];
+    const engine = createFormsEngine({
+      fieldConfig: createE2FieldConfig({
+        slot: { whenSettled: () => Promise.resolve({ status: "ready", config }) },
+        createFieldConfig: () => ({
+          id: "broken",
+          fieldsFor: () => {
+            throw new TypeError("SENTINEL-secret-detail");
+          },
+        }),
       }),
+      getList: () => listOf(),
+      clock: { now: () => 0 },
+      logger: {
+        log: (name, attributes) => {
+          logs.push({ name, attributes });
+        },
+        flush: () => undefined,
+        destroy: () => undefined,
+      },
     });
     const form = await engine.compile(request());
     expect(ids(form)).toEqual([]);
@@ -398,25 +438,27 @@ describe("createFormsEngine with an injected provider", () => {
     list.prefill.clear();
     let built = 0;
     const engine = createFormsEngine({
-      slot: { whenSettled: () => Promise.resolve({ status: "ready", config }) },
+      fieldConfig: createE2FieldConfig({
+        slot: { whenSettled: () => Promise.resolve({ status: "ready", config }) },
+        createFieldConfig: () => {
+          built += 1;
+          return {
+            id: "fake",
+            fieldsFor: (req) => {
+              requests.push(req);
+              return {
+                specs: [],
+                diagnostics: zeroDiagnostics,
+                events: [],
+                isCached: false,
+              };
+            },
+          };
+        },
+      }),
       getList: () => list,
       clock: { now: () => 0 },
       logger: { log: () => undefined, flush: () => undefined, destroy: () => undefined },
-      createFieldConfig: () => {
-        built += 1;
-        return {
-          id: "fake",
-          fieldsFor: (req) => {
-            requests.push(req);
-            return {
-              specs: [],
-              diagnostics: zeroDiagnostics,
-              events: [],
-              isCached: false,
-            };
-          },
-        };
-      },
     });
     await engine.compile(request());
     expect(requests[0]?.intentHasEmail).toBe(true);
@@ -442,17 +484,19 @@ describe("createFormsEngine for a registry method", () => {
   function recording(list: PaymentMethodList | undefined) {
     const requests: Parameters<FieldConfigProvider["fieldsFor"]>[0][] = [];
     const engine = createFormsEngine({
-      slot: { whenSettled: () => Promise.resolve({ status: "ready", config: configOf() }) },
+      fieldConfig: createE2FieldConfig({
+        slot: { whenSettled: () => Promise.resolve({ status: "ready", config: configOf() }) },
+        createFieldConfig: () => ({
+          id: "fake",
+          fieldsFor: (req) => {
+            requests.push(req);
+            return { specs: [], diagnostics: zeroDiagnostics, events: [], isCached: false };
+          },
+        }),
+      }),
       getList: () => list,
       clock: { now: () => 0 },
       logger: { log: () => undefined, flush: () => undefined, destroy: () => undefined },
-      createFieldConfig: () => ({
-        id: "fake",
-        fieldsFor: (req) => {
-          requests.push(req);
-          return { specs: [], diagnostics: zeroDiagnostics, events: [], isCached: false };
-        },
-      }),
     });
     return { engine, requests };
   }
@@ -552,7 +596,18 @@ describe("createFormsEngine for a registry method", () => {
   it("logs the selected type with the compiled form", async () => {
     const logs: { name: string; attributes: unknown }[] = [];
     const engine = createFormsEngine({
-      slot: { whenSettled: () => Promise.resolve({ status: "ready", config: configOf() }) },
+      fieldConfig: createE2FieldConfig({
+        slot: { whenSettled: () => Promise.resolve({ status: "ready", config: configOf() }) },
+        createFieldConfig: () => ({
+          id: "fake",
+          fieldsFor: () => ({
+            specs: [],
+            diagnostics: zeroDiagnostics,
+            events: [],
+            isCached: false,
+          }),
+        }),
+      }),
       getList: () => listOf({ paymentMethods: [ideal] }),
       clock: { now: () => 0 },
       logger: {
@@ -562,10 +617,6 @@ describe("createFormsEngine for a registry method", () => {
         flush: () => undefined,
         destroy: () => undefined,
       },
-      createFieldConfig: () => ({
-        id: "fake",
-        fieldsFor: () => ({ specs: [], diagnostics: zeroDiagnostics, events: [], isCached: false }),
-      }),
     });
     await engine.compile(request(method));
     expect(logs.find((log) => log.name === "forms.schema_compiled")?.attributes).toMatchObject({

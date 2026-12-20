@@ -1,8 +1,8 @@
 // Confirm request contributor: the card the customer typed.
 import { revealSensitive } from "../../../../lib/brand.js";
-import type { ConfirmContributor } from "./contributor.js";
+import type { CardFormContext, ConfirmContributor } from "./contributor.js";
 
-export const newCardContributor: ConfirmContributor = {
+export const newCardContributor: ConfirmContributor<CardFormContext> = {
   name: "newCard",
   mergeKeys: ["payment_method_data"],
   build({ input }) {

@@ -64,7 +64,7 @@ export interface TelemetryCatalog {
   "user.form.first_interaction": { "openpurchase.element.type": TelemetryElementType };
   "payment.confirm.started": {
     "openpurchase.payment_method.type": string;
-    trigger: "merchant" | "wallet" | "headless";
+    trigger: "merchant" | "wallet" | "headless" | "next_action";
   };
   // SECURITY: a public method type and a flag; the selection key is never logged.
   "payment.confirm.selection_stale": {
@@ -160,6 +160,8 @@ export interface TelemetryCatalog {
     dropped_regexes: number;
     rejected_targets: number;
   };
+  // v2 `required_fields` rows the form source could not map (ADR-068); a count, never the paths.
+  "forms.v2_rows_dropped": { count: number };
   "forms.rule_unknown": FormsIdAttributes;
   "forms.kind_unknown": FormsIdAttributes;
   "forms.target_rejected": FormsIdAttributes;

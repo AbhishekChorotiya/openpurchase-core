@@ -2,7 +2,18 @@
 import { describe, expect, it } from "vitest";
 
 import { IntegrationError } from "../errors/integration-error.js";
-import { parseCredential } from "./credential.js";
+import {
+  credentialResourceId,
+  parseCredential,
+  parsePaymentMethodSessionCredential,
+} from "./credential.js";
+import {
+  PUBLISHABLE_KEY,
+  SESSION_ID,
+  SESSION_TOKEN,
+  sdkAuthorization,
+  tokenWith,
+} from "./readers/v2/session.fixtures.js";
 
 const KEY = { publishableKey: "pk_snd_123" };
 
@@ -91,5 +102,99 @@ describe("parseCredential input shape", () => {
     expect(() =>
       parseCredential({ clientSecret: "pay_1_secret_a", sdkAuthorization: TOKENS.good }, KEY),
     ).toThrow(IntegrationError);
+  });
+});
+
+describe("credentialResourceId", () => {
+  it("is the payment id of a payment credential and the session id of a session's", () => {
+    expect(credentialResourceId(parseCredential({ clientSecret: "pay_9_secret_a" }, KEY))).toBe(
+      "pay_9",
+    );
+    expect(
+      credentialResourceId(
+        parsePaymentMethodSessionCredential({ sdkAuthorization: SESSION_TOKEN }, KEY),
+      ),
+    ).toBe(SESSION_ID);
+  });
+});
+
+describe("the payment-method session credential", () => {
+  const key = { publishableKey: PUBLISHABLE_KEY };
+
+  it("parses a token that names the session", () => {
+    expect(parsePaymentMethodSessionCredential({ sdkAuthorization: SESSION_TOKEN }, key)).toEqual({
+      type: "paymentMethodSession",
+      resource: { kind: "paymentMethodSession", id: SESSION_ID },
+      token: SESSION_TOKEN,
+    });
+  });
+
+  it("is the session's even when the token also carries a payment id", () => {
+    const token = tokenWith({ payment_id: "pay_1", payment_method_session_id: SESSION_ID });
+    expect(parsePaymentMethodSessionCredential({ sdkAuthorization: token }, key)).toMatchObject({
+      type: "paymentMethodSession",
+    });
+    // ... and so it never starts a payment session.
+    expect(() => parseCredential({ sdkAuthorization: token }, key)).toThrow(
+      /use initPaymentMethodSession/,
+    );
+  });
+
+  it("refuses a payment's token, with its own entry point in the message", () => {
+    for (const token of [TOKENS.good, TOKENS.noPaymentId]) {
+      expect(() => parsePaymentMethodSessionCredential({ sdkAuthorization: token }, key)).toThrow(
+        /^initPaymentMethodSession\(\): .*payment-method session/,
+      );
+    }
+  });
+
+  it("refuses a payment-method session's token on initPaymentSession", () => {
+    expect(() => parseCredential({ sdkAuthorization: SESSION_TOKEN }, key)).toThrow(
+      IntegrationError,
+    );
+    expect(() => parseCredential({ sdkAuthorization: SESSION_TOKEN }, key)).toThrow(
+      /^initPaymentSession\(\)/,
+    );
+  });
+
+  it("keeps a v1 token without payment_id working (the secret names the payment)", () => {
+    expect(parseCredential({ sdkAuthorization: TOKENS.noPaymentId }, KEY)).toMatchObject({
+      type: "sdkAuthorization",
+      paymentId: "pay_77",
+      hasPaymentIdInToken: false,
+    });
+  });
+
+  it("refuses ids that could select another route", () => {
+    for (const id of ["../x", "a/b", "a?b=1", "a#b", "a%2fb", "a b", "", "x".repeat(129)]) {
+      expect(() =>
+        parsePaymentMethodSessionCredential(
+          { sdkAuthorization: tokenWith({ payment_method_session_id: id }) },
+          key,
+        ),
+      ).toThrow(IntegrationError);
+    }
+  });
+
+  it("refuses a token for another publishable key, a malformed one and missing fields", () => {
+    expect(() =>
+      parsePaymentMethodSessionCredential(
+        { sdkAuthorization: SESSION_TOKEN },
+        { publishableKey: "pk_snd_other" },
+      ),
+    ).toThrow(/different publishable key/);
+    for (const token of [
+      "%%%",
+      TOKENS.noSeparator,
+      sdkAuthorization({ payment_method_session_id: SESSION_ID, publishable_key: PUBLISHABLE_KEY }),
+    ]) {
+      expect(() => parsePaymentMethodSessionCredential({ sdkAuthorization: token }, key)).toThrow(
+        /^initPaymentMethodSession\(\): `sdkAuthorization` is not a valid/,
+      );
+    }
+  });
+
+  it("is never made from a client secret (v2 `cs_` is not supported)", () => {
+    expect(() => parseCredential({ clientSecret: "cs_v2_abc" }, key)).toThrow(IntegrationError);
   });
 });

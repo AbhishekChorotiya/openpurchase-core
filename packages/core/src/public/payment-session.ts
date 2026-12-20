@@ -61,6 +61,15 @@ export interface ConfirmParams {
   readonly signal?: AbortSignal;
 }
 
+/**
+ * Options of `session.handleNextAction()`.
+ * @since 0.1.0
+ */
+export interface HandleNextActionOptions {
+  /** Stops waiting for the result. The payment may still go through; check it on your server. */
+  readonly signal?: AbortSignal;
+}
+
 /** Outcome of `session.confirm()`. `error` is set exactly when the payment did not go through. */
 export type ConfirmResult =
   | {
@@ -143,6 +152,19 @@ export interface PaymentSession {
    * no return URL, `required_field_missing` when a card field or a required security code field is missing, or `flow_in_progress`
    */
   confirm(params?: ConfirmParams): Promise<ConfirmResult>;
+  /**
+   * Continues a payment your server already confirmed and that needs the customer (3DS, a redirect), with the
+   * engine of `confirm()`; it shares one flight with `confirm()`. A redirect leaves the page: the promise then never
+   * settles, so read the result on your return page with `retrievePayment()`. The return URL is the one your server
+   * set on the payment; an unusable one is only dropped from the redirect-mode return, never an error.
+   * A payment that is no longer pending resolves its result (`succeeded`, `processing`, `failed`); one that has
+   * no method yet resolves `requires_payment_method` with `next_action_not_pending`.
+   * Opening the session for a payment in `requires_customer_action` is unverified against the sandbox.
+   * @throws IntegrationError `flow_in_progress` when a confirm, a refresh or a wallet sheet has not ended,
+   * `session_destroyed` after `destroy()`
+   * @since 0.1.0
+   */
+  handleNextAction(options?: HandleNextActionOptions): Promise<ConfirmResult>;
   /**
    * The fields to render for a payment method of `paymentMethods` (the card or any other listed method), without any UI. Waits for the field configuration (at most 11 s).
    * Call it again after `refresh()`, after `paymentmethodschange` and when the field in `dependsOnCountry` changes;

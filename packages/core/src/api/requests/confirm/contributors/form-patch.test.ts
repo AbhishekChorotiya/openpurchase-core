@@ -4,7 +4,10 @@ import { describe, expect, it } from "vitest";
 import { SealedValue } from "../../../../forms/sealed.js";
 import type { FieldKind, FormWrite } from "../../../../forms/types.js";
 import type { ConfirmMethodInput } from "../confirm-request-input.js";
-import { patchBody } from "./form-patch.js";
+import { markSensitive } from "../../../../lib/brand.js";
+import type { CardFormContext } from "./contributor.js";
+import { formPatchContributor, patchBody } from "./form-patch.js";
+import { newCardContributor } from "./new-card.js";
 
 const w = (path: FormWrite["path"], value: string, kind: FieldKind = "text"): FormWrite => ({
   path,
@@ -69,5 +72,39 @@ describe("patchBody", () => {
     expect(drops).toEqual({ policy: 2, outsideMethod: 1, blank: 1, clash: 1 });
     expect(body).toEqual({ metadata: { note: "n" } });
     expect(JSON.stringify(drops)).not.toContain("root@example.test");
+  });
+});
+
+describe("the card and form contributors", () => {
+  // A request without a payment intent (a tokenization): the method, the form and the contacts are all they read.
+  const context: CardFormContext = {
+    input: {
+      method: {
+        kind: "newCard",
+        card: markSensitive({
+          number: "4242424242424242", // gitleaks:allow
+          expiryMonth: "12",
+          expiryYear: "30",
+          cvc: "123",
+        }),
+      },
+      form: [w([...BILLING, "line1"], "1 Main")],
+    },
+  };
+
+  it("build from that alone", () => {
+    expect(newCardContributor.build(context)).toEqual({
+      payment_method_data: {
+        card: {
+          card_number: "4242424242424242", // gitleaks:allow
+          card_exp_month: "12",
+          card_exp_year: "30",
+          card_cvc: "123",
+        },
+      },
+    });
+    expect(formPatchContributor.build(context)).toEqual({
+      payment_method_data: { billing: { address: { line1: "1 Main" } } },
+    });
   });
 });

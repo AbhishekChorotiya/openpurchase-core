@@ -3,8 +3,9 @@ import { type Backoff, retry, TimeoutError, timeoutSignal } from "../../lib/asyn
 import { revealSensitive } from "../../lib/brand.js";
 import type { ClockPort } from "../../ports/clock.js";
 import type { HttpPort } from "../../ports/http.js";
-import type { Credential } from "../credential.js";
+import type { PaymentMethodSessionCredential, V1Credential } from "../credential.js";
 import { type EndpointId, ENDPOINTS, type EndpointSpec } from "../endpoints.js";
+import { ENDPOINTS_V2 } from "../endpoints-v2.js";
 
 export interface ClientInfo {
   readonly version: string;
@@ -44,8 +45,18 @@ export class ApiTransportError extends Error {
 export interface ApiClientConfig {
   readonly baseUrl: string;
   readonly publishableKey: string;
-  readonly credential: Credential;
+  readonly credential: V1Credential;
   readonly client: ClientInfo;
+  readonly ports: { readonly http: HttpPort; readonly clock: ClockPort };
+  readonly nextId: () => string;
+}
+
+// The v2 client authenticates by the token alone (no `api-key`, no client secret in a query or body) and sends no
+// `X-Client-*` headers: the v2 backend does not read them.
+export interface V2ApiClientConfig {
+  readonly baseUrl: string;
+  readonly credential: PaymentMethodSessionCredential;
+  readonly locale: string;
   readonly ports: { readonly http: HttpPort; readonly clock: ClockPort };
   readonly nextId: () => string;
 }
@@ -60,9 +71,9 @@ interface CallOptions {
   readonly isSingleAttempt?: boolean | undefined;
 }
 
-interface ApiClient {
+interface EndpointClient<Id extends string> {
   send(
-    endpointId: EndpointId,
+    endpointId: Id,
     pathParams: Readonly<Record<string, string>>,
     options?: CallOptions,
   ): Promise<ApiResponse>;
@@ -104,22 +115,50 @@ function buildDefaultHeaders({
   };
 }
 
-// GETs retry on network failure, timeout or 5xx (2 extra attempts); POSTs never retry — confirm reconciles via E5.
-export function createApiClient({
-  baseUrl,
-  publishableKey,
-  credential,
-  client,
-  ports: { http, clock },
-  nextId,
-}: ApiClientConfig): ApiClient {
-  const headers = buildDefaultHeaders({ client, credential, publishableKey });
-  // `client_secret` goes in the JSON body of a POST and in the query of a GET.
-  const secret =
-    credential.type === "clientSecret"
-      ? { client_secret: revealSensitive(credential.clientSecret) }
-      : undefined;
+export function createApiClient(config: ApiClientConfig): EndpointClient<EndpointId> {
+  const { credential, ports } = config;
+  return createEndpointClient(ENDPOINTS, {
+    baseUrl: config.baseUrl,
+    headers: buildDefaultHeaders(config),
+    // `client_secret` goes in the JSON body of a POST and in the query of a GET.
+    secret:
+      credential.type === "clientSecret"
+        ? { client_secret: revealSensitive(credential.clientSecret) }
+        : undefined,
+    ports,
+    nextId: config.nextId,
+  });
+}
 
+export function createV2ApiClient(
+  config: V2ApiClientConfig,
+): EndpointClient<keyof typeof ENDPOINTS_V2> {
+  return createEndpointClient(ENDPOINTS_V2, {
+    baseUrl: config.baseUrl,
+    // SECURITY: the credential goes only into this header, never into a query, a body or a log.
+    headers: {
+      Authorization: revealSensitive(config.credential.token),
+      "Accept-Language": config.locale,
+    },
+    secret: undefined,
+    ports: config.ports,
+    nextId: config.nextId,
+  });
+}
+
+interface EndpointClientConfig {
+  readonly baseUrl: string;
+  readonly headers: Readonly<Record<string, string>>;
+  readonly secret: Readonly<Record<string, string>> | undefined;
+  readonly ports: { readonly http: HttpPort; readonly clock: ClockPort };
+  readonly nextId: () => string;
+}
+
+// GETs retry on network failure, timeout or 5xx (2 extra attempts); POSTs never retry — confirm reconciles via E5.
+function createEndpointClient<Id extends string>(
+  endpoints: Readonly<Record<Id, EndpointSpec>>,
+  { baseUrl, headers, secret, ports: { http, clock }, nextId }: EndpointClientConfig,
+): EndpointClient<Id> {
   const buildRequest = (
     endpoint: EndpointSpec,
     pathParams: Readonly<Record<string, string>>,
@@ -201,7 +240,7 @@ export function createApiClient({
 
   return {
     async send(endpointId, pathParams, options = {}) {
-      const endpoint = ENDPOINTS[endpointId];
+      const endpoint = endpoints[endpointId];
       const request = buildRequest(endpoint, pathParams, options);
       return endpoint.isIdempotent && options.isSingleAttempt !== true
         ? sendWithRetry(endpoint, request, options.signal)

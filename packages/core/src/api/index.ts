@@ -1,9 +1,34 @@
 // Package entry for `@openpurchase/core/api`: the contract, gateway and readers the session and the SDKs use. The raw wire types are not here: `@openpurchase/hyperswitch-wire` imports them from `@openpurchase/core/api/wire/*`.
 export { ENDPOINTS } from "./endpoints.js";
 export type { EndpointsNotInSpec } from "./endpoints.js";
+export { ENDPOINTS_V2 } from "./endpoints-v2.js";
 export { CONTRACT } from "./contract.js";
-export { type Credential, type CredentialInput, parseCredential } from "./credential.js";
+export {
+  type Credential,
+  credentialResourceId,
+  type CredentialInput,
+  parseCredential,
+  parsePaymentMethodSessionCredential,
+  type PaymentMethodSessionCredential,
+  type V1Credential,
+} from "./credential.js";
 export { createV1Gateway, type PaymentsGateway } from "./payments-gateway.js";
+export {
+  createV2TokenizationGateway,
+  type TokenizationGateway,
+  type TokenizationGatewayConfig,
+} from "./tokenization-gateway.js";
+export type {
+  PaymentMethodSessionState,
+  SessionStorage,
+} from "./readers/v2/payment-method-session.js";
+export type {
+  SessionListedMethod,
+  SessionMethodList,
+  SessionRequiredField,
+} from "./readers/v2/session-method-list.js";
+export type { TokenizedCard, TokenizeReading } from "./readers/v2/tokenize-result.js";
+export type { TokenizeRequestInput } from "./requests/v2/tokenize-request.js";
 export type { PaymentUpdate } from "./readers/payment.js";
 export {
   type ApplePaySessionTokenEntry,

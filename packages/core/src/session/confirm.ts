@@ -10,14 +10,13 @@ import {
   type WalletRow,
 } from "../api/methods/registry.js";
 import type { WalletToken } from "../api/requests/confirm/confirm-request-input.js";
-import { classifyPaymentStatus, isTerminalPaymentStatus } from "../domain/payment-status.js";
 import { type PaymentSummary } from "../domain/payment.js";
 import { type OpErrorCode } from "../errors/codes.js";
 import { IntegrationError } from "../errors/integration-error.js";
 import { type PlannedFieldId, type FormError } from "../forms/types.js";
 import { toFormWrites } from "../forms/patch.js";
 import { validateForm } from "../forms/validate.js";
-import { type Backoff, retry, pausableTimeoutSignal } from "../lib/async.js";
+import { type Backoff, retry } from "../lib/async.js";
 import { checkReturnUrl } from "../lib/url-policy.js";
 import { err, type Result } from "../lib/result.js";
 import { markSensitive, type SecureFieldRef, type Sensitive } from "../lib/brand.js";
@@ -36,10 +35,11 @@ import {
   collectWalletMethod,
 } from "./collect-method.js";
 import { type FormsEngine, mandateOf } from "./forms-engine.js";
-import { runNextActions } from "./next-action/run-next-actions.js";
 import { isOutcomeOpen } from "./api-failure.js";
 import type { SecureInputProvider } from "../ports/secure-input.js";
+import { type Flow, runFlow } from "./run-flow.js";
 import type { SessionFlowEvent } from "./session-machine.js";
+import { failureResult, settleUpdate } from "./settle-update.js";
 import type { StartGate, StartRefusal } from "./start-gate.js";
 import type { ReadableStore } from "./snapshot-store.js";
 import type { SessionSnapshot } from "./snapshot.js";
@@ -131,10 +131,6 @@ const RECONCILE_BACKOFF: Backoff = { initialMs: 1000, factor: 2, maxAttempts: 5 
 // Sentinel thrown inside `retry` while the payment's outcome is still open.
 const OUTCOME_OPEN = new Error("Payment outcome is still open");
 
-// Pauses while the customer is busy with a presented view (a 3DS challenge, capped at 10 min there), so the
-// loader's confirm timer must cover that cap plus this deadline.
-const CONFIRM_DEADLINE_MS = 100_000;
-
 const DEFAULT_INTENT = { hasMandate: false, hasMandatePayment: false, isGuest: false };
 
 export async function runConfirm(
@@ -142,7 +138,7 @@ export async function runConfirm(
   options: ConfirmOptions = {},
   wallet?: WalletConfirm,
 ): Promise<ConfirmResult> {
-  const { snapshot, send, gateway, secureInput, device, clock, messages, logger, host } = deps;
+  const { snapshot, gateway, secureInput, device, clock, messages, logger, host } = deps;
   const { payment, paymentMethods, savedPaymentMethods } = snapshot.getState();
   const kind = wallet === undefined ? "confirm" : "wallet-confirm";
   const earlyRefusal = deps.gate.check(kind);
@@ -184,31 +180,23 @@ export async function runConfirm(
     );
   }
 
-  const startedAt = clock.now();
-  // The same call that checks starts it: nothing runs between the check above and this one.
-  const refusal = deps.gate.begin(kind);
-  if (refusal !== undefined)
-    return refusedConfirm(refusal, payment, messages, deps.lastConfirm.category);
-  logger.log("payment.confirm.started", {
-    "openpurchase.payment_method.type": safe(chosen.type),
-    trigger: wallet === undefined ? "headless" : "wallet",
-  });
-  const handledTypes: ReturnType<typeof safe>[] = [];
-  const deadline = pausableTimeoutSignal(CONFIRM_DEADLINE_MS, { clock, signal: deps.signal });
-  let result: ConfirmResult;
-  try {
-    result = await submitConfirm();
-  } catch (error) {
-    send({ type: "flow.end", payment });
-    throw error;
-  } finally {
-    deadline.clear();
-  }
-  send(endFlowEvent(result));
-  logConfirmOutcome(logger, result, clock.now() - startedAt, handledTypes);
-  return result;
+  return runFlow(
+    deps,
+    {
+      kind,
+      payment,
+      started: {
+        "openpurchase.payment_method.type": safe(chosen.type),
+        trigger: wallet === undefined ? "headless" : "wallet",
+      },
+      refused: (refusal) => refusedConfirm(refusal, payment, messages, deps.lastConfirm.category),
+    },
+    submitConfirm,
+  );
 
-  async function submitConfirm(): Promise<ConfirmResult> {
+  async function submitConfirm(flow: Flow): Promise<ConfirmResult> {
+    const { deadline } = flow;
+    const hasEnded = (): boolean => deadline.signal.aborted;
     const list = deps.getList();
     // SECURITY: the form is checked before the card fields are read, so a refusal never costs a card collect.
     const form = await compileForm(list);
@@ -247,31 +235,28 @@ export async function runConfirm(
     if (!response.ok && isOutcomeOpen(response.error)) {
       // The flow already ended (destroyed or past its deadline): nothing left to ask.
       if (hasEnded()) return outcomeUnknown();
-      response = await reconcile();
+      response = await reconcile(deadline);
       if (!response.ok && hasEnded()) return outcomeUnknown();
     }
-    if (!response.ok) return failureResult(response.error);
-    let update = response.value;
-    if (classifyPaymentStatus(update.status) === "action_required") {
-      wallet?.onActionRequired();
-      const outcome = await runNextActions(nextActionContext(returnUrl), update);
-      if (outcome.kind === "failure") {
-        return {
-          status: outcome.status,
-          payment,
-          error: toOpError(outcome.code, messages),
-        };
-      }
-      if (outcome.kind === "api_failure") return failureResult(outcome.failure);
-      update = outcome.update;
-    }
-    const { status, amount, currency } = update;
-    return toConfirmResult(
-      { ...payment, status, amount, currency },
-      update,
+    if (!response.ok) return failureResult(response.error, payment, messages);
+    return settleUpdate(response.value, {
+      actions: {
+        gateway,
+        host,
+        presenter: deps.presenter,
+        clock,
+        logger,
+        engineSignal: deps.signal,
+        apiOrigin: deps.apiOrigin,
+        urlPolicy: { canUseLocalHttp: deps.canUseLocalHttp, sdkOrigin: deps.sdkOrigin },
+      },
+      flow,
+      payment,
       messages,
-      chosen.category,
-    );
+      category: chosen.category,
+      returnUrl,
+      onActionRequired: wallet?.onActionRequired,
+    });
   }
 
   // Compiles the form and applies the values. A refusal (enforcement on) is an error; otherwise the writes to send.
@@ -329,23 +314,6 @@ export async function runConfirm(
     return { writes: toFormWrites(compiled, values, { cleared }).writes };
   }
 
-  function nextActionContext(returnUrl: string | undefined): Parameters<typeof runNextActions>[0] {
-    return {
-      gateway,
-      host,
-      presenter: deps.presenter,
-      clock,
-      logger,
-      signal: deadline.signal,
-      engineSignal: deps.signal,
-      deadline,
-      apiOrigin: deps.apiOrigin,
-      urlPolicy: { canUseLocalHttp: deps.canUseLocalHttp, sdkOrigin: deps.sdkOrigin },
-      returnUrl,
-      handledTypes,
-    };
-  }
-
   function collectMethod(list: PaymentMethodList | undefined): ReturnType<typeof collectNewCard> {
     // SECURITY: a registry method and a wallet have no card input, so no frame is asked for anything.
     if (chosen.kind === "method") return Promise.resolve(collectRegistryMethod(chosen.row));
@@ -356,31 +324,14 @@ export async function runConfirm(
     return collectSavedCard(flowId, saved, cvcRef, list, context);
   }
 
-  function hasEnded(): boolean {
-    return deadline.signal.aborted;
-  }
-
   // SECURITY: once the confirm request was sent, a destroy or the deadline cannot tell whether the payment went
   // through, so the answer is "unknown" (do not pay again), never "failed" (doc 14).
   function outcomeUnknown(): ConfirmResult {
     return { status: "unknown", payment, error: toOpError("payment_outcome_unknown", messages) };
   }
 
-  function failureResult(failure: ApiFailure): ConfirmResult {
-    if (failure.kind === "integration") throw failure.error;
-    if (failure.kind === "reconcile" || failure.error.code === "payment_outcome_unknown") {
-      return {
-        status: "unknown",
-        payment,
-        error: toOpError("payment_outcome_unknown", messages),
-      };
-    }
-    const isExpired = failure.error.code === "session_expired";
-    return { status: isExpired ? "expired" : "failed", payment, error: failure.error };
-  }
-
   // Only the payment itself settles an open outcome; any other answer leaves it unknown.
-  async function reconcile(): Promise<Result<PaymentUpdate, ApiFailure>> {
+  async function reconcile(deadline: Flow["deadline"]): Promise<Result<PaymentUpdate, ApiFailure>> {
     const unknown = err({
       kind: "error" as const,
       error: toOpError("payment_outcome_unknown", messages),
@@ -406,7 +357,7 @@ export async function runConfirm(
       return retrieved.ok ? retrieved : unknown;
     } catch (error) {
       // An abort rejects the sleep with its reason.
-      if (hasEnded()) return unknown;
+      if (deadline.signal.aborted) return unknown;
       if (error !== OUTCOME_OPEN) throw error;
       return unknown;
     }
@@ -533,36 +484,6 @@ function validateSavedSelection(
     );
   }
   return undefined;
-}
-
-// The backend's `session_expired` ends the session; a closed payment completes it instead.
-function endFlowEvent(result: ConfirmResult): SessionFlowEvent {
-  const hasSessionExpired =
-    result.status === "expired" && !isTerminalPaymentStatus(result.payment.status);
-  return hasSessionExpired
-    ? { type: "flow.expired" }
-    : { type: "flow.end", payment: result.payment };
-}
-
-function logConfirmOutcome(
-  logger: Logger,
-  result: ConfirmResult,
-  durationMs: number,
-  handledTypes: ReturnType<typeof safe>[],
-): void {
-  if (result.error === undefined) {
-    logger.log("payment.confirm.completed", {
-      "openpurchase.payment.status": safe(result.status),
-      duration_ms: durationMs,
-      "openpurchase.next_actions": handledTypes,
-    });
-  } else {
-    logger.log(
-      "payment.confirm.failed",
-      { "error.type": safe(result.error.code), duration_ms: durationMs },
-      "WARN",
-    );
-  }
 }
 
 function validateReturnUrl(returnUrl: string, logger: Logger): void {

@@ -6,7 +6,7 @@ import { markSensitive, revealSensitive } from "../../../../lib/brand.js";
 import { normalizeValue } from "../../../../forms/validate.js";
 import { collectedWrites } from "../collected-writes.js";
 import type { ConfirmMethodInput } from "../confirm-request-input.js";
-import type { ConfirmContributor, WriteDrops } from "./contributor.js";
+import type { CardFormContext, ConfirmContributor, WriteDrops } from "./contributor.js";
 
 type Path = FormWrite["path"];
 
@@ -93,14 +93,14 @@ export function patchBody(
   return { body, drops };
 }
 
-export const formPatchContributor: ConfirmContributor = {
+export const formPatchContributor: ConfirmContributor<CardFormContext> = {
   name: "formPatch",
   mergeKeys: ["payment_method_data"],
   build({ input, onDrops }) {
     const written = input.form ?? [];
     const writes = [...written, ...collectedWrites(input.collected, written)];
     if (writes.length === 0) return undefined;
-    const { body, drops } = patchBody(writes, input.method, input.intent.hasEmail === true);
+    const { body, drops } = patchBody(writes, input.method, input.intent?.hasEmail === true);
     if (Object.values(drops).some((count) => count > 0)) onDrops?.(drops);
     return Object.keys(body).length > 0 ? body : undefined;
   },

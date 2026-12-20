@@ -23,8 +23,17 @@ export interface CollectContext {
 
 export async function collectNewCard(
   flowId: string,
-  { secureInput, messages }: CollectContext,
+  context: CollectContext,
 ): Promise<Result<ConfirmMethodInput>> {
+  const card = await collectCard(flowId, context);
+  return card.ok ? ok({ kind: "newCard", card: card.value }) : card;
+}
+
+// The card the mounted card fields hold, for a confirm and for a tokenize alike.
+export async function collectCard(
+  flowId: string,
+  { secureInput, messages }: CollectContext,
+): Promise<Result<Sensitive<CardDetails>>> {
   const collected = await secureInput?.collect({
     flowId,
     required: ["cardNumber", "cardExpiry", "cardCvc"],
@@ -33,7 +42,7 @@ export async function collectNewCard(
   if (collected === undefined) return internalError(messages);
   if (!collected.ok) return err(toCollectError(collected.error, messages));
   const card = toCardDetails(collected.value);
-  return card === undefined ? internalError(messages) : ok({ kind: "newCard", card });
+  return card === undefined ? internalError(messages) : ok(card);
 }
 
 // A registry method (a redirect method) has no secure input: nothing is collected from a frame.

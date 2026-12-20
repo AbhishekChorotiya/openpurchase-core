@@ -5,7 +5,7 @@ import { type PaymentMethodList } from "../api/readers/payment-method-list.js";
 import { SensitiveIntentPrefill } from "../api/readers/intent-prefill.js";
 import { ok } from "../lib/result.js";
 import type { ClockPort } from "../ports/clock.js";
-import { startSessionMachine } from "./session-machine.js";
+import { PAYMENT_LIST_SUBJECT, startSessionMachine } from "./session-machine.js";
 
 const rethrow = (error: unknown): never => {
   throw error;
@@ -57,7 +57,12 @@ async function ready(
   port: ClockPort = clock,
   first = listWith("first", "requires_payment_method"),
 ) {
-  const actor = startSessionMachine(() => Promise.resolve(ok(first)), port, rethrow);
+  const actor = startSessionMachine(
+    () => Promise.resolve(ok(first)),
+    port,
+    PAYMENT_LIST_SUBJECT,
+    rethrow,
+  );
   await actor.settled;
   return actor;
 }
@@ -200,6 +205,7 @@ describe("listeners", () => {
     const actor = startSessionMachine(
       () => Promise.resolve(ok(listWith("first", "requires_payment_method"))),
       clock,
+      PAYMENT_LIST_SUBJECT,
       (error) => {
         errors.push(error);
       },

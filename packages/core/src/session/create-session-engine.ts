@@ -11,20 +11,24 @@ import type { DevicePort } from "../ports/device.js";
 import type { HttpPort } from "../ports/http.js";
 import type { NextActionHost } from "../ports/next-action-host.js";
 import type { NextActionPresenter } from "../ports/next-action-presenter.js";
-import type { ConfirmResult, SessionState } from "../public/payment-session.js";
+import type { ConfirmResult } from "../public/payment-session.js";
 import { type Logger } from "../telemetry/logger.js";
 import { safe } from "../telemetry/safe-string.js";
 import { type ConfirmDeps, type ConfirmOptions, runConfirm } from "./confirm.js";
+import { runHandleNextAction } from "./handle-next-action.js";
 import { createFormApi, type FormApi } from "./form-api.js";
 import { createFormsEngine } from "./forms-engine.js";
+import { createE2FieldConfig } from "./e2-field-config.js";
 import { createGateway, messagesEn as messages } from "./create-gateway.js";
 import type { SecureInputProvider } from "../ports/secure-input.js";
 import { failureToOpError } from "./api-failure.js";
 import {
-  type SessionActor,
-  type SessionMachineState,
-  startSessionMachine,
-} from "./session-machine.js";
+  abortable,
+  failedLoadToError,
+  listenerErrorReporter,
+  publicState,
+} from "./engine-common.js";
+import { PAYMENT_LIST_SUBJECT, type SessionActor, startSessionMachine } from "./session-machine.js";
 import { createSdkConfigSlot, type SdkConfigState } from "./sdk-config-slot.js";
 import { createWallets, type Wallets } from "./wallets/create-wallets.js";
 import { createWalletSheets } from "./wallets/wallet-sheets.js";
@@ -64,6 +68,8 @@ export interface SessionEngineConfig {
 export interface SessionEngine extends FormApi {
   readonly snapshot: ReadableStore<SessionSnapshot>;
   confirm(options?: ConfirmOptions): Promise<ConfirmResult>;
+  // Continues a payment the merchant's server confirmed (3DS, redirect), as confirm does; one flight with confirm.
+  handleNextAction(): Promise<ConfirmResult>;
   // Fetches the list again. A failure keeps the old list and resolves `{ error }`.
   refresh(options?: { readonly signal?: AbortSignal }): Promise<{ readonly error?: OpError }>;
   // Engine-internal (not in the snapshot, protocol or any public type): E2, kept for the M2 form builder.
@@ -85,18 +91,11 @@ export async function createSessionEngine(
 
   // Aborted by destroy(): ends a confirm that is waiting on a navigation, a frame or a poll.
   const lifetime = new AbortController();
-  // A listener that throws is a bug of ours: logged by class name, never allowed to stop the flow that triggered it.
-  const onListenerError = (error: unknown): void => {
-    // SECURITY: only the error class name; the message may contain anything.
-    logger.log(
-      "exception",
-      { "exception.type": safe(error instanceof Error ? error.name : typeof error) },
-      "ERROR",
-    );
-  };
+  const onListenerError = listenerErrorReporter(logger);
   const actor = startSessionMachine(
     () => gateway.loadPaymentMethodList(),
     ports.clock,
+    PAYMENT_LIST_SUBJECT,
     onListenerError,
   );
   // E2 starts in the same tick as E1 and is never awaited: initPaymentSession resolves on E1 only.
@@ -136,7 +135,7 @@ export async function createSessionEngine(
     if (machine.state === "expired" || machine.state === "completed") clearPrefill(machine);
   });
   const forms = createFormsEngine({
-    slot: sdkConfig,
+    fieldConfig: createE2FieldConfig({ slot: sdkConfig }),
     getList: () => actor.current().list,
     clock: ports.clock,
     logger,
@@ -250,6 +249,7 @@ export async function createSessionEngine(
       }
     },
     confirm: (options) => runConfirm(confirmDeps, options),
+    handleNextAction: () => runHandleNextAction(confirmDeps),
     wallets,
     ...formApi,
     sdkConfig: () => sdkConfig.state(),
@@ -275,21 +275,7 @@ const destroyedError = (): IntegrationError =>
   new IntegrationError("session_destroyed", "refresh(): the session was destroyed.");
 
 type SessionMachineView = ReturnType<SessionActor["current"]>;
-type SnapshotStore = ReturnType<typeof createSnapshotStore>;
-
-// The error a failed first load resolves with. An integration failure throws.
-function failedLoadToError(loaded: SessionMachineView, logger: Logger): OpError {
-  const { failure } = loaded;
-  if (failure === undefined) {
-    // SECURITY: only the error class name; the message may contain anything.
-    const type = loaded.bug instanceof Error ? loaded.bug.name : typeof loaded.bug;
-    logger.log("exception", { "exception.type": safe(type) }, "ERROR");
-    // A thrown load is a retryable internal error.
-    return toOpError("internal_error", messages, { isRetryable: true });
-  }
-  // A `reconcile` failure (IR_14, which E1 never answers) is a retryable internal error too.
-  return failureToOpError(failure, messages);
-}
+type SnapshotStore = ReturnType<typeof createSnapshotStore<SessionSnapshot>>;
 
 function clearPrefill({ list }: SessionMachineView): void {
   list?.prefill.clear();
@@ -340,25 +326,4 @@ function syncStoreFromMachine(
     });
   }
   store.write({ ...previous, state: next, payment, paymentMethods, savedPaymentMethods });
-}
-
-// `loading`/`failed` never occur after `settled`; map both to `ready`. A refresh is internal: the
-// merchant sees `ready` throughout, as before the machine tracked it.
-function publicState(state: SessionMachineState): SessionState {
-  return state === "loading" || state === "failed" || state === "refreshing" ? "ready" : state;
-}
-
-// Rejects with the signal's reason when it aborts first; the request itself keeps running.
-function abortable<T>(promise: Promise<T>, signal: AbortSignal | undefined): Promise<T> {
-  if (signal === undefined) return promise;
-  return new Promise<T>((resolve, reject) => {
-    if (signal.aborted) {
-      reject(signal.reason);
-      return;
-    }
-    signal.addEventListener("abort", () => {
-      reject(signal.reason);
-    });
-    promise.then(resolve, reject);
-  });
 }

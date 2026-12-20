@@ -25,6 +25,7 @@ import { ZERO_DIAGNOSTICS } from "../../forms/forms.fixtures.js";
 import type { FieldSpec } from "../../forms/types.js";
 import { SDK_CONFIG_BODY } from "../sdk-config.fixtures.js";
 import { createFormsEngine, type FormsEngine } from "../forms-engine.js";
+import { createE2FieldConfig } from "../e2-field-config.js";
 import type { SessionFlowEvent, SessionMachineState } from "../session-machine.js";
 import { fakeStartGate } from "../start-gate.fixtures.js";
 import { createWalletSheets } from "./wallet-sheets.js";
@@ -257,26 +258,28 @@ export function createConfirmFixture(over: FixtureOptions = {}) {
   };
   const sdkConfig = readSdkConfig(SDK_CONFIG_BODY, () => undefined);
   const realForms = createFormsEngine({
-    slot: {
-      whenSettled: () =>
-        Promise.resolve(
-          over.fieldSpecs !== undefined && sdkConfig !== undefined
-            ? { status: "ready", config: sdkConfig }
-            : { status: "unavailable", reason: "test" },
-        ),
-    },
+    fieldConfig: createE2FieldConfig({
+      slot: {
+        whenSettled: () =>
+          Promise.resolve(
+            over.fieldSpecs !== undefined && sdkConfig !== undefined
+              ? { status: "ready", config: sdkConfig }
+              : { status: "unavailable", reason: "test" },
+          ),
+      },
+      createFieldConfig: () => ({
+        id: "fake",
+        fieldsFor: () => ({
+          specs: over.fieldSpecs ?? [],
+          diagnostics: ZERO_DIAGNOSTICS,
+          events: [],
+          isCached: false,
+        }),
+      }),
+    }),
     getList: () => list,
     clock,
     logger,
-    createFieldConfig: () => ({
-      id: "fake",
-      fieldsFor: () => ({
-        specs: over.fieldSpecs ?? [],
-        diagnostics: ZERO_DIAGNOSTICS,
-        events: [],
-        isCached: false,
-      }),
-    }),
   });
   const snapshot: SessionSnapshot = {
     id: PAYMENT.id,

@@ -57,6 +57,7 @@ export type {
   PaymentElementUpdateOptions,
   FrameElement,
   CardFieldType,
+  TokenizationElements,
   WalletType,
 } from "./elements.js";
 export type {
@@ -74,6 +75,7 @@ export type { OpenPurchase, OpFactory, OpOptions, RetrievePaymentResult } from "
 export type {
   ConfirmParams,
   ConfirmResult,
+  HandleNextActionOptions,
   NewPaymentMethodInput,
   PaymentMethodInput,
   PaymentMethodsChange,
@@ -84,4 +86,13 @@ export type {
   PaymentStatusChange,
   SessionState,
 } from "./payment-session.js";
+export type {
+  PaymentMethodSession,
+  PaymentMethodSessionOptions,
+  PaymentMethodSessionSnapshot,
+  TokenizedCard,
+  TokenizedPaymentMethod,
+  TokenizeParams,
+  TokenizeResult,
+} from "./payment-method-session.js";
 export type { PaymentMethodType, SavedPaymentMethod } from "./saved-payment-method.js";

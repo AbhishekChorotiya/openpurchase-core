@@ -12,13 +12,15 @@ import {
   type SessionMachineState,
   type SessionTableEvent,
   type SessionTableState,
+  type ListSubject,
+  PAYMENT_LIST_SUBJECT,
   sessionTable,
 } from "./session-machine.js";
 
 type EventType = SessionTableEvent["type"];
 
 const NOW = 1_000;
-const table = sessionTable(() => NOW);
+const table = sessionTable(() => NOW, PAYMENT_LIST_SUBJECT);
 
 const listWith = (
   status: "requires_payment_method" | "succeeded",
@@ -64,7 +66,7 @@ const states = {
 // One sample of every event. A new member is a compile error until it has a sample and a column below.
 const events = {
   "flow.start": { type: "flow.start" },
-  "flow.end": { type: "flow.end", payment: open.payment },
+  "flow.end": { type: "flow.end", ended: open.payment },
   "flow.expired": { type: "flow.expired" },
   "refresh.start": { type: "refresh.start" },
   "list.refreshed": { type: "list.refreshed", list: listWith("requires_payment_method") },
@@ -216,7 +218,7 @@ describe("sessionTable.transition", () => {
     );
     const ended = movedTo(states.busy, {
       type: "flow.end",
-      payment: { ...open.payment, status: "succeeded" },
+      ended: { ...open.payment, status: "succeeded" },
     });
     expect(ended.type).toBe("completed");
     expect(ended.list?.payment.status).toBe("succeeded");
@@ -228,7 +230,10 @@ describe("sessionTable.transition", () => {
     expect(adopted.type).toBe("ready");
     expect(adopted.list).toBe(refreshed);
     const payment = { ...open.payment, amount: 9 };
-    expect(movedTo(states.busy, { type: "flow.end", payment }).list).toEqual({ ...open, payment });
+    expect(movedTo(states.busy, { type: "flow.end", ended: payment }).list).toEqual({
+      ...open,
+      payment,
+    });
   });
 
   it("tells a failed load: expired for the backend's expiry, failed with the failure otherwise", () => {
@@ -289,5 +294,45 @@ describe("sessionTable.timers", () => {
     expect(table.timers(withExpiry("ready"))).toEqual([]);
     expect(table.timers(withExpiry("ready", NOW - 1))[0]?.after).toBe(0);
     expect(table.timers(withExpiry("ready", NOW + 100 * 86_400_000))[0]?.after).toBe(2_147_483_647);
+  });
+});
+
+describe("sessionTable with another list subject", () => {
+  // A list that is not a payment: it ends with its own flag and expires on its own date.
+  interface Box {
+    readonly done: boolean;
+    readonly until: string | undefined;
+  }
+  const subject: ListSubject<Box> = {
+    expiresAt: (box) => box.until,
+    isEnded: (box) => box.done,
+    endFlow: (box) => ({ ...box, done: true }),
+  };
+  const boxes = sessionTable<Box>(() => NOW, subject);
+  const state = (type: SessionMachineState, list: Box): SessionTableState<Box> => ({
+    type,
+    expiry: undefined,
+    list,
+    failure: undefined,
+    bug: undefined,
+  });
+
+  it("completes on the subject's end, takes the flow's list from it and expires on its date", () => {
+    const unfinished = { done: false, until: new Date(NOW - 1).toISOString() };
+    expect(
+      boxes.transition(state("busy", unfinished), { type: "flow.end", ended: open.payment }),
+    ).toEqual({
+      to: state("completed", { ...unfinished, done: true }),
+    });
+    expect(
+      boxes.transition(state("loading", unfinished), {
+        type: "load.done",
+        result: ok({ ...unfinished, done: true }),
+      }),
+    ).toEqual({ to: state("completed", { ...unfinished, done: true }) });
+    expect(boxes.transition(state("ready", unfinished), { type: "expiry.due" })).toEqual({
+      to: { ...state("ready", unfinished), type: "expired", expiry: "timer" },
+    });
+    expect(boxes.timers(state("ready", { done: false, until: undefined }))).toEqual([]);
   });
 });
