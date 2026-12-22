@@ -1,6 +1,6 @@
 // The frame every payment flow shares: one start through the gate, one deadline, and the flow's end (or its failure) sent to
 // the session machine and logged.
-import { type PausableDeadline, pausableTimeoutSignal } from "../../lib/async.js";
+import { type PausableDeadline, pausableTimeoutSignal } from "../../runtime/async.js";
 import { isTerminalPaymentStatus } from "../../domain/payment-status.js";
 import type { PaymentSummary } from "../../domain/payment.js";
 import type { ClockPort } from "../../ports/clock.js";

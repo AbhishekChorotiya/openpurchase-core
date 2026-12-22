@@ -1,6 +1,6 @@
 // Waiting for the backend to move a payment on: the backend's poll endpoint (E8) and retrieve polling.
 import type { PaymentUpdate } from "../../api/readers/payment.js";
-import { type Backoff, retry } from "../../lib/async.js";
+import { type Backoff, retry } from "../../runtime/async.js";
 import type { BackendMessage } from "../../ports/next-action-presenter.js";
 import { safe } from "../../telemetry/safe-string.js";
 import { isOutcomeOpen } from "../../api/failures/failure-outcome.js";

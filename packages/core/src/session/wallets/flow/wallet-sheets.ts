@@ -2,7 +2,7 @@
 // built it, with the effects the table cannot have: the abort of an order request, the timers on the injected clock, and the
 // merchant's resume promise. It never logs a state or an event (the order id and the resume fields are sensitive).
 import type { ConfirmResult } from "../../../public/payment-session.js";
-import { armTimers, createHolder, type Holder, until } from "../../../lib/machine.js";
+import { armTimers, createHolder, type Holder, until } from "../../../runtime/machine.js";
 import type { Sensitive } from "../../../lib/brand.js";
 import type { ClockPort } from "../../../ports/clock.js";
 import type { SheetOccupancy } from "../../state/start-gate.js";

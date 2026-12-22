@@ -1,7 +1,7 @@
 // The one start gate: "may this start now?" for every entry point. The session machine decides for the session (it takes
 // `flow.start` and `refresh.start` in `ready` only, so a refused start is answered at once and changes nothing); the gate adds
 // the one rule the machine does not know: a wallet sheet in the way. Callers map the refusal to their own answer.
-import { createHolder } from "../../lib/machine.js";
+import { createHolder } from "../../runtime/machine.js";
 import type { SessionActor } from "./session-machine.js";
 import type { ReadableStore } from "./snapshot-store.js";
 

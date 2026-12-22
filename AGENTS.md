@@ -34,15 +34,16 @@ There is no build: core is TypeScript source that each SDK compiles (doc 29 §3.
 ```
 packages/core/src/            a layer imports only the layers listed (lint: packages/core/eslint.config.js)
   errors/   OpError, IntegrationError, codes, English messages; imports nothing
-  lib/      result, async (sleep, timeout, retry), ids, brand (Sensitive, SafeString, SecureFieldRef, AppleMerchantSession, `checked`: the one brand module, the one place where types are claimed), url-policy, base64, machine (transition-table runtime: holder, timers, until)
+  lib/      pure helpers, imports errors only: result, narrow (guards), brand (Sensitive, SafeString, SecureFieldRef, AppleMerchantSession, `checked`: the one brand module, the one place where types are claimed), url-policy, base64
   ports/    platform interfaces: http, clock, random, device, telemetry transport, next-action host and presenter, secure input
+  runtime/  what runs on a port: async (sleep, timeout, retry), ids, machine (transition tables: holder, timers, until)
   domain/   payment summary, status classification, consent rules, card rules (card/: brands, detection, validation, masks, CardBrand)
   public/   merchant-facing types (re-exported by @openpurchase/js); imports errors and domain
   forms/    form builder, provider-neutral: FieldSpec and FieldConfigProvider, plan, patch, validate, regex and write-path guards
   field-config/ pluggable field-config providers; superposition/ holds CAC, decode, merge (the only code that knows E2)
   api/      HTTP client, wire types (wire/), readers, request builder (requests/confirm), method registries (methods/), gateway, contract
   telemetry/ catalog, redaction, logger
-  session/  engine/, state/ (session table, snapshot store: both on lib/machine.ts), gateway/, confirm/, form-bridge/ (forms-engine, form-api), next-action/ (below confirm/, which holds handle-next-action), wallets/ (apple-pay/, google-pay/, paypal/, sheet/, flow/, adapters/)
+  session/  engine/, state/ (session table, snapshot store: both on runtime/machine.ts), gateway/, confirm/, form-bridge/ (forms-engine, form-api), next-action/ (below confirm/, which holds handle-next-action), wallets/ (apple-pay/, google-pay/, paypal/, sheet/, flow/, adapters/)
 packages/assets/              design tokens, locales (+ catalog tests), subdivisions, dial codes, banks, icons; scripts/build-tokens.js
 packages/wire/                private: checks api/wire against the pinned backend spec (doc 28 §3.1); src/generated/ holds generated files
   scripts/                    generate.js (spec types), contract-manifest.js (`pnpm contract`)
@@ -50,6 +51,6 @@ packages/core/scripts/        trim-sdk-config-fixture.js: trims a recorded E2 ca
 tooling/                      shared tsconfig, ESLint (config and plugin) and Vite presets; the web repo uses them too
 ```
 
-Entries (`package.json` `exports`, each an `index.ts`): `@openpurchase/core/{public,domain,ports,lib,api,session,forms,telemetry}`, plus `@openpurchase/core/api/wire/*` for `@openpurchase/hyperswitch-wire`. Each symbol is exported from one entry only (`public` re-exports `domain` types).
+Entries (`package.json` `exports`, each an `index.ts`): `@openpurchase/core/{public,domain,ports,lib,runtime,api,session,forms,telemetry}`, plus `@openpurchase/core/api/wire/*` for `@openpurchase/hyperswitch-wire`. Each symbol is exported from one entry only (`public` re-exports `domain` types).
 
 Test data lives in files named `*.fixtures.*` (`sdk-config.fixtures.ts`, `session-tokens.fixtures.json`). Only `*.test.*`, `*.stories.*` and other `*.fixtures.*` files may import them; lint enforces it (`openpurchase/no-fixture-import`). A test that covers two modules is `<module>.<feature>.test.ts`.

@@ -3,7 +3,7 @@ import { toOpError } from "../../../api/failures/map-api-failure.js";
 import type { AppleMerchantSession } from "../../../lib/brand.js";
 import type { OpErrorCode } from "../../../errors/codes.js";
 import type { OpError } from "../../../errors/op-error.js";
-import { timeoutSignal } from "../../../lib/async.js";
+import { timeoutSignal } from "../../../runtime/async.js";
 import { safe } from "../../../telemetry/safe-string.js";
 import type { ConfirmDeps } from "../../confirm/confirm.js";
 import type { WalletSheets } from "./wallet-sheets.js";

@@ -3,7 +3,7 @@ import type { ApiFailure } from "../../api/failures/map-api-failure.js";
 import type { PaymentsGateway } from "../../api/gateway/payments.js";
 import type { PaymentUpdate } from "../../api/readers/payment.js";
 import type { OpErrorCode } from "../../errors/codes.js";
-import type { PausableDeadline } from "../../lib/async.js";
+import type { PausableDeadline } from "../../runtime/async.js";
 import type { UrlPolicyOptions } from "../../lib/url-policy.js";
 import type { ClockPort } from "../../ports/clock.js";
 import type { NextActionHost } from "../../ports/next-action-host.js";

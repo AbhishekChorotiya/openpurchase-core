@@ -4,7 +4,7 @@ import { type ApiFailure, toOpError } from "../../api/failures/map-api-failure.j
 import type { TokenizeReading } from "../../api/readers/v2/tokenize-result.js";
 import type { OpError } from "../../errors/op-error.js";
 import { IntegrationError } from "../../errors/integration-error.js";
-import { timeoutSignal } from "../../lib/async.js";
+import { timeoutSignal } from "../../runtime/async.js";
 import { err, ok, type Result } from "../../lib/result.js";
 import type { ClockPort } from "../../ports/clock.js";
 import type { DevicePort } from "../../ports/device.js";

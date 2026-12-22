@@ -1,5 +1,5 @@
 // The session's read-only snapshot store: a holder of the latest snapshot, with isolated listeners.
-import { createHolder } from "../../lib/machine.js";
+import { createHolder } from "../../runtime/machine.js";
 
 export interface ReadableStore<T> {
   getState(): T;

@@ -16,7 +16,7 @@ import { IntegrationError } from "../../errors/integration-error.js";
 import { type PlannedFieldId, type FormError } from "../../forms/types.js";
 import { toFormWrites } from "../../forms/patch.js";
 import { validateForm } from "../../forms/validate.js";
-import { type Backoff, retry } from "../../lib/async.js";
+import { type Backoff, retry } from "../../runtime/async.js";
 import { checkReturnUrl } from "../../lib/url-policy.js";
 import { err, type Result } from "../../lib/result.js";
 import { markSensitive, type SecureFieldRef, type Sensitive } from "../../lib/brand.js";

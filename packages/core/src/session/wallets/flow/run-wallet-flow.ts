@@ -13,7 +13,7 @@ import { toOpError } from "../../../api/failures/map-api-failure.js";
 import type { OpErrorCode } from "../../../errors/codes.js";
 import type { OpError } from "../../../errors/op-error.js";
 import { markSensitive, revealSensitive } from "../../../lib/brand.js";
-import { timeoutSignal } from "../../../lib/async.js";
+import { timeoutSignal } from "../../../runtime/async.js";
 import { safe } from "../../../telemetry/safe-string.js";
 import type { ConfirmResult } from "../../../public/payment-session.js";
 import { type ConfirmDeps, runConfirm, type WalletConfirm } from "../../confirm/confirm.js";

@@ -2,7 +2,7 @@
 // attempt (`idle`). The state says what is going on with it, so "is a sheet occupied" has one answer (`isOccupied`). Effects
 // (aborting an order request, logging, the merchant's resume promise) live in `wallet-sheets.ts`, which observes the state.
 import type { PlannedFieldId } from "../../../forms/types.js";
-import type { Moved, Timer } from "../../../lib/machine.js";
+import type { Moved, Timer } from "../../../runtime/machine.js";
 import type { Sensitive } from "../../../lib/brand.js";
 
 // Orders a sheet may create in its life, and how long a click may go unanswered (the customer closed the tab, a lost link).
