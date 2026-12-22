@@ -1,7 +1,7 @@
 // Tests for the narrowing helpers.
 import { describe, expect, it } from "vitest";
 
-import { assertKeys, isOneOf, isRecord, recordFromKeys, typedKeys } from "./narrow.js";
+import { assertKeys, isOneOf, isRecord, ownProperty, recordFromKeys, typedKeys } from "./narrow.js";
 
 describe("isOneOf", () => {
   const list = ["a", "b"] as const;
@@ -20,6 +20,14 @@ describe("isRecord", () => {
     expect(isRecord(null)).toBe(false);
     expect(isRecord("text")).toBe(false);
     expect(isRecord(undefined)).toBe(false);
+  });
+});
+
+describe("ownProperty", () => {
+  it("reads an own property and never an inherited one", () => {
+    expect(ownProperty({ one: 1 }, "one")).toBe(1);
+    expect(ownProperty({}, "missing")).toBe(undefined);
+    expect(ownProperty({}, "constructor")).toBe(undefined);
   });
 });
 

@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { chargeTotal } from "../sheet/charge-total.js";
 import { buildGoogleRequest, sheetContacts } from "./google-request.js";
 import type { ContactNeed } from "../sheet/wallet-contacts.js";
-import { googleEntry, INTENT_AMOUNT, paymentUpdate } from "../flow/wallets.fixtures.js";
+import { googleEntry, INTENT_AMOUNT, paymentUpdate } from "../sheet/wallet-entries.fixtures.js";
 
 const LABELS = { total: "Total", subtotal: "Subtotal", shipping: "Shipping", tax: "Tax" };
 

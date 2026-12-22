@@ -1,6 +1,6 @@
 // handleNextAction: continues a payment the merchant's server already confirmed, with the engine of `confirm`
 // (one flight, one deadline, the same next actions). It reads the payment once, then settles that update.
-import { toOpError } from "../../api/map-api-failure.js";
+import { toOpError } from "../../api/failures/map-api-failure.js";
 import { IntegrationError } from "../../errors/integration-error.js";
 import type { OpErrorCode } from "../../errors/codes.js";
 import { checkReturnUrl } from "../../lib/url-policy.js";

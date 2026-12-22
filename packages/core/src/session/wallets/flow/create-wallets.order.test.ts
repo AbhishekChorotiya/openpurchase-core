@@ -2,8 +2,8 @@
 // single flight around it, and the authorization that confirms with the controller's own order id.
 import { describe, expect, it } from "vitest";
 
-import type { ApiFailure } from "../../../api/map-api-failure.js";
-import { toOpError } from "../../../api/map-api-failure.js";
+import type { ApiFailure } from "../../../api/failures/map-api-failure.js";
+import { toOpError } from "../../../api/failures/map-api-failure.js";
 import type { PostSessionTokens } from "../../../api/readers/session-tokens/post-session-tokens.js";
 import { spec } from "../../../forms/forms.fixtures.js";
 import { err, ok } from "../../../lib/result.js";
@@ -18,12 +18,14 @@ import {
   deferred,
   type FixtureOptions,
   flush,
+  transportFailure,
+} from "./wallets.fixtures.js";
+import {
   paymentUpdate,
   paypalEntryBody,
   postedOrder,
   tokensOf,
-  transportFailure,
-} from "./wallets.fixtures.js";
+} from "../sheet/wallet-entries.fixtures.js";
 
 const LABELS = { total: "Total", subtotal: "Subtotal", shipping: "Shipping", tax: "Tax" };
 const OPTIONS: SheetOptions = { labels: LABELS };

@@ -6,7 +6,7 @@ import type { DevicePort } from "../../ports/device.js";
 import type { HttpPort } from "../../ports/http.js";
 import type { RetrievePaymentResult } from "../../public/open-purchase.js";
 import type { Logger } from "../../telemetry/logger.js";
-import { failureToOpError } from "../../api/failure-outcome.js";
+import { failureToOpError } from "../../api/failures/failure-outcome.js";
 import { createGateway, messagesEn } from "../gateway/create-gateway.js";
 import { toConfirmResult } from "./to-confirm-result.js";
 

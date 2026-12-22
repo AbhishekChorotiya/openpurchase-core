@@ -1,7 +1,7 @@
 // Collects the payment method a confirm pays with: a new card, or a saved card's security code.
 import { type PaymentMethodList } from "../../api/readers/payment-method-list.js";
 import { type ConfirmMethodInput } from "../../api/requests/confirm/confirm-request-input.js";
-import { toOpError } from "../../api/map-api-failure.js";
+import { toOpError } from "../../api/failures/map-api-failure.js";
 import type { RedirectRow } from "../../api/methods/registry.js";
 import type { CardDetails } from "../../domain/card/card-details.js";
 import type { OpError } from "../../errors/op-error.js";

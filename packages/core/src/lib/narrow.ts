@@ -13,6 +13,11 @@ export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+// Reads an own property of a record, never one inherited from a prototype.
+export function ownProperty(record: Record<string, unknown>, key: string): unknown {
+  return Object.hasOwn(record, key) ? record[key] : undefined;
+}
+
 // The keys of an object literal as its key union (`Object.keys` returns `string[]`).
 export function typedKeys<Obj extends object>(object: Obj): (keyof Obj & string)[] {
   return Object.keys(object).filter((key): key is keyof Obj & string => key in object);

@@ -3,7 +3,7 @@ import { type Result } from "../../lib/result.js";
 import { hostnameOfOrigin } from "../../lib/url-policy.js";
 import { createCaller } from "../call.js";
 import { type ApiClientConfig, createApiClient } from "../http/api-client.js";
-import { type ApiFailure, type ErrorMessages, mapApiFailure } from "../map-api-failure.js";
+import { type ApiFailure, type ErrorMessages, mapApiFailure } from "../failures/map-api-failure.js";
 import { type PaymentUpdate, readPayment } from "../readers/payment.js";
 import {
   type MethodIndicator,

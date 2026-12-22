@@ -1,13 +1,14 @@
 // Tests for the lazy wallet slot: nothing until a consumer asks, one E3 call per wallet, latest start wins.
 import { describe, expect, it } from "vitest";
 
-import { type ApiFailure, toOpError } from "../../../api/map-api-failure.js";
+import { type ApiFailure, toOpError } from "../../../api/failures/map-api-failure.js";
 import type { PaymentUpdate } from "../../../api/readers/payment.js";
 import type { SessionTokens } from "../../../api/readers/session-tokens/read-session-tokens.js";
 import { err, ok, type Result } from "../../../lib/result.js";
 import type { Logger } from "../../../telemetry/logger.js";
 import { createWalletTokensSlot } from "./wallet-tokens-slot.js";
-import { flush, paymentUpdate, tokensOf } from "./wallets.fixtures.js";
+import { flush } from "./wallets.fixtures.js";
+import { paymentUpdate, tokensOf } from "../sheet/wallet-entries.fixtures.js";
 
 interface Pending<T> {
   resolve(value: Result<T, ApiFailure>): void;

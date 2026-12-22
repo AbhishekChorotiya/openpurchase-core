@@ -1,5 +1,5 @@
 // Confirm flow: collect the selected method (a card or a registry method), confirm, classify the outcome.
-import { type ApiFailure, toOpError } from "../../api/map-api-failure.js";
+import { type ApiFailure, toOpError } from "../../api/failures/map-api-failure.js";
 import { type PaymentMethodList } from "../../api/readers/payment-method-list.js";
 import { type PaymentsGateway } from "../../api/gateway/payments.js";
 import { type PaymentUpdate } from "../../api/readers/payment.js";
@@ -35,7 +35,7 @@ import {
   collectWalletMethod,
 } from "./collect-method.js";
 import { type FormsEngine, mandateOf } from "../form-bridge/forms-engine.js";
-import { isOutcomeOpen } from "../../api/failure-outcome.js";
+import { isOutcomeOpen } from "../../api/failures/failure-outcome.js";
 import type { SecureInputProvider } from "../../ports/secure-input.js";
 import { type Flow, runFlow } from "./run-flow.js";
 import type { SessionFlowEvent } from "../state/session-machine.js";

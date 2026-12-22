@@ -1,6 +1,6 @@
 // Builds the engine of a payment-method session: the v2 gateway, the session's lifecycle and the one flow it has, `tokenize`.
 import { credentialResourceId, parsePaymentMethodSessionCredential } from "../../api/credential.js";
-import { type ApiFailure, toOpError } from "../../api/map-api-failure.js";
+import { type ApiFailure, toOpError } from "../../api/failures/map-api-failure.js";
 import type { TokenizeReading } from "../../api/readers/v2/tokenize-result.js";
 import type { OpError } from "../../errors/op-error.js";
 import { IntegrationError } from "../../errors/integration-error.js";
@@ -17,7 +17,7 @@ import type {
 } from "../../public/payment-method-session.js";
 import { type Logger } from "../../telemetry/logger.js";
 import { safe } from "../../telemetry/safe-string.js";
-import { failureToOpError, isOutcomeOpen } from "../../api/failure-outcome.js";
+import { failureToOpError, isOutcomeOpen } from "../../api/failures/failure-outcome.js";
 import { collectCard } from "../confirm/collect-method.js";
 import { createTokenizationGateway, messagesEn as messages } from "../gateway/create-gateway.js";
 import {

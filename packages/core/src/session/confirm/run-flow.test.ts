@@ -1,7 +1,7 @@
 // Tests for the frame every payment flow shares: the start, the deadline and the flow's end.
 import { describe, expect, it } from "vitest";
 
-import { toOpError } from "../../api/map-api-failure.js";
+import { toOpError } from "../../api/failures/map-api-failure.js";
 import type { PaymentSummary } from "../../domain/payment.js";
 import { IntegrationError } from "../../errors/integration-error.js";
 import type { Logger } from "../../telemetry/logger.js";

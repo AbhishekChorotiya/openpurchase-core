@@ -1,5 +1,5 @@
 // The order a wallet's button asks for inside its click (PayPal): E5 against the issued charge, then E9, under one deadline.
-import { type ApiFailure, toOpError } from "../../../api/map-api-failure.js";
+import { type ApiFailure, toOpError } from "../../../api/failures/map-api-failure.js";
 import type { OpErrorCode } from "../../../errors/codes.js";
 import type { OpError } from "../../../errors/op-error.js";
 import { timeoutSignal } from "../../../lib/async.js";

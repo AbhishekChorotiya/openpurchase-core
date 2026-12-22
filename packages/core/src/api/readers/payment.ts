@@ -2,7 +2,7 @@
 import * as z from "zod/mini";
 
 import { PAYMENT_STATUSES, type PaymentStatus } from "../../domain/payment-status.js";
-import type { EndpointId } from "../endpoints.js";
+import type { EndpointId } from "../endpoints/endpoints.js";
 import type { PaymentsResponseWire } from "../wire/payments.js";
 import { type ContractReporter, readEnum, reportSchemaMismatch } from "../tolerant.js";
 import { type NextAction, readNextAction } from "./next-action.js";

@@ -1,7 +1,7 @@
 // Tests for the E2 slot: latest wins, disposal, and that nothing escapes as a throw or a rejection.
 import { describe, expect, it } from "vitest";
 
-import { type ApiFailure, toOpError } from "../../api/map-api-failure.js";
+import { type ApiFailure, toOpError } from "../../api/failures/map-api-failure.js";
 import { readSdkConfig, type SdkConfig } from "../../api/readers/sdk-config.js";
 import { IntegrationError } from "../../errors/integration-error.js";
 import { err, ok, type Result } from "../../lib/result.js";

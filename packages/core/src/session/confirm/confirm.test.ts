@@ -1,7 +1,7 @@
 // Tests for runConfirm: guards, the happy path, declines and the reconcile retry.
 import { describe, expect, it } from "vitest";
 
-import { type ApiFailure } from "../../api/map-api-failure.js";
+import { type ApiFailure } from "../../api/failures/map-api-failure.js";
 import { type PaymentMethodList } from "../../api/readers/payment-method-list.js";
 import { type PaymentsGateway } from "../../api/gateway/payments.js";
 import { type PaymentUpdate } from "../../api/readers/payment.js";

@@ -1,6 +1,6 @@
 // The session lifecycle and its expiry timer as a transition table on `lib/machine.ts`. The table is pure (the wall clock is
 // read through the injected `now`); the load, the expiry timer and the listeners are the runtime's job, below the table.
-import type { ApiFailure } from "../../api/map-api-failure.js";
+import type { ApiFailure } from "../../api/failures/map-api-failure.js";
 import type { PaymentMethodList } from "../../api/readers/payment-method-list.js";
 import { isTerminalPaymentStatus } from "../../domain/payment-status.js";
 import { type PaymentSummary } from "../../domain/payment.js";

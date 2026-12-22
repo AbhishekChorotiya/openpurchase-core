@@ -9,7 +9,7 @@
 // - after it was sent, the sheet is told the outcome is unknown ("do not pay again until checked") and the flow goes on to
 //   reconcile and returns the real result, which the caller reports as an event.
 import type { PaymentsGateway } from "../../../api/gateway/payments.js";
-import { toOpError } from "../../../api/map-api-failure.js";
+import { toOpError } from "../../../api/failures/map-api-failure.js";
 import type { OpErrorCode } from "../../../errors/codes.js";
 import type { OpError } from "../../../errors/op-error.js";
 import { markSensitive, revealSensitive } from "../../../lib/brand.js";

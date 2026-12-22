@@ -3,7 +3,7 @@
 import { describe, expect, it } from "vitest";
 
 import { typedKeys } from "../../lib/narrow.js";
-import type { ApiFailure } from "../../api/map-api-failure.js";
+import type { ApiFailure } from "../../api/failures/map-api-failure.js";
 import { SensitiveIntentPrefill } from "../../api/readers/intent-prefill.js";
 import type { PaymentMethodList } from "../../api/readers/payment-method-list.js";
 import { ok, type Result } from "../../lib/result.js";

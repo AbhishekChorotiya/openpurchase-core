@@ -1,7 +1,7 @@
 // The call helper both gateways share: sends one request, maps a failure, reads a success.
 import { err, ok, type Result } from "../lib/result.js";
 import { type ApiResponse, ApiTransportError } from "./http/api-client.js";
-import { type ApiFailure, type ErrorMessages, toOpError } from "./map-api-failure.js";
+import { type ApiFailure, type ErrorMessages, toOpError } from "./failures/map-api-failure.js";
 
 const isSuccessStatus = (status: number): boolean => status >= 200 && status < 300;
 

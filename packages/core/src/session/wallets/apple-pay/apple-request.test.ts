@@ -5,7 +5,7 @@ import type { ApplePaySheet } from "../../../api/readers/session-tokens/apple-pa
 import { appleSheetContacts, buildAppleRequest } from "./apple-request.js";
 import type { ChargeTotal } from "../sheet/charge-total.js";
 import { NO_CONTACTS } from "../sheet/sheet-options.js";
-import { appleEntry } from "../flow/wallets.fixtures.js";
+import { appleEntry } from "../sheet/wallet-entries.fixtures.js";
 
 const LABELS = { total: "Total", subtotal: "Subtotal", shipping: "Shipping", tax: "Tax" };
 const CHARGE: ChargeTotal = { minor: 7160, amount: 6540, shipping: 500, tax: 120, exponent: 2 };

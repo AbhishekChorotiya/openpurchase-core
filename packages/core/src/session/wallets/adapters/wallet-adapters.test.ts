@@ -2,12 +2,17 @@
 import { describe, expect, it } from "vitest";
 
 import { APPLE_PAY_ROW, GOOGLE_PAY_ROW, PAYPAL_ROW } from "../../../api/methods/registry.js";
-import { toOpError } from "../../../api/map-api-failure.js";
+import { toOpError } from "../../../api/failures/map-api-failure.js";
 import type { PaymentSummary } from "../../../domain/payment.js";
 import { markSensitive, revealSensitive } from "../../../lib/brand.js";
 import type { ChargeTotal } from "../sheet/charge-total.js";
 import { WALLET_ADAPTERS } from "./wallet-adapters.js";
-import { appleEntry, googleEntry, paypalEntry, ORDER_REPLY } from "../flow/wallets.fixtures.js";
+import {
+  appleEntry,
+  googleEntry,
+  paypalEntry,
+  ORDER_REPLY,
+} from "../sheet/wallet-entries.fixtures.js";
 
 const messages = (code: string): string => `msg:${code}`;
 const LABELS = { total: "Total", subtotal: "Subtotal", shipping: "Shipping", tax: "Tax" };

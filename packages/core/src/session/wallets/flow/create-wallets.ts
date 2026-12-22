@@ -2,7 +2,7 @@
 // Pure decisions live in the files next to this one (`wallet-sheet.ts`, `wallet-merchant-session.ts`, `wallet-create-order.ts`,
 // `run-wallet-flow.ts`); this module only wires them to the session.
 import type { SessionTokenWallet } from "../../../api/readers/session-tokens/session-token-entry.js";
-import { toOpError } from "../../../api/map-api-failure.js";
+import { toOpError } from "../../../api/failures/map-api-failure.js";
 import type { ConfirmResult } from "../../../public/payment-session.js";
 import { type ConfirmDeps } from "../../confirm/confirm.js";
 import { safe } from "../../../telemetry/safe-string.js";

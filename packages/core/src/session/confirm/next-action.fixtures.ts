@@ -1,5 +1,5 @@
 // Test harness for the next-action flows: runConfirm with a manual clock, scripted fake host, gateway and presenter.
-import { type ApiFailure, toOpError } from "../../api/map-api-failure.js";
+import { type ApiFailure, toOpError } from "../../api/failures/map-api-failure.js";
 import {
   type MethodIndicator,
   type PollStatus,

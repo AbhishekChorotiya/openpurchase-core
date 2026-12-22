@@ -1,5 +1,5 @@
 // Outcome builders shared by the next-action steps.
-import type { ApiFailure } from "../../api/map-api-failure.js";
+import type { ApiFailure } from "../../api/failures/map-api-failure.js";
 import type { PaymentUpdate } from "../../api/readers/payment.js";
 import { classifyPaymentStatus } from "../../domain/payment-status.js";
 import type { OpErrorCode } from "../../errors/codes.js";

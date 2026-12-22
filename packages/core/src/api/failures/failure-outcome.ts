@@ -1,7 +1,7 @@
 // What an API failure means for a session flow: the OpError it stands for, and whether it leaves the payment's outcome open.
 import { type ApiFailure, toOpError } from "./map-api-failure.js";
-import type { OpError } from "../errors/op-error.js";
-import type { OpErrorCode } from "../errors/codes.js";
+import type { OpError } from "../../errors/op-error.js";
+import type { OpErrorCode } from "../../errors/codes.js";
 
 // An integration failure is the merchant's mistake, so it throws. A reconcile failure is a retryable
 // internal error here: this caller has nothing to reconcile.

@@ -1,7 +1,7 @@
 // Tests for the completion table: what the sheet is told for each outcome.
 import { describe, expect, it } from "vitest";
 
-import { toOpError } from "../../../api/map-api-failure.js";
+import { toOpError } from "../../../api/failures/map-api-failure.js";
 import type { OpErrorCode } from "../../../errors/codes.js";
 import type { ConfirmResult } from "../../../public/payment-session.js";
 import { toGoogleCompletion } from "./google-completion.js";

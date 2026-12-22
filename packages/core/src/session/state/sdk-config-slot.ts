@@ -1,6 +1,6 @@
 // Holds E2, the SDK config, for the engine. It never blocks or fails the session: every outcome that is not a
 // usable config becomes `unavailable` (doc 06 §4.1, doc 14).
-import type { ApiFailure } from "../../api/map-api-failure.js";
+import type { ApiFailure } from "../../api/failures/map-api-failure.js";
 import type { PaymentsGateway } from "../../api/gateway/payments.js";
 import type { SdkConfig } from "../../api/readers/sdk-config.js";
 import type { ClockPort } from "../../ports/clock.js";

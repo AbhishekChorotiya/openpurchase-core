@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 
 import { err, ok } from "../../lib/result.js";
-import { toOpError } from "../../api/map-api-failure.js";
+import { toOpError } from "../../api/failures/map-api-failure.js";
 import {
   BANK_URL,
   ddc,

@@ -2,7 +2,7 @@
 // charge before the request, an unknown outcome after it, single flight and what the host and the logs may see.
 import { describe, expect, it } from "vitest";
 
-import type { ApiFailure } from "../../../api/map-api-failure.js";
+import type { ApiFailure } from "../../../api/failures/map-api-failure.js";
 import type { PaymentsGateway } from "../../../api/gateway/payments.js";
 import type { PaymentUpdate } from "../../../api/readers/payment.js";
 import { collectedWrites } from "../../../api/requests/confirm/collected-writes.js";
@@ -23,15 +23,13 @@ import {
   type WalletFlowOutcome,
 } from "./run-wallet-flow.js";
 import {
-  appleEntry,
   createConfirmFixture,
   deferred,
   type FixtureOptions,
   flush,
-  googleEntry,
-  paymentUpdate,
   transportFailure,
 } from "./wallets.fixtures.js";
+import { appleEntry, googleEntry, paymentUpdate } from "../sheet/wallet-entries.fixtures.js";
 
 // Customer data the flow must never log or hand to the sheet's reply.
 const SENTINELS = ["tok_SENTINEL", "sentinel.jane@example.test", "1 Sentinel Way", "Sentinel Jane"];

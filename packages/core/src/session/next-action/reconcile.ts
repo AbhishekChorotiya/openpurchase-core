@@ -1,5 +1,5 @@
 // Asking the backend what became of the payment when the customer's flow or a call ended without a clear answer.
-import type { ApiFailure } from "../../api/map-api-failure.js";
+import type { ApiFailure } from "../../api/failures/map-api-failure.js";
 import type { PaymentUpdate } from "../../api/readers/payment.js";
 import { ABORTED, type Runtime } from "./abort.js";
 import { apiFailureOutcome, failure, stillRequiresAction, unknownOutcome } from "./outcome.js";

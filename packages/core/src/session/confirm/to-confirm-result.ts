@@ -3,7 +3,7 @@
 // confirmed), is `payment_failed` (ADR-059).
 import { CARD_ROW } from "../../api/methods/registry.js";
 import { type PaymentUpdate } from "../../api/readers/payment.js";
-import { toOpError } from "../../api/map-api-failure.js";
+import { toOpError } from "../../api/failures/map-api-failure.js";
 import { classifyPaymentStatus } from "../../domain/payment-status.js";
 import { type PaymentSummary } from "../../domain/payment.js";
 import type { OpError } from "../../errors/op-error.js";

@@ -16,13 +16,15 @@ import {
   createConfirmFixture,
   deferred,
   type FixtureOptions,
-  appleEntryBody,
   flush,
+  transportFailure,
+} from "./wallets.fixtures.js";
+import {
+  appleEntryBody,
   googleEntryBody,
   paymentUpdate,
   tokensOf,
-  transportFailure,
-} from "./wallets.fixtures.js";
+} from "../sheet/wallet-entries.fixtures.js";
 
 const AUTHORIZATION: GooglePayAuthorization = {
   paymentMethodData: {

@@ -1,7 +1,7 @@
 // Builds the session engine: gateway, session machine and confirm wiring.
 import { type ClientInfo } from "../../api/http/api-client.js";
 import { type CredentialInput, parseCredential } from "../../api/credential.js";
-import { toOpError } from "../../api/map-api-failure.js";
+import { toOpError } from "../../api/failures/map-api-failure.js";
 import type { OpError } from "../../errors/op-error.js";
 import { IntegrationError } from "../../errors/integration-error.js";
 import { err, ok, type Result } from "../../lib/result.js";
@@ -21,7 +21,7 @@ import { createFormsEngine } from "../form-bridge/forms-engine.js";
 import { createE2FieldConfig } from "../form-bridge/field-config-source.js";
 import { createGateway, messagesEn as messages } from "../gateway/create-gateway.js";
 import type { SecureInputProvider } from "../../ports/secure-input.js";
-import { failureToOpError } from "../../api/failure-outcome.js";
+import { failureToOpError } from "../../api/failures/failure-outcome.js";
 import {
   abortable,
   failedLoadToError,

@@ -1,7 +1,7 @@
 // Package entry for `@openpurchase/core/api`: the contract, gateway and readers the session and the SDKs use. The raw wire types are not here: `@openpurchase/hyperswitch-wire` imports them from `@openpurchase/core/api/wire/*`.
-export { ENDPOINTS } from "./endpoints.js";
-export type { EndpointsNotInSpec } from "./endpoints.js";
-export { ENDPOINTS_V2 } from "./v2/endpoints.js";
+export { ENDPOINTS } from "./endpoints/endpoints.js";
+export type { EndpointsNotInSpec } from "./endpoints/endpoints.js";
+export { ENDPOINTS_V2 } from "./endpoints/v2/endpoints.js";
 export { CONTRACT } from "./contract.js";
 export {
   type Credential,
@@ -58,7 +58,7 @@ export {
   type ThreeDsMethod,
 } from "./readers/three-ds.js";
 export type { ClientInfo } from "./http/api-client.js";
-export { type ApiFailure, toOpError } from "./map-api-failure.js";
+export { type ApiFailure, toOpError } from "./failures/map-api-failure.js";
 export type { ContractIssue } from "./tolerant.js";
 export {
   readSdkConfig,

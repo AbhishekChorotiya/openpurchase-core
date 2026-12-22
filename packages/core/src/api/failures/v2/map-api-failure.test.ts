@@ -1,8 +1,8 @@
 // Tests for the v2 error table, and that v1's is not the v2 one.
 import { describe, expect, it } from "vitest";
 
-import { IntegrationError } from "../../errors/integration-error.js";
-import { type ApiResponse, ApiTransportError } from "../http/api-client.js";
+import { IntegrationError } from "../../../errors/integration-error.js";
+import { type ApiResponse, ApiTransportError } from "../../http/api-client.js";
 import { mapApiFailure } from "../map-api-failure.js";
 import { mapV2ApiFailure } from "./map-api-failure.js";
 

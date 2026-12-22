@@ -1,7 +1,7 @@
 // Tests for the entry choice: the same response gives the same connector whatever the order.
 import { describe, expect, it } from "vitest";
 
-import { googleEntryBody, paypalEntryBody, tokensOf } from "../flow/wallets.fixtures.js";
+import { googleEntryBody, paypalEntryBody, tokensOf } from "../sheet/wallet-entries.fixtures.js";
 import { selectEntry } from "./select-entry.js";
 
 const forConnector = (connector: string, over: object = {}) => ({

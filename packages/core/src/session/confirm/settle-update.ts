@@ -1,5 +1,5 @@
 // How a payment update ends a flow: one that needs the customer runs its next actions, then every update maps to a result.
-import { type ApiFailure, toOpError } from "../../api/map-api-failure.js";
+import { type ApiFailure, toOpError } from "../../api/failures/map-api-failure.js";
 import type { PaymentUpdate } from "../../api/readers/payment.js";
 import { classifyPaymentStatus } from "../../domain/payment-status.js";
 import type { PaymentSummary } from "../../domain/payment.js";

@@ -1,11 +1,11 @@
 // What the payment engine and the tokenization engine share: how a listener's throw is logged, how the machine's states
 // read to the merchant, what a failed first load resolves with, and a promise that an abort can cut short.
-import { type ApiFailure, toOpError } from "../../api/map-api-failure.js";
+import { type ApiFailure, toOpError } from "../../api/failures/map-api-failure.js";
 import type { OpError } from "../../errors/op-error.js";
 import type { SessionState } from "../../public/payment-session.js";
 import { type Logger } from "../../telemetry/logger.js";
 import { safe } from "../../telemetry/safe-string.js";
-import { failureToOpError } from "../../api/failure-outcome.js";
+import { failureToOpError } from "../../api/failures/failure-outcome.js";
 import { messagesEn } from "../gateway/create-gateway.js";
 import type { SessionMachineState } from "../state/session-machine.js";
 
