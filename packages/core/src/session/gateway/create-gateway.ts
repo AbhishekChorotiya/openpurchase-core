@@ -1,18 +1,19 @@
 // Builds the v1 gateway the session engine and `retrievePayment` share.
-import { type ClientInfo } from "../../api/http/api-client.js";
-import { type ContractIssue } from "../../api/tolerant.js";
+import type { ClientInfo } from "../../api/http/api-client.js";
+import type { ContractIssue } from "../../api/tolerant.js";
+import type { WriteDrops } from "../../api/requests/confirm/contributors/contributor.js";
 import { createV1Gateway, type PaymentsGateway } from "../../api/gateway/payments.js";
-import { type PaymentMethodSessionCredential, type V1Credential } from "../../api/credential.js";
+import type { PaymentMethodSessionCredential, V1Credential } from "../../api/credential.js";
 import {
   createV2TokenizationGateway,
   type TokenizationGateway,
 } from "../../api/gateway/tokenization.js";
 import { ERROR_MESSAGES_EN } from "../../errors/messages-en.js";
-import { type OpErrorCode } from "../../errors/codes.js";
+import type { OpErrorCode } from "../../errors/codes.js";
 import type { ClockPort } from "../../ports/clock.js";
 import type { DevicePort } from "../../ports/device.js";
 import type { HttpPort } from "../../ports/http.js";
-import { type Logger } from "../../telemetry/logger.js";
+import type { Logger } from "../../telemetry/logger.js";
 import { safe } from "../../telemetry/safe-string.js";
 
 export const messagesEn = (code: OpErrorCode): string => ERROR_MESSAGES_EN[code];
@@ -44,7 +45,7 @@ export function createGateway(config: {
       reportContractIssue(logger, issue);
     },
     reportDrops: (drops) => {
-      logger.log("forms.writes_dropped", { ...drops });
+      reportWriteDrops(logger, drops);
     },
   });
 }
@@ -74,9 +75,13 @@ export function createTokenizationGateway(config: {
       reportContractIssue(logger, issue);
     },
     reportDrops: (drops) => {
-      logger.log("forms.writes_dropped", { ...drops });
+      reportWriteDrops(logger, drops);
     },
   });
+}
+
+function reportWriteDrops(logger: Logger, { outsideMethod, ...counts }: WriteDrops): void {
+  logger.log("forms.writes_dropped", { ...counts, outside_method: outsideMethod });
 }
 
 function reportContractIssue(logger: Logger, issue: ContractIssue): void {

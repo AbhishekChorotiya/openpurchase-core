@@ -91,10 +91,11 @@ export function planForm(input: PlanInput): CompiledForm {
   const planned = allowed.map((spec) => planField(spec, input.prefill));
 
   const visibleGroups = new Set<string>();
-  const hidden = (p: Planned): boolean => p.implicit !== undefined && !p.shouldRenderWhenPrefilled;
-  for (const p of planned) {
-    const group = groupOf(p.field.id);
-    if (group !== undefined && !hidden(p)) visibleGroups.add(group);
+  const isHiddenWhenPrefilled = (entry: Planned): boolean =>
+    entry.implicit !== undefined && !entry.shouldRenderWhenPrefilled;
+  for (const entry of planned) {
+    const group = groupOf(entry.field.id);
+    if (group !== undefined && !isHiddenWhenPrefilled(entry)) visibleGroups.add(group);
   }
 
   const visible: Planned[] = [];
@@ -102,22 +103,23 @@ export function planForm(input: PlanInput): CompiledForm {
   const defaults: (readonly [PlannedFieldId, string])[] = [];
   const targets = new Map<PlannedFieldId, readonly FieldTarget[]>();
   const kinds = new Map<PlannedFieldId, FieldKind>();
-  for (const p of planned) {
-    const group = groupOf(p.field.id);
-    kinds.set(p.field.id, p.input.kind);
+  for (const entry of planned) {
+    const group = groupOf(entry.field.id);
+    kinds.set(entry.field.id, entry.input.kind);
     targets.set(
-      p.field.id,
-      p.input.members.map((m) => m.target),
+      entry.field.id,
+      entry.input.members.map((m) => m.target),
     );
     if (
-      p.implicit !== undefined &&
-      hidden(p) &&
+      entry.implicit !== undefined &&
+      isHiddenWhenPrefilled(entry) &&
       !(group !== undefined && visibleGroups.has(group))
     ) {
-      implicit.push([p.field.id, revealSensitive(p.implicit)]);
+      implicit.push([entry.field.id, revealSensitive(entry.implicit)]);
     } else {
-      visible.push(p);
-      if (p.implicit !== undefined) defaults.push([p.field.id, revealSensitive(p.implicit)]);
+      visible.push(entry);
+      if (entry.implicit !== undefined)
+        defaults.push([entry.field.id, revealSensitive(entry.implicit)]);
     }
   }
 
@@ -125,13 +127,13 @@ export function planForm(input: PlanInput): CompiledForm {
   const defaulted = new Set(defaults.map(([id]) => id));
   const missing = visible
     .filter(
-      (p) =>
-        p.field.required &&
-        isBlank(lookupValue(input.values, p.field.id)) &&
-        !defaulted.has(p.field.id),
+      (entry) =>
+        entry.field.required &&
+        isBlank(lookupValue(input.values, entry.field.id)) &&
+        !defaulted.has(entry.field.id),
     )
-    .map((p) => p.field.id);
-  const countryField = visible.find((p) => p.field.kind === "country");
+    .map((entry) => entry.field.id);
+  const countryField = visible.find((entry) => entry.field.kind === "country");
   const countryId = input.dependsOnCountry ?? countryField?.field.id;
   const dependsOnCountry =
     countryId !== undefined && (countryField !== undefined || input.countryChangesResult === true)
@@ -143,7 +145,7 @@ export function planForm(input: PlanInput): CompiledForm {
     paymentMethodType: input.paymentMethodType,
     requiresCardFields: input.requiresCardFields,
     ...(dependsOnCountry !== undefined ? { dependsOnCountry } : {}),
-    fields: visible.map((p) => p.field),
+    fields: visible.map((entry) => entry.field),
   };
   return {
     schema,

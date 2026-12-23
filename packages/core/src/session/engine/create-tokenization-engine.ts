@@ -15,7 +15,7 @@ import type {
   TokenizeParams,
   TokenizeResult,
 } from "../../public/payment-method-session.js";
-import { type Logger } from "../../telemetry/logger.js";
+import type { Logger } from "../../telemetry/logger.js";
 import { safe } from "../../telemetry/safe-string.js";
 import { failureToOpError, isOutcomeOpen } from "../../api/failures/failure-outcome.js";
 import { collectCard } from "../confirm/collect-method.js";
@@ -223,15 +223,15 @@ export async function createTokenizationEngine(
       actor.send({ type: "refresh.start" });
       // Ends with the caller's signal or with destroy(), and takes the request with it.
       const request = new AbortController();
-      const onCallerAbort = (): void => {
+      const handleCallerAbort = (): void => {
         request.abort(options.signal?.reason);
       };
-      const onDestroy = (): void => {
+      const handleDestroy = (): void => {
         request.abort(destroyedError());
       };
-      if (options.signal?.aborted) onCallerAbort();
-      else options.signal?.addEventListener("abort", onCallerAbort, { once: true });
-      lifetime.signal.addEventListener("abort", onDestroy, { once: true });
+      if (options.signal?.aborted) handleCallerAbort();
+      else options.signal?.addEventListener("abort", handleCallerAbort, { once: true });
+      lifetime.signal.addEventListener("abort", handleDestroy, { once: true });
       try {
         const again = await abortable(readSession(request.signal), request.signal);
         if (lifetime.signal.aborted) throw destroyedError();
@@ -247,8 +247,8 @@ export async function createTokenizationEngine(
         if (error.code === "session_expired") actor.send({ type: "flow.expired" });
         return { error };
       } finally {
-        options.signal?.removeEventListener("abort", onCallerAbort);
-        lifetime.signal.removeEventListener("abort", onDestroy);
+        options.signal?.removeEventListener("abort", handleCallerAbort);
+        lifetime.signal.removeEventListener("abort", handleDestroy);
         // A failed or aborted refresh leaves the session as it was.
         if (actor.current().state === "refreshing") actor.send({ type: "refresh.end" });
       }

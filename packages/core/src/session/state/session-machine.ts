@@ -3,7 +3,7 @@
 import type { ApiFailure } from "../../api/failures/map-api-failure.js";
 import type { PaymentMethodList } from "../../api/readers/payment-method-list.js";
 import { isTerminalPaymentStatus } from "../../domain/payment-status.js";
-import { type PaymentSummary } from "../../domain/payment.js";
+import type { PaymentSummary } from "../../domain/payment.js";
 import { armTimers, createHolder, type Moved, type Timer, until } from "../../runtime/machine.js";
 import type { Result } from "../../lib/result.js";
 import type { ClockPort } from "../../ports/clock.js";
@@ -239,7 +239,7 @@ export function startSessionMachine<L, E = PaymentSummary>(
     resolve(load());
   }).then(
     (result) => holder.dispatch({ type: "load.done", result }),
-    (bug: unknown) => holder.dispatch({ type: "load.threw", bug }),
+    (unexpectedError: unknown) => holder.dispatch({ type: "load.threw", bug: unexpectedError }),
   );
   return {
     settled: until(holder, (state) => state.type !== "loading").then(({ state }) =>

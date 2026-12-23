@@ -1,8 +1,8 @@
 // Confirm flow: collect the selected method (a card or a registry method), confirm, classify the outcome.
 import { type ApiFailure, toOpError } from "../../api/failures/map-api-failure.js";
-import { type PaymentMethodList } from "../../api/readers/payment-method-list.js";
-import { type PaymentsGateway } from "../../api/gateway/payments.js";
-import { type PaymentUpdate } from "../../api/readers/payment.js";
+import type { PaymentMethodList } from "../../api/readers/payment-method-list.js";
+import type { PaymentsGateway } from "../../api/gateway/payments.js";
+import type { PaymentUpdate } from "../../api/readers/payment.js";
 import {
   CARD_ROW,
   findRedirectRow,
@@ -10,10 +10,10 @@ import {
   type WalletRow,
 } from "../../api/methods/registry.js";
 import type { WalletToken } from "../../api/requests/confirm/confirm-request-input.js";
-import { type PaymentSummary } from "../../domain/payment.js";
-import { type OpErrorCode } from "../../errors/codes.js";
+import type { PaymentSummary } from "../../domain/payment.js";
+import type { OpErrorCode } from "../../errors/codes.js";
 import { IntegrationError } from "../../errors/integration-error.js";
-import { type PlannedFieldId, type FormError } from "../../forms/types.js";
+import type { PlannedFieldId, FormError } from "../../forms/types.js";
 import { toFormWrites } from "../../forms/patch.js";
 import { validateForm } from "../../forms/validate.js";
 import { type Backoff, retry } from "../../runtime/async.js";
@@ -24,7 +24,7 @@ import type { ClockPort } from "../../ports/clock.js";
 import type { DevicePort } from "../../ports/device.js";
 import type { NextActionHost } from "../../ports/next-action-host.js";
 import type { NextActionPresenter } from "../../ports/next-action-presenter.js";
-import { type Logger } from "../../telemetry/logger.js";
+import type { Logger } from "../../telemetry/logger.js";
 import { safe } from "../../telemetry/safe-string.js";
 import type { ConfirmResult } from "../../public/payment-session.js";
 import type { SavedPaymentMethod } from "../../public/saved-payment-method.js";
@@ -91,7 +91,7 @@ export interface WalletConfirm {
   readonly collected: Sensitive<Readonly<Record<PlannedFieldId, string>>>;
 }
 
-export interface ConfirmDeps {
+export interface ConfirmDependencies {
   readonly snapshot: ReadableStore<SessionSnapshot>;
   readonly send: (event: SessionFlowEvent) => void;
   readonly gateway: PaymentsGateway;
@@ -134,16 +134,16 @@ const OUTCOME_OPEN = new Error("Payment outcome is still open");
 const DEFAULT_INTENT = { hasMandate: false, hasMandatePayment: false, isGuest: false };
 
 export async function runConfirm(
-  deps: ConfirmDeps,
+  dependencies: ConfirmDependencies,
   options: ConfirmOptions = {},
   wallet?: WalletConfirm,
 ): Promise<ConfirmResult> {
-  const { snapshot, gateway, secureInput, device, clock, messages, logger, host } = deps;
+  const { snapshot, gateway, secureInput, device, clock, messages, logger, host } = dependencies;
   const { payment, paymentMethods, savedPaymentMethods } = snapshot.getState();
   const kind = wallet === undefined ? "confirm" : "wallet-confirm";
-  const earlyRefusal = deps.gate.check(kind);
+  const earlyRefusal = dependencies.gate.check(kind);
   if (earlyRefusal !== undefined)
-    return refusedConfirm(earlyRefusal, payment, messages, deps.lastConfirm.category);
+    return refusedConfirm(earlyRefusal, payment, messages, dependencies.lastConfirm.category);
   // Checked before `flow.start`, against the current snapshot, so a bad choice never flickers `busy`.
   const chosen: ChosenMethod =
     wallet === undefined
@@ -181,7 +181,7 @@ export async function runConfirm(
   }
 
   return runFlow(
-    deps,
+    dependencies,
     {
       kind,
       payment,
@@ -189,7 +189,8 @@ export async function runConfirm(
         "openpurchase.payment_method.type": safe(chosen.type),
         trigger: wallet === undefined ? "headless" : "wallet",
       },
-      refused: (refusal) => refusedConfirm(refusal, payment, messages, deps.lastConfirm.category),
+      refused: (refusal) =>
+        refusedConfirm(refusal, payment, messages, dependencies.lastConfirm.category),
     },
     submitConfirm,
   );
@@ -197,7 +198,7 @@ export async function runConfirm(
   async function submitConfirm(flow: Flow): Promise<ConfirmResult> {
     const { deadline } = flow;
     const hasEnded = (): boolean => deadline.signal.aborted;
-    const list = deps.getList();
+    const list = dependencies.getList();
     // SECURITY: the form is checked before the card fields are read, so a refusal never costs a card collect.
     const form = await compileForm(list);
     if (form.error !== undefined) {
@@ -212,7 +213,7 @@ export async function runConfirm(
     const refusal = await wallet?.beforeSend();
     if (refusal !== undefined) return refusal;
     // Recorded only now that the request goes out: a refused or stopped-before-send confirm keeps the previous one.
-    deps.lastConfirm.category = chosen.category;
+    dependencies.lastConfirm.category = chosen.category;
     let response = await gateway.confirmPayment(
       {
         method: collected.value,
@@ -243,12 +244,15 @@ export async function runConfirm(
       actions: {
         gateway,
         host,
-        presenter: deps.presenter,
+        presenter: dependencies.presenter,
         clock,
         logger,
-        engineSignal: deps.signal,
-        apiOrigin: deps.apiOrigin,
-        urlPolicy: { canUseLocalHttp: deps.canUseLocalHttp, sdkOrigin: deps.sdkOrigin },
+        engineSignal: dependencies.signal,
+        apiOrigin: dependencies.apiOrigin,
+        urlPolicy: {
+          canUseLocalHttp: dependencies.canUseLocalHttp,
+          sdkOrigin: dependencies.sdkOrigin,
+        },
       },
       flow,
       payment,
@@ -268,7 +272,7 @@ export async function runConfirm(
     const cleared = new Set(options.forms?.cleared);
     // Nothing is known about the session's methods or intent without a list.
     if (list === undefined) return { writes: [] };
-    const compiled = await deps.forms.compile(
+    const compiled = await dependencies.forms.compile(
       {
         paymentMethod: chosen.type,
         category: chosen.category,
@@ -304,7 +308,7 @@ export async function runConfirm(
         return {
           error: {
             ...error,
-            message: deps.formMessages?.(first.code) ?? error.message,
+            message: dependencies.formMessages?.(first.code) ?? error.message,
             field: first.field,
           },
           writes: [],
@@ -318,7 +322,7 @@ export async function runConfirm(
     // SECURITY: a registry method and a wallet have no card input, so no frame is asked for anything.
     if (chosen.kind === "method") return Promise.resolve(collectRegistryMethod(chosen.row));
     if (wallet !== undefined) return Promise.resolve(collectWalletMethod(wallet));
-    const flowId = deps.nextId();
+    const flowId = dependencies.nextId();
     const context = { secureInput, messages };
     if (saved === undefined || selection === undefined) return collectNewCard(flowId, context);
     return collectSavedCard(flowId, saved, cvcRef, list, context);

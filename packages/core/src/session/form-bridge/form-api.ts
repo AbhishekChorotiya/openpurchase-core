@@ -5,13 +5,13 @@ import { CARD_ROW } from "../../api/methods/registry.js";
 import type { PaymentMethodList } from "../../api/readers/payment-method-list.js";
 import { IntegrationError } from "../../errors/integration-error.js";
 import { projectDefaults } from "../../forms/patch.js";
-import { type CompiledForm, type PlannedFieldId, type FieldScope } from "../../forms/types.js";
+import type { CompiledForm, PlannedFieldId, FieldScope } from "../../forms/types.js";
 import { validateForm } from "../../forms/validate.js";
 import type { CardFunding } from "../../domain/card/card-funding.js";
 import type { ListedKind } from "../../domain/payment.js";
 import { markSensitive, type Sensitive } from "../../lib/brand.js";
 import type { SessionState } from "../../public/payment-session.js";
-import { type Logger } from "../../telemetry/logger.js";
+import type { Logger } from "../../telemetry/logger.js";
 import { safe } from "../../telemetry/safe-string.js";
 import { COUNTRY_FIELD, type FormsEngine, mandateOf } from "./forms-engine.js";
 import type { SdkConfigSlot } from "../state/sdk-config-slot.js";
@@ -77,7 +77,7 @@ export interface FormApi {
   ): Promise<FormApiErrors>;
 }
 
-export interface FormApiDeps {
+export interface FormApiDependencies {
   readonly forms: Pick<FormsEngine, "compile">;
   readonly slot: Pick<SdkConfigSlot, "state">;
   readonly getList: () => PaymentMethodList | undefined;
@@ -85,7 +85,7 @@ export interface FormApiDeps {
   readonly logger: Logger;
 }
 
-type Method = "getFormSchema" | "validateForm" | "formProjection";
+type Method = "fetchFormSchema" | "validateForm" | "formProjection";
 
 // Fields a mode shows: its own address and contact fields plus the ones that belong to neither address (the customer's
 // email-less details such as date of birth), because the frame is their only SDK UI. Shipping fields are shown only for a method form.
@@ -104,8 +104,8 @@ interface MethodKey {
 
 const COUNTRY_CODE = /^[A-Za-z]{2}$/u;
 
-export function createFormApi(deps: FormApiDeps): FormApi {
-  const { forms, slot, getList, state, logger } = deps;
+export function createFormApi(dependencies: FormApiDependencies): FormApi {
+  const { forms, slot, getList, state, logger } = dependencies;
 
   const assertAlive = (method: Method): void => {
     if (state() === "destroyed") {
@@ -254,10 +254,10 @@ export function createFormApi(deps: FormApiDeps): FormApi {
       if (billingCountry !== undefined && !COUNTRY_CODE.test(billingCountry)) {
         throw new IntegrationError(
           "invalid_option",
-          "getFormSchema(): billingCountry must be a two-letter country code.",
+          "fetchFormSchema(): billingCountry must be a two-letter country code.",
         );
       }
-      const found = target(request, "getFormSchema");
+      const found = target(request, "fetchFormSchema");
       let schema = emptySchema(request.paymentMethodType);
       let isIgnored = false;
       if (found !== undefined) {
@@ -267,7 +267,7 @@ export function createFormApi(deps: FormApiDeps): FormApi {
           found.method,
         );
         isIgnored = isOverrideIgnored;
-        assertAlive("getFormSchema");
+        assertAlive("fetchFormSchema");
         if (!hasEnded()) {
           schema = { ...compiled.schema, complete: slot.state().status === "ready" };
         }

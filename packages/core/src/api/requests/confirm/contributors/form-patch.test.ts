@@ -9,7 +9,11 @@ import type { CardFormContext } from "./contributor.js";
 import { formPatchContributor, patchBody } from "./form-patch.js";
 import { newCardContributor } from "./new-card.js";
 
-const w = (path: FormWrite["path"], value: string, kind: FieldKind = "text"): FormWrite => ({
+const formWrite = (
+  path: FormWrite["path"],
+  value: string,
+  kind: FieldKind = "text",
+): FormWrite => ({
   path,
   kind,
   value: new SealedValue(value),
@@ -29,11 +33,11 @@ describe("patchBody", () => {
   it("trims every value and uppercases a country by its kind or by its target name", () => {
     const { body } = patchBody(
       [
-        w([...BILLING, "line1"], "  1 Main  "),
-        w([...BILLING, "country"], " de ", "country"),
-        w([...BILLING, "state"], " by ", "country"),
+        formWrite([...BILLING, "line1"], "  1 Main  "),
+        formWrite([...BILLING, "country"], " de ", "country"),
+        formWrite([...BILLING, "state"], " by ", "country"),
         // A target named `country` is uppercased even when the backend's render type left the field as text.
-        w([...BILLING, "line2", "country"], " nl ", "text"),
+        formWrite([...BILLING, "line2", "country"], " nl ", "text"),
       ],
       SAVED,
       false,
@@ -49,7 +53,7 @@ describe("patchBody", () => {
 
   it("writes a date of birth as ISO", () => {
     const { body } = patchBody(
-      [w(["customer", "document_details", "dob"], " 1990-02-03 ", "date_of_birth")],
+      [formWrite(["customer", "document_details", "dob"], " 1990-02-03 ", "date_of_birth")],
       SAVED,
       false,
     );
@@ -59,12 +63,12 @@ describe("patchBody", () => {
   it("counts what it leaves out, by reason, without paths or values", () => {
     const { body, drops } = patchBody(
       [
-        w(["amount"], "1"),
-        w(["payment_method_data", "wallet", "paypal_redirect"], "x"),
-        w([...BILLING, "line2"], "   "),
-        w(["metadata", "note"], "n"),
-        w(["metadata", 0], "clash"),
-        w(["email"], "root@example.test", "email"),
+        formWrite(["amount"], "1"),
+        formWrite(["payment_method_data", "wallet", "paypal_redirect"], "x"),
+        formWrite([...BILLING, "line2"], "   "),
+        formWrite(["metadata", "note"], "n"),
+        formWrite(["metadata", 0], "clash"),
+        formWrite(["email"], "root@example.test", "email"),
       ],
       SAVED,
       true,
@@ -88,7 +92,7 @@ describe("the card and form contributors", () => {
           cvc: "123",
         }),
       },
-      form: [w([...BILLING, "line1"], "1 Main")],
+      form: [formWrite([...BILLING, "line1"], "1 Main")],
     },
   };
 

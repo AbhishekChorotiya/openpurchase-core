@@ -1,6 +1,6 @@
 // Confirm request contributor: the billing, shipping, email and document values collected by the form engine, and the
 // sheet's contacts the merchant's `collect` asked for.
-import { type FormWrite } from "../../../../forms/types.js";
+import type { FormWrite } from "../../../../forms/types.js";
 import { isAllowedWritePath } from "../../../../forms/write-path.js";
 import { markSensitive, revealSensitive } from "../../../../lib/brand.js";
 import { normalizeValue } from "../../../../forms/validate.js";
@@ -20,16 +20,16 @@ const isContainer = (value: unknown): value is Container =>
 // refused (returns false) and nothing is written.
 function setPath(target: Record<string, unknown>, path: Path, value: string): boolean {
   let node: Container = target;
-  for (let i = 0; i < path.length; i++) {
-    const segment = path[i];
+  for (let index = 0; index < path.length; index++) {
+    const segment = path[index];
     if (segment === undefined) return false;
     if ((typeof segment === "number") !== Array.isArray(node)) return false;
     const key = String(segment);
-    if (i === path.length - 1) {
+    if (index === path.length - 1) {
       Reflect.set(node, key, value);
       return true;
     }
-    const isNextIndex = typeof path[i + 1] === "number";
+    const isNextIndex = typeof path[index + 1] === "number";
     const existing: unknown = Object.hasOwn(node, key) ? Reflect.get(node, key) : undefined;
     if (isContainer(existing)) {
       if (Array.isArray(existing) !== isNextIndex) return false;

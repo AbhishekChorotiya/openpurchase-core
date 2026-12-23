@@ -2,10 +2,10 @@
 // (a wallet included), and a payment whose method is not known (E5 names none, or a completed session that never
 // confirmed), is `payment_failed` (ADR-059).
 import { CARD_ROW } from "../../api/methods/registry.js";
-import { type PaymentUpdate } from "../../api/readers/payment.js";
+import type { PaymentUpdate } from "../../api/readers/payment.js";
 import { toOpError } from "../../api/failures/map-api-failure.js";
 import { classifyPaymentStatus } from "../../domain/payment-status.js";
-import { type PaymentSummary } from "../../domain/payment.js";
+import type { PaymentSummary } from "../../domain/payment.js";
 import type { OpError } from "../../errors/op-error.js";
 import type { OpErrorCode } from "../../errors/codes.js";
 import type { ConfirmResult } from "../../public/payment-session.js";

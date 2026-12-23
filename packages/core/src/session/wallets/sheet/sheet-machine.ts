@@ -238,9 +238,9 @@ const authorized = ({ orders, clicks }: Carried): SheetMachineState => ({
 // The same click goes on after Google's invalid payment data, under the cap it already runs, unless that ran out meanwhile.
 function finished(
   state: Carried & { readonly isCapDue: boolean },
-  keepsSheet: boolean,
+  shouldKeepSheet: boolean,
 ): SheetMachineState {
-  return keepsSheet && !state.isCapDue
+  return shouldKeepSheet && !state.isCapDue
     ? { type: "open", orders: state.orders, clicks: state.clicks, orderId: undefined }
     : idle(state);
 }

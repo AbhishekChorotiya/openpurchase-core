@@ -91,41 +91,45 @@ const PLAIN: ConfirmIntentInput = {
 const CONSENTED = { isChecked: true, saveSupport: "yes" } as const;
 const NOT_CONSENTED = { isChecked: false, saveSupport: "yes" } as const;
 
-const w = (path: FormWrite["path"], value: string, kind: FieldKind = "text"): FormWrite => ({
+const formWrite = (
+  path: FormWrite["path"],
+  value: string,
+  kind: FieldKind = "text",
+): FormWrite => ({
   path,
   kind,
   value: new SealedValue(value),
 });
 
 const BILLING: FormWrite[] = [
-  w(["payment_method_data", "billing", "address", "first_name"], " Jane "),
-  w(["payment_method_data", "billing", "address", "last_name"], "Doe"),
-  w(["payment_method_data", "billing", "address", "line1"], "1 Main St"),
-  w(["payment_method_data", "billing", "address", "line2"], "  "),
-  w(["payment_method_data", "billing", "address", "country"], "us", "country"),
-  w(["payment_method_data", "billing", "email"], "jane@example.test"),
+  formWrite(["payment_method_data", "billing", "address", "first_name"], " Jane "),
+  formWrite(["payment_method_data", "billing", "address", "last_name"], "Doe"),
+  formWrite(["payment_method_data", "billing", "address", "line1"], "1 Main St"),
+  formWrite(["payment_method_data", "billing", "address", "line2"], "  "),
+  formWrite(["payment_method_data", "billing", "address", "country"], "us", "country"),
+  formWrite(["payment_method_data", "billing", "email"], "jane@example.test"),
 ];
 
 // What `collect` writes for a Google Pay sheet: the email, the billing address and the shipping address, with names.
 const COLLECTED: FormWrite[] = [
-  w(["email"], "jane@example.test"),
-  w(["payment_method_data", "billing", "address", "first_name"], "Jane"),
-  w(["payment_method_data", "billing", "address", "last_name"], "Doe"),
-  w(["payment_method_data", "billing", "address", "line1"], "1 Main St"),
-  w(["payment_method_data", "billing", "address", "country"], "us", "country"),
-  w(["shipping", "address", "first_name"], "Jo"),
-  w(["shipping", "address", "last_name"], "Ship"),
-  w(["shipping", "address", "line1"], "2 Ship Rd"),
-  w(["shipping", "address", "country"], "de", "country"),
+  formWrite(["email"], "jane@example.test"),
+  formWrite(["payment_method_data", "billing", "address", "first_name"], "Jane"),
+  formWrite(["payment_method_data", "billing", "address", "last_name"], "Doe"),
+  formWrite(["payment_method_data", "billing", "address", "line1"], "1 Main St"),
+  formWrite(["payment_method_data", "billing", "address", "country"], "us", "country"),
+  formWrite(["shipping", "address", "first_name"], "Jo"),
+  formWrite(["shipping", "address", "last_name"], "Ship"),
+  formWrite(["shipping", "address", "line1"], "2 Ship Rd"),
+  formWrite(["shipping", "address", "country"], "de", "country"),
 ];
 
 const OUTSIDE_BILLING: FormWrite[] = [
-  w(["shipping", "address", "city"], "Berlin"),
-  w(["shipping", "phone", "number"], "123456"),
-  w(["shipping", "email"], "s@example.test"),
-  w(["email"], "root@example.test"),
-  w(["customer", "document_details", "document_type"], "cpf"),
-  w(["customer", "document_details", "document_number"], "123"),
+  formWrite(["shipping", "address", "city"], "Berlin"),
+  formWrite(["shipping", "phone", "number"], "123456"),
+  formWrite(["shipping", "email"], "s@example.test"),
+  formWrite(["email"], "root@example.test"),
+  formWrite(["customer", "document_details", "document_type"], "cpf"),
+  formWrite(["customer", "document_details", "document_number"], "123"),
 ];
 
 const REJECTED: FormWrite["path"][] = [
@@ -143,12 +147,12 @@ const REJECTED: FormWrite["path"][] = [
 ];
 
 const ARRAYS: FormWrite[] = [
-  w(["order_details", 0, "product_name"], "Shirt"),
-  w(["order_details", 0, "quantity"], "2"),
-  w(["order_details", 1, "product_name"], "Hat"),
-  w(["metadata", "note"], "n"),
-  w(["order_details", "x"], "bad"),
-  w(["metadata", 0], "bad"),
+  formWrite(["order_details", 0, "product_name"], "Shirt"),
+  formWrite(["order_details", 0, "quantity"], "2"),
+  formWrite(["order_details", 1, "product_name"], "Hat"),
+  formWrite(["metadata", "note"], "n"),
+  formWrite(["order_details", "x"], "bad"),
+  formWrite(["metadata", 0], "bad"),
 ];
 
 type Case = [name: string, input: Partial<ConfirmRequestInput>];
@@ -169,7 +173,7 @@ const CASES: Case[] = [
   ["saved card with cvc and billing", { method: SAVED_CARD, form: BILLING }],
   ["saved card without cvc and with billing", { method: SAVED_NO_CVC, form: BILLING }],
   ["form paths outside billing", { form: OUTSIDE_BILLING }],
-  ["rejected form paths", { form: REJECTED.map((path) => w(path, "x")) }],
+  ["rejected form paths", { form: REJECTED.map((path) => formWrite(path, "x")) }],
   ["array and clashing form paths", { form: ARRAYS }],
   ["empty form", { form: [] }],
   ["consent, normal payment", { saveConsent: CONSENTED }],

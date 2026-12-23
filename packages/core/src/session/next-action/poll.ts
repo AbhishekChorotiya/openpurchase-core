@@ -13,8 +13,8 @@ import type { NextActionOutcome } from "./run-next-actions.js";
 // After device data collection the backend needs a moment: 1 s x 1.5, 8 attempts, the last one force-synced.
 const RETRIEVE_POLL_BACKOFF: Backoff = { initialMs: 1000, factor: 1.5, maxAttempts: 8 };
 // The backend's poll parameters are clamped: a hostile or buggy page must not make the SDK hammer it.
-const POLL_DELAY_MIN_SECS = 1;
-const POLL_DELAY_MAX_SECS = 10;
+const POLL_DELAY_MIN_SECONDS = 1;
+const POLL_DELAY_MAX_SECONDS = 10;
 const POLL_FREQUENCY_MIN = 1;
 const POLL_FREQUENCY_MAX = 60;
 const MS_PER_SECOND = 1000;
@@ -50,7 +50,7 @@ export async function pollById(
   target: PollTarget,
 ): Promise<NextActionOutcome> {
   const delayMs =
-    clamp(message.delaySecs, POLL_DELAY_MIN_SECS, POLL_DELAY_MAX_SECS) * MS_PER_SECOND;
+    clamp(message.delaySecs, POLL_DELAY_MIN_SECONDS, POLL_DELAY_MAX_SECONDS) * MS_PER_SECOND;
   const attempts = clamp(Math.trunc(message.frequency), POLL_FREQUENCY_MIN, POLL_FREQUENCY_MAX);
   for (let attempt = 1; attempt <= attempts; attempt++) {
     const outcome = await pollOnce(runtime, message.pollId, target, attempt);

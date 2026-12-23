@@ -1,10 +1,5 @@
 import { fieldIdOfTarget, parseTarget } from "../../../forms/write-path.js";
-import {
-  type FieldConfigEvent,
-  type FieldKind,
-  type FieldLayout,
-  type FieldSpec,
-} from "../../../forms/types.js";
+import type { FieldConfigEvent, FieldKind, FieldLayout, FieldSpec } from "../../../forms/types.js";
 import { type RawAttributes, readAttributes } from "./attributes.js";
 import { COUNTRY_ALPHA2 } from "./country-alpha2.js";
 import { lookupKind } from "./kinds.js";
@@ -56,8 +51,8 @@ const MAX_LAYOUT_ROW_LENGTH = 64;
 const MAX_LAYOUT_WEIGHT = 4;
 
 // A row id past the cap is a malformed hint: no layout. A missing or out-of-range ratio is one share of the row.
-function layoutOf(attrs: RawAttributes): FieldLayout | undefined {
-  const { layoutRowId: row, layoutWidthRatio: ratio } = attrs;
+function layoutOf(attributes: RawAttributes): FieldLayout | undefined {
+  const { layoutRowId: row, layoutWidthRatio: ratio } = attributes;
   if (row === undefined || row.length > MAX_LAYOUT_ROW_LENGTH) return undefined;
   const isWeight =
     ratio !== undefined && Number.isInteger(ratio) && ratio >= 1 && ratio <= MAX_LAYOUT_WEIGHT;
@@ -77,10 +72,11 @@ export function decodeFields(flat: FlatFieldsView): DecodeResult {
   };
 
   for (const base of flat.bases()) {
-    const attrs = readAttributes((attribute) => flat.get(base, attribute));
-    if (!attrs.isRequired) continue;
+    const attributes = readAttributes((attribute) => flat.get(base, attribute));
+    if (!attributes.isRequired) continue;
 
-    const target = attrs.writePath === undefined ? undefined : parseTarget(attrs.writePath);
+    const target =
+      attributes.writePath === undefined ? undefined : parseTarget(attributes.writePath);
     if (target === undefined) {
       // Only a malformed path is refused here; the builder's write-path policy decides on every other path.
       // The base is a config key, so it is safe to report; the (maybe attacker-shaped) path is not.
@@ -90,7 +86,7 @@ export function decodeFields(flat: FlatFieldsView): DecodeResult {
     }
     const id = fieldIdOfTarget(target);
 
-    const lookup = lookupKind(attrs.renderType);
+    const lookup = lookupKind(attributes.renderType);
     if (lookup.status === "excluded") continue;
     let kind: FieldKind = "text";
     if (lookup.status === "kind") kind = lookup.kind;
@@ -99,7 +95,7 @@ export function decodeFields(flat: FlatFieldsView): DecodeResult {
       events.push({ event: "kind_unknown", id });
     }
 
-    const decoded = decodeRules(attrs.ruleType, attrs.regexPattern, attrs.maxLength);
+    const decoded = decodeRules(attributes.ruleType, attributes.regexPattern, attributes.maxLength);
     if (decoded.hasUnknownRule) {
       counts.unknownRules++;
       events.push({ event: "rule_unknown", id });
@@ -113,33 +109,36 @@ export function decodeFields(flat: FlatFieldsView): DecodeResult {
     }
 
     // `extended` wins when non-empty (the old SDK ignored it).
-    const rawOptions = attrs.extendedOptions.length > 0 ? attrs.extendedOptions : attrs.options;
+    const rawOptions =
+      attributes.extendedOptions.length > 0 ? attributes.extendedOptions : attributes.options;
     const normalized = normalizeOptions(rawOptions, kind);
     counts.droppedCountries += normalized.dropped;
 
-    const layout = layoutOf(attrs);
+    const layout = layoutOf(attributes);
     fields.push({
       id,
       target,
-      ...(attrs.prefillFrom === undefined ? {} : { prefillFrom: attrs.prefillFrom }),
+      ...(attributes.prefillFrom === undefined ? {} : { prefillFrom: attributes.prefillFrom }),
       kind,
-      order: attrs.order,
+      order: attributes.order,
       ...(normalized.options.length > 0 ? { options: normalized.options } : {}),
-      shouldRenderWhenPrefilled: attrs.shouldRenderWhenPrefilled,
+      shouldRenderWhenPrefilled: attributes.shouldRenderWhenPrefilled,
       rules,
-      maxLength: attrs.maxLength,
-      ...(attrs.autocomplete === undefined ? {} : { autocomplete: attrs.autocomplete }),
+      maxLength: attributes.maxLength,
+      ...(attributes.autocomplete === undefined ? {} : { autocomplete: attributes.autocomplete }),
       ...(layout === undefined ? {} : { layout }),
       label: {
-        ...(attrs.labelKey === undefined ? {} : { key: attrs.labelKey }),
-        text: attrs.labelText ?? id,
+        ...(attributes.labelKey === undefined ? {} : { key: attributes.labelKey }),
+        text: attributes.labelText ?? id,
       },
-      ...(attrs.placeholderText === undefined
+      ...(attributes.placeholderText === undefined
         ? {}
         : {
             placeholder: {
-              ...(attrs.placeholderKey === undefined ? {} : { key: attrs.placeholderKey }),
-              text: attrs.placeholderText,
+              ...(attributes.placeholderKey === undefined
+                ? {}
+                : { key: attributes.placeholderKey }),
+              text: attributes.placeholderText,
             },
           }),
     });

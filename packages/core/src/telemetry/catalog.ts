@@ -143,7 +143,7 @@ export interface TelemetryCatalog {
   // SECURITY: counts and a flag only.
   "forms.required_unmet": { count: number; enforced: boolean; saved?: boolean };
   // Writes a confirm left out of its body, by reason (counts only; no values, no field ids).
-  "forms.writes_dropped": { policy: number; outsideMethod: number; blank: number; clash: number };
+  "forms.writes_dropped": { policy: number; outside_method: number; blank: number; clash: number };
   // SECURITY: counts and flags only; never a field id, value or country.
   "forms.api_called": {
     method: string;

@@ -5,7 +5,10 @@
 import type { AppleMerchantSession } from "../../../lib/brand.js";
 import type { PostSessionTokens } from "../../../api/readers/session-tokens/post-session-tokens.js";
 import type { SessionTokenFlow } from "../../../api/readers/session-tokens/session-token-entry.js";
-import type { SessionTokens } from "../../../api/readers/session-tokens/read-session-tokens.js";
+import type {
+  SessionTokenEntry,
+  SessionTokens,
+} from "../../../api/readers/session-tokens/read-session-tokens.js";
 import {
   APPLE_PAY_ROW,
   GOOGLE_PAY_ROW,
@@ -16,7 +19,6 @@ import type { WalletToken } from "../../../api/requests/confirm/confirm-request-
 import type { OpErrorCode } from "../../../errors/codes.js";
 import { markSensitive, revealSensitive, type Sensitive } from "../../../lib/brand.js";
 import type { ConfirmResult } from "../../../public/payment-session.js";
-import type { SessionTokenEntry } from "../../../api/readers/session-tokens/read-session-tokens.js";
 import {
   type ApplePayAuthorization,
   appleContacts,

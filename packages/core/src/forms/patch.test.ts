@@ -63,16 +63,16 @@ describe("toFormWrites", () => {
   });
 
   it("writes implicit values of hidden fields next to typed values of visible ones", () => {
-    const c = compile(specs, {
+    const form = compile(specs, {
       "billing.address.line1": "Implicit St",
       "billing.address.country": "us",
     });
-    expect(flat(c).writes).toEqual([
+    expect(flat(form).writes).toEqual([
       ["payment_method_data.billing.address.line1", "Implicit St"],
       ["payment_method_data.billing.address.country", "US"],
     ]);
     // line1 and country are hidden; first_name stays visible and takes the typed value.
-    const mixed = flat(c, { "billing.address.first_name": "Ada" });
+    const mixed = flat(form, { "billing.address.first_name": "Ada" });
     expect(mixed.writes).toContainEqual(["payment_method_data.billing.address.first_name", "Ada"]);
     expect(mixed.writes).toContainEqual([
       "payment_method_data.billing.address.line1",
@@ -81,46 +81,51 @@ describe("toFormWrites", () => {
   });
 
   it("tags a hidden value with the planner's kind (already normalised by the planner), not one read from the id's shape", () => {
-    const c = compile([spec("billing.address.state", { kind: "country" })], {
+    const form = compile([spec("billing.address.state", { kind: "country" })], {
       "billing.address.state": "de",
     });
-    expect(toFormWrites(c).writes.map((w) => [w.value.reveal(), w.kind])).toEqual([
+    expect(toFormWrites(form).writes.map((w) => [w.value.reveal(), w.kind])).toEqual([
       ["DE", "country"],
     ]);
   });
 
   it("fans an email value out to every target, root email included", () => {
-    const c = compile([spec("billing.email", { kind: "email" }), spec("email", { kind: "email" })]);
-    expect(flat(c, { email: " a@b.co " }).writes).toEqual([
+    const form = compile([
+      spec("billing.email", { kind: "email" }),
+      spec("email", { kind: "email" }),
+    ]);
+    expect(flat(form, { email: " a@b.co " }).writes).toEqual([
       ["payment_method_data.billing.email", " a@b.co "],
       ["email", " a@b.co "],
     ]);
   });
 
   it("writes array index segments as numbers", () => {
-    const c = compile([
+    const form = compile([
       spec("shipping.address.line1", { target: { path: ["shipping", "address", "line1"] } }),
     ]);
     expect(
-      toFormWrites(c, sensitiveRecord({ "shipping.address.line1": "x" })).writes[0]?.path,
+      toFormWrites(form, sensitiveRecord({ "shipping.address.line1": "x" })).writes[0]?.path,
     ).toEqual(["shipping", "address", "line1"]);
   });
 
   it("writes a visible default when nothing was typed, and typed wins over it", () => {
-    const c = compile([spec("billing.address.line1", { shouldRenderWhenPrefilled: true })], {
+    const form = compile([spec("billing.address.line1", { shouldRenderWhenPrefilled: true })], {
       "billing.address.line1": "Default St",
     });
-    expect(flat(c).writes).toEqual([["payment_method_data.billing.address.line1", "Default St"]]);
-    expect(flat(c, { "billing.address.line1": "Typed Rd" }).writes).toEqual([
+    expect(flat(form).writes).toEqual([
+      ["payment_method_data.billing.address.line1", "Default St"],
+    ]);
+    expect(flat(form, { "billing.address.line1": "Typed Rd" }).writes).toEqual([
       ["payment_method_data.billing.address.line1", "Typed Rd"],
     ]);
-    expect(flat(c, { "billing.address.line1": "  " }).writes).toEqual([
+    expect(flat(form, { "billing.address.line1": "  " }).writes).toEqual([
       ["payment_method_data.billing.address.line1", "Default St"],
     ]);
   });
 
   it("does not refill a visible field the customer cleared, and still fills the others", () => {
-    const c = compile(
+    const form = compile(
       [
         spec("billing.address.line2", {
           shouldRenderWhenPrefilled: true,
@@ -130,28 +135,30 @@ describe("toFormWrites", () => {
       ],
       { "billing.address.line2": "Flat 4", "billing.address.line1": "Default St" },
     );
-    const out = toFormWrites(c, sensitiveRecord({ "billing.address.line2": "" }), {
+    const out = toFormWrites(form, sensitiveRecord({ "billing.address.line2": "" }), {
       cleared: new Set(["billing.address.line2"]),
     });
     expect(out.writes.map((w) => [w.path.join("."), w.value.reveal()])).toEqual([
       ["payment_method_data.billing.address.line1", "Default St"],
     ]);
     // Without the marker a blank value still falls back to the default.
-    expect(flat(c, { "billing.address.line2": "" }).writes).toHaveLength(2);
+    expect(flat(form, { "billing.address.line2": "" }).writes).toHaveLength(2);
   });
 
   it("ignores and counts typed values for hidden (implicit) fields", () => {
-    const c = compile([spec("billing.address.line1")], { "billing.address.line1": "Implicit St" });
-    const out = flat(c, { "billing.address.line1": "Typed Rd" });
+    const form = compile([spec("billing.address.line1")], {
+      "billing.address.line1": "Implicit St",
+    });
+    const out = flat(form, { "billing.address.line1": "Typed Rd" });
     expect(out.ignoredFields).toBe(1);
     expect(out.writes).toEqual([["payment_method_data.billing.address.line1", "Implicit St"]]);
   });
 
   it("never writes a root email when the intent has one", () => {
-    const c = compile([spec("email", { kind: "email" })]);
+    const form = compile([spec("email", { kind: "email" })]);
     const values = sensitiveRecord({ email: "a@b.co" });
-    expect(toFormWrites(c, values).writes.map((w) => w.path.join("."))).toEqual(["email"]);
-    const blocked = toFormWrites(c, values, { intentHasEmail: true });
+    expect(toFormWrites(form, values).writes.map((w) => w.path.join("."))).toEqual(["email"]);
+    const blocked = toFormWrites(form, values, { intentHasEmail: true });
     expect(blocked.writes).toEqual([]);
     expect(blocked.droppedTargets).toBe(1);
   });
@@ -199,7 +206,7 @@ describe("toFormWrites", () => {
 
 describe("projectDefaults", () => {
   it("gives the defaults of the listed ids only, never hidden implicit values", () => {
-    const c = compile(
+    const form = compile(
       [
         spec("billing.address.line1", { shouldRenderWhenPrefilled: true }),
         spec("billing.address.city", { shouldRenderWhenPrefilled: true }),
@@ -211,7 +218,7 @@ describe("projectDefaults", () => {
         "billing.phone.number": "+4915112345678",
       },
     );
-    const shown = projectDefaults(c.defaults, ["billing.address.line1", "billing.phone.number"]);
+    const shown = projectDefaults(form.defaults, ["billing.address.line1", "billing.phone.number"]);
     expect(revealSensitive(shown)).toEqual({ "billing.address.line1": "1 Main" });
   });
 });

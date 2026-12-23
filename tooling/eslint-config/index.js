@@ -62,6 +62,49 @@ const correctnessRules = [
   "prefer-spread",
 ];
 
+// The closed list of abbreviations no name uses (doc 04 §1), with what each may stand for. Two words where one would often be
+// wrong, which also keeps `--fix` from picking one.
+const abbreviations = {
+  acc: ["accumulator", "account"],
+  arr: ["array"],
+  attrs: ["attributes"],
+  btn: ["button"],
+  cb: ["callback"],
+  cfg: ["config"],
+  ctx: ["context"],
+  curr: ["current"],
+  dep: ["dependency"],
+  deps: ["dependencies"],
+  dir: ["direction", "directory"],
+  doc: ["targetDocument", "documentText"],
+  el: ["element"],
+  elem: ["element"],
+  evt: ["event"],
+  fn: ["callback", "task"],
+  idx: ["index"],
+  msg: ["message"],
+  num: ["number", "count"],
+  obj: ["object"],
+  opt: ["option"],
+  opts: ["options"],
+  prev: ["previous"],
+  ret: ["result"],
+  secs: ["seconds"],
+  src: ["source"],
+  str: ["text"],
+  temp: ["temporary"],
+  tmp: ["temporary"],
+  val: ["value"],
+  vars: ["variables"],
+  win: ["pageWindow", "targetWindow"],
+};
+const replacements = Object.fromEntries(
+  Object.entries(abbreviations).map(([short, words]) => [
+    short,
+    Object.fromEntries(words.map((word) => [word, true])),
+  ]),
+);
+
 // Listed one by one, so a plugin upgrade switches nothing on by itself.
 const unicornRules = [
   "consistent-date-clone",
@@ -106,6 +149,8 @@ const unicornRules = [
   "no-useless-recursion",
   "no-useless-switch-case",
   "no-zero-fractions",
+  "catch-error-name",
+  "no-non-function-verb-prefix",
   "prefer-node-protocol",
   "prefer-number-properties",
   "prefer-optional-catch-binding",
@@ -125,6 +170,21 @@ export const ratchetRules = {
   eqeqeq: ["error", "always", { null: "ignore" }],
   "no-param-reassign": ["error", { props: false }],
   "max-nested-callbacks": ["error", 5],
+  // Names (doc 04). Only declared names and file names are checked: property names keep their external spelling.
+  "unicorn/name-replacements": [
+    "error",
+    {
+      extendDefaultReplacements: false,
+      checkFilenames: true,
+      checkProperties: false,
+      replacements,
+    },
+  ],
+  "unicorn/consistent-compound-words": ["error", { replacements: { payPal: "paypal" } }],
+  "no-duplicate-imports": ["error", { allowSeparateTypeImports: true }],
+  "@typescript-eslint/no-shadow": "error",
+  // `import { type A }` alone still loads the module at run time.
+  "@typescript-eslint/no-import-type-side-effects": "error",
   "@typescript-eslint/default-param-last": "error",
   "@typescript-eslint/prefer-readonly": "error",
   "@typescript-eslint/require-array-sort-compare": "error",
@@ -136,6 +196,10 @@ export const ratchetRules = {
 
 export const allowDefaultExport = { "no-restricted-syntax": ["error", enumBan] };
 
+const booleanPrefixes = ["is", "has", "can", "should", "did", "will"];
+// `unicorn/name-replacements` skips a name that is all upper case, so the words of a constant are held to its list here.
+const abbreviatedWord = `(^|_)(${Object.keys(abbreviations).join("|").toUpperCase()})(_|$)`;
+
 const namingConvention = [
   "error",
   {
@@ -146,13 +210,26 @@ const namingConvention = [
   },
   { selector: "import", format: null },
   { selector: "typeLike", format: ["PascalCase"] },
-  { selector: "variable", modifiers: ["const", "global"], format: ["camelCase", "UPPER_CASE"] },
+  {
+    selector: "variable",
+    modifiers: ["const", "global"],
+    format: ["camelCase", "UPPER_CASE"],
+    custom: { regex: abbreviatedWord, match: false },
+  },
   {
     selector: "variable",
     types: ["boolean"],
     format: ["PascalCase"],
-    prefix: ["is", "has", "can", "should", "did", "will"],
+    prefix: booleanPrefixes,
   },
+  {
+    selector: ["parameter", "parameterProperty"],
+    types: ["boolean"],
+    format: ["PascalCase"],
+    prefix: booleanPrefixes,
+  },
+  // A destructured name is its property's.
+  { selector: "parameter", modifiers: ["destructured"], types: ["boolean"], format: null },
   // Wire objects, headers and code maps keep their external spelling.
   { selector: ["objectLiteralProperty", "typeProperty"], format: null },
 ];
@@ -307,7 +384,8 @@ export function createConfig({ tsconfigRootDir }) {
       },
     },
     {
-      // Ambient declarations name platform globals we do not choose (`__OP_FLAG__`); every other name keeps its format.
+      // Ambient declarations name platform globals we do not choose (`__OP_FLAG__`); every other name keeps its format. Nothing
+      // here is type-checked, so every selector that needs types is dropped.
       files: ["**/*.d.ts"],
       extends: [tseslint.configs.disableTypeChecked],
       rules: {
@@ -315,7 +393,10 @@ export function createConfig({ tsconfigRootDir }) {
           "error",
           { selector: "variable", format: null },
           ...namingConvention.filter(
-            (entry) => typeof entry !== "string" && entry.selector !== "variable",
+            (entry) =>
+              typeof entry !== "string" &&
+              entry.selector !== "variable" &&
+              entry.types === undefined,
           ),
         ],
       },

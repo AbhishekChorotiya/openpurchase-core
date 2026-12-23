@@ -5,16 +5,16 @@
 // hands the config to the provider) and nowhere else in the session; only counts, field ids, rule ids and kinds are logged (doc 09).
 import type { PaymentMethodList } from "../../api/readers/payment-method-list.js";
 import { findRedirectRow, findWalletRow } from "../../api/methods/registry.js";
-import {
-  type CardNetworksByType,
-  type CompiledForm,
-  type FieldConfigEvent,
-  type FieldConfigProvider,
-  type FieldConfigResult,
-  type PlannedFieldId,
-  type FormDiagnostics,
-  type FormRequest,
-  type MethodDimensions,
+import type {
+  CardNetworksByType,
+  CompiledForm,
+  FieldConfigEvent,
+  FieldConfigProvider,
+  FieldConfigResult,
+  PlannedFieldId,
+  FormDiagnostics,
+  FormRequest,
+  MethodDimensions,
 } from "../../forms/types.js";
 import { isBlank, lookupValue } from "../../forms/validate.js";
 import { planForm } from "../../forms/plan.js";
@@ -23,7 +23,7 @@ import type { CardFunding } from "../../domain/card/card-funding.js";
 import type { MethodKind } from "../../domain/payment.js";
 import type { Sensitive } from "../../lib/brand.js";
 import type { ClockPort } from "../../ports/clock.js";
-import { type Logger } from "../../telemetry/logger.js";
+import type { Logger } from "../../telemetry/logger.js";
 import { safe } from "../../telemetry/safe-string.js";
 
 /** The field whose value decides the state and zip rules. */
@@ -42,7 +42,7 @@ export type FieldConfigSource = (options: {
   readonly forSchema: boolean;
 }) => Promise<FieldConfigProvider | undefined>;
 
-export interface FormsEngineDeps {
+export interface FormsEngineDependencies {
   readonly fieldConfig: FieldConfigSource;
   readonly getList: () => PaymentMethodList | undefined;
   readonly clock: Pick<ClockPort, "now">;
@@ -69,8 +69,8 @@ export interface FormsEngine {
   dispose(): void;
 }
 
-export function createFormsEngine(deps: FormsEngineDeps): FormsEngine {
-  const { fieldConfig, getList, clock, logger } = deps;
+export function createFormsEngine(dependencies: FormsEngineDependencies): FormsEngine {
+  const { fieldConfig, getList, clock, logger } = dependencies;
   let isDestroyed = false;
   // A function, so the flag is read again after each await.
   const destroyed = (): boolean => isDestroyed;

@@ -83,7 +83,7 @@ export interface WalletSheets extends SheetOccupancy {
   /** The merchant's confirm of hold `holdId`; absent when it is not the live one. Resolves with the flow's final answer. */
   resume(holdId: string, input: ResumeInput): Promise<ConfirmResult | undefined> | undefined;
   /** The one exit of a flow: ends the authorized or confirming state and answers a merchant's resume. */
-  finish(id: string, keepsSheet: boolean, result?: ConfirmResult): void;
+  finish(id: string, shouldKeepSheet: boolean, result?: ConfirmResult): void;
   /** The link closed: its sheets are cancelled and closed, a hold ends; a flow that already runs ends itself, and its sheet closes then. */
   release(owner: string): void;
   /** The payment data was refreshed: every idle sheet is forgotten. */
@@ -172,21 +172,21 @@ export function createWalletSheets({
       if (current.type !== "ordering") return current.type;
       const { attempt } = current;
       const mine = new AbortController();
-      const onLink = (): void => {
+      const handleLinkAbort = (): void => {
         mine.abort(link.reason);
       };
-      if (link.aborted) onLink();
-      else link.addEventListener("abort", onLink, { once: true });
+      if (link.aborted) handleLinkAbort();
+      else link.addEventListener("abort", handleLinkAbort, { once: true });
       entry.attempt = mine;
       return {
         signal: mine.signal,
         issue(orderId) {
-          link.removeEventListener("abort", onLink);
+          link.removeEventListener("abort", handleLinkAbort);
           if (mine.signal.aborted) return false;
           return entry.holder.dispatch({ type: "order.issued", attempt, orderId }) === undefined;
         },
         fail() {
-          link.removeEventListener("abort", onLink);
+          link.removeEventListener("abort", handleLinkAbort);
           return entry.holder.dispatch({ type: "order.failed", attempt }) === undefined;
         },
       };
@@ -216,8 +216,8 @@ export function createWalletSheets({
         ? hold.result
         : undefined;
     },
-    finish(id, keepsSheet, result) {
-      dispatch(id, { type: "finish", keepsSheet });
+    finish(id, shouldKeepSheet, result) {
+      dispatch(id, { type: "finish", keepsSheet: shouldKeepSheet });
       // The link closed while the flow ran (a release is refused then): the sheet is freed now, whatever it went back to.
       const entry = entries.get(id);
       if (entry !== undefined && released.has(entry.owner)) dispatch(id, { type: "release" });

@@ -4,7 +4,7 @@ import type { ApiFailure } from "../../api/failures/map-api-failure.js";
 import type { PaymentsGateway } from "../../api/gateway/payments.js";
 import type { SdkConfig } from "../../api/readers/sdk-config.js";
 import type { ClockPort } from "../../ports/clock.js";
-import { type Logger } from "../../telemetry/logger.js";
+import type { Logger } from "../../telemetry/logger.js";
 import { safe } from "../../telemetry/safe-string.js";
 
 export type SdkConfigState =
@@ -27,12 +27,12 @@ export interface SdkConfigSlot {
   dispose(): void;
 }
 
-export function createSdkConfigSlot(deps: {
+export function createSdkConfigSlot(dependencies: {
   readonly gateway: Pick<PaymentsGateway, "loadSdkConfig">;
   readonly logger: Logger;
   readonly clock: ClockPort;
 }): SdkConfigSlot {
-  const { gateway, logger, clock } = deps;
+  const { gateway, logger, clock } = dependencies;
   let current: SdkConfigState = { status: "pending" };
   let generation = 0;
   let isDisposed = false;

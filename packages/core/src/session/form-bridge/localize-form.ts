@@ -16,7 +16,7 @@ export interface FormLabels {
   compare(a: string, b: string): number;
 }
 
-/** A public field plus the layout hint; only the SDK's own frames get it, never `getFormSchema`. */
+/** A public field plus the layout hint; only the SDK's own frames get it, never `fetchFormSchema`. */
 export type ProjectedField = FormField & { readonly layout?: FieldLayout };
 
 /** The public schema shape with projected fields: what an SDK frame renders. */
@@ -42,7 +42,7 @@ export function localizeProjectionSchema(
   };
 }
 
-// Public keys are listed one by one: `scope`, `layout` and any later engine detail never reach `getFormSchema`.
+// Public keys are listed one by one: `scope`, `layout` and any later engine detail never reach `fetchFormSchema`.
 function localizeField(field: PlannedField, labels: FormLabels): FormField {
   const { label, options } = field;
   const placeholder = labels.placeholder(field.id);

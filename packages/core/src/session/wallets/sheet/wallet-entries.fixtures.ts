@@ -1,10 +1,10 @@
 // Wallet test data: the recorded E3 entries, E9's order reply and a payment update that matches the recorded sheet's total.
 import sample from "../../../api/readers/session-tokens/session-tokens.fixtures.json" with { type: "json" };
 import type { PaymentUpdate } from "../../../api/readers/payment.js";
-import { type ApplePaySessionTokenEntry } from "../../../api/readers/session-tokens/apple-pay.js";
-import { type GooglePaySessionTokenEntry } from "../../../api/readers/session-tokens/google-pay.js";
-import { type PaypalSessionTokenEntry } from "../../../api/readers/session-tokens/paypal.js";
-import { type PostSessionTokens } from "../../../api/readers/session-tokens/post-session-tokens.js";
+import type { ApplePaySessionTokenEntry } from "../../../api/readers/session-tokens/apple-pay.js";
+import type { GooglePaySessionTokenEntry } from "../../../api/readers/session-tokens/google-pay.js";
+import type { PaypalSessionTokenEntry } from "../../../api/readers/session-tokens/paypal.js";
+import type { PostSessionTokens } from "../../../api/readers/session-tokens/post-session-tokens.js";
 import {
   readSessionTokens,
   type SessionTokens,

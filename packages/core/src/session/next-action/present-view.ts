@@ -17,10 +17,10 @@ export async function present(
   if (signal.aborted) return ABORTED;
   const local = new AbortController();
   const state = { isCapped: false };
-  const onAbort = (): void => {
+  const handleAbort = (): void => {
     local.abort(signal.reason);
   };
-  signal.addEventListener("abort", onAbort, { once: true });
+  signal.addEventListener("abort", handleAbort, { once: true });
   const capTimer = clock.setTimeout(() => {
     state.isCapped = true;
     local.abort();
@@ -42,7 +42,7 @@ export async function present(
     return outcome;
   } finally {
     clock.clearTimeout(capTimer);
-    signal.removeEventListener("abort", onAbort);
+    signal.removeEventListener("abort", handleAbort);
     resumeDeadline();
   }
 }

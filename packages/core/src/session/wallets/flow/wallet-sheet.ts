@@ -4,7 +4,7 @@ import type {
   SessionTokenWallet,
 } from "../../../api/readers/session-tokens/session-token-entry.js";
 import { safe } from "../../../telemetry/safe-string.js";
-import type { ConfirmDeps } from "../../confirm/confirm.js";
+import type { ConfirmDependencies } from "../../confirm/confirm.js";
 import { mandateOf } from "../../form-bridge/forms-engine.js";
 import { type ChargeTotalFailure, chargeTotal } from "../sheet/charge-total.js";
 import { selectEntry } from "../adapters/select-entry.js";
@@ -61,7 +61,7 @@ export function createSheetBuilder({
   publishableKey,
   walletEnvironment,
 }: {
-  readonly confirm: ConfirmDeps;
+  readonly confirm: ConfirmDependencies;
   readonly slot: WalletTokensSlot;
   /** Every wallet host builds its own sheet; a sheet issued here is added to it, bound to the link that asked. */
   readonly sheets: WalletSheets;

@@ -10,8 +10,8 @@ import { createLinter, restrictionIds } from "@repo/eslint-config/linter.fixture
 
 import { RATCHET, TYPED_RATCHET } from "./eslint.ratchet.fixtures.js";
 
-const at = (dir) => createLinter(join(import.meta.dirname, dir));
-const load = async (dir) => (await import(`./${dir}/eslint.config.js`)).default;
+const at = (directory) => createLinter(join(import.meta.dirname, directory));
+const load = async (directory) => (await import(`./${directory}/eslint.config.js`)).default;
 
 // Every lint root and one of its files.
 const ROOTS = {
@@ -66,6 +66,17 @@ const OWN = {
   "openpurchase/no-type-assertion": ["export const a = 1 as number;"],
   "openpurchase/no-brand-outside-module": ["declare const brand: unique symbol;"],
   "openpurchase/no-bare-todo": ["// TODO: later\nexport const a = 1;"],
+  "openpurchase/function-naming": [
+    "export function onClick() {}",
+    "export const getUser = async () => 1;",
+    "export function loadAsync() {}",
+  ],
+  "openpurchase/type-naming": [
+    "export interface IUser { id: string }",
+    "export type TUser = string;",
+  ],
+  "openpurchase/short-names": ["export const a = 1;"],
+  "openpurchase/no-negated-names": ["export const isNotReady = 1;"],
   "openpurchase/core-entries": [
     'import "@openpurchase/core/api/wire/payments";',
     'export * from "@openpurchase/core/next";',
@@ -101,6 +112,9 @@ const TYPED = {
     "export const PascalValue = 1;",
     "export type lower = string;",
     "export const flag: boolean = true;",
+    "export const run = (flag: boolean) => flag;",
+    "export class Box { constructor(readonly flag: boolean) {} }",
+    "export const MAX_SRC_LENGTH = 1;",
   ],
   "@typescript-eslint/consistent-type-imports": [
     'import { Result } from "./result.js";\nexport type Outcome = Result<number, string>;',
@@ -115,8 +129,8 @@ const TYPED = {
 test("every lint root is listed and applies the preset", async () => {
   const roots = globSync("packages/*/eslint.config.js", { cwd: import.meta.dirname });
   assert.deepEqual([".", ...roots.map(dirname)].sort(), Object.keys(ROOTS).sort());
-  for (const [dir, file] of Object.entries(ROOTS)) {
-    await at(dir).fires(file, "openpurchase/no-html-sinks", 'eval("1");');
+  for (const [directory, file] of Object.entries(ROOTS)) {
+    await at(directory).fires(file, "openpurchase/no-html-sinks", 'eval("1");');
   }
 });
 
@@ -147,6 +161,22 @@ test("the preset's own rules fire", async () => {
   await core.restricts("src/ambient.d.ts", {
     "@typescript-eslint/naming-convention": ["export interface lower {}"],
   });
+});
+
+test("names: files are checked too, and a boolean needs its prefix only where it is named", async () => {
+  const core = at("packages/core");
+  await core.fires("src/lib/ctx.js", "unicorn/name-replacements", "export const value = 1;");
+  await core.silent(
+    "src/lib/base64.ts",
+    "@typescript-eslint/naming-convention",
+    "export const run = ({ flag }: { flag: boolean }) => flag;",
+  );
+  // A declaration file has no type information: a selector that needs types would crash the lint of it.
+  await core.silent(
+    "src/ambient.d.ts",
+    "@typescript-eslint/naming-convention",
+    "export declare function run(flag: boolean): void;",
+  );
 });
 
 test("every rule the preset adds to the recommended sets fires", async () => {

@@ -598,8 +598,8 @@ describe("createWallets single flight", () => {
   it("tells the buttons about a sheet in the way, and when it is gone", async () => {
     const { wallets, first } = await twoSheets();
     const busy: boolean[] = [];
-    wallets.busy.subscribe((state) => {
-      busy.push(state);
+    wallets.busy.subscribe((isBusy) => {
+      busy.push(isBusy);
     });
     wallets.openSheet(first, "link-1");
     wallets.closeSheet(first, "link-1", "cancelled");

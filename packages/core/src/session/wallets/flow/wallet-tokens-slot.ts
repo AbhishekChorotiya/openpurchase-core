@@ -34,11 +34,11 @@ export interface WalletTokensSlot {
   dispose(): void;
 }
 
-export function createWalletTokensSlot(deps: {
+export function createWalletTokensSlot(dependencies: {
   readonly gateway: Pick<PaymentsGateway, "loadSessionTokens" | "retrievePayment">;
   readonly logger: Logger;
 }): WalletTokensSlot {
-  const { gateway, logger } = deps;
+  const { gateway, logger } = dependencies;
   let current: WalletTokensState = { status: "idle" };
   let wallets: readonly SessionTokenWallet[] = [];
   // Of the current start: E5's answer, and each wallet's E3 answer (undefined when its call failed).

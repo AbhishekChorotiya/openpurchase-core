@@ -1,6 +1,6 @@
 // Maps a failed API call to what the flow should do next.
 import { OP_ERROR_TYPES, type OpErrorCode, type IntegrationErrorCode } from "../../errors/codes.js";
-import { type OpError } from "../../errors/op-error.js";
+import type { OpError } from "../../errors/op-error.js";
 import { isRecord } from "../../lib/narrow.js";
 import { IntegrationError } from "../../errors/integration-error.js";
 import { type ApiResponse, ApiTransportError } from "../http/api-client.js";

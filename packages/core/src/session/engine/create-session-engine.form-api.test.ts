@@ -329,7 +329,7 @@ describe("formProjection", () => {
     engine.destroy();
   });
 
-  it("applies the country override like getFormSchema, and ignores it without a country field", async () => {
+  it("applies the country override like fetchFormSchema, and ignores it without a country field", async () => {
     const { engine } = await startEngine({ e1: () => json(200, e1Body(intent)) });
     const us = await engine.formProjection(billing);
     const de = await engine.formProjection({ ...billing, country: "de" });

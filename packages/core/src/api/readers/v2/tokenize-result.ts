@@ -8,7 +8,7 @@ import {
   type SessionStorage,
 } from "./payment-method-session.js";
 
-export interface TokenizedCard {
+export interface TokenizedCardData {
   readonly brand?: string;
   readonly last4: string;
   readonly expiryMonth: string;
@@ -19,7 +19,7 @@ export type TokenizeReading =
   | {
       readonly kind: "tokenized";
       readonly token: string;
-      readonly card: TokenizedCard;
+      readonly card: TokenizedCardData;
       readonly storage: SessionStorage;
     }
   // The backend asked for a step the SDK does not run (a `next_action`, or an authentication that did not succeed). The

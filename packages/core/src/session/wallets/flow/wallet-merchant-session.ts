@@ -5,7 +5,7 @@ import type { OpErrorCode } from "../../../errors/codes.js";
 import type { OpError } from "../../../errors/op-error.js";
 import { timeoutSignal } from "../../../runtime/async.js";
 import { safe } from "../../../telemetry/safe-string.js";
-import type { ConfirmDeps } from "../../confirm/confirm.js";
+import type { ConfirmDependencies } from "../../confirm/confirm.js";
 import type { WalletSheets } from "./wallet-sheets.js";
 import { WALLET_ADAPTERS } from "../adapters/wallet-adapters.js";
 
@@ -21,7 +21,7 @@ export function createMerchantSession({
   confirm,
   sheets,
 }: {
-  readonly confirm: ConfirmDeps;
+  readonly confirm: ConfirmDependencies;
   readonly sheets: WalletSheets;
 }): (sheetId: string, owner: string, signal: AbortSignal) => Promise<MerchantSessionResult> {
   const { logger } = confirm;

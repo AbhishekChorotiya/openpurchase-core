@@ -25,15 +25,15 @@ function icuArguments(message) {
   const names = new Set();
   let depth = 0;
   let start = -1;
-  for (let i = 0; i < message.length; i += 1) {
-    const char = message[i];
+  for (let index = 0; index < message.length; index += 1) {
+    const char = message[index];
     if (char === "{") {
-      if (depth === 0) start = i + 1;
+      if (depth === 0) start = index + 1;
       depth += 1;
     } else if (char === "}") {
       depth -= 1;
       assert.ok(depth >= 0, `unbalanced "}" in: ${message}`);
-      if (depth === 0) names.add(message.slice(start, i).split(",")[0].trim());
+      if (depth === 0) names.add(message.slice(start, index).split(",")[0].trim());
     }
   }
   assert.equal(depth, 0, `unbalanced "{" in: ${message}`);
@@ -50,8 +50,8 @@ test("tokens.json lists every public token and no primitive", () => {
     assert.ok(css.includes(`${tokens[path].cssVar}:`), `${path} missing from tokens.css`);
     assert.ok(tokens[path].type && tokens[path].default.length > 0, path);
   }
-  const cssVars = [...css.matchAll(/^\s*(--op-[a-z0-9-]+):/gm)].map((match) => match[1]);
-  assert.deepEqual(new Set(cssVars), new Set(paths.map((path) => tokens[path].cssVar)));
+  const cssVariables = [...css.matchAll(/^\s*(--op-[a-z0-9-]+):/gm)].map((match) => match[1]);
+  assert.deepEqual(new Set(cssVariables), new Set(paths.map((path) => tokens[path].cssVar)));
 });
 
 test("tokens.json has the focus, shadow and easing tokens the docs reference", () => {

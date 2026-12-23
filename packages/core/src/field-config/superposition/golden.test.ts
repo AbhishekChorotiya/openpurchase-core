@@ -95,57 +95,57 @@ const ids = (c: ReturnType<typeof compile>) => c.schema.fields.map((f) => f.id);
 
 describe("golden schemas (recorded config)", () => {
   it("stripe only asks for the two name fields", () => {
-    const c = compile(only("stripe"), "US");
-    expect(ids(c)).toEqual(["billing.address.first_name", "billing.address.last_name"]);
-    expect(c.schema).toMatchSnapshot();
+    const form = compile(only("stripe"), "US");
+    expect(ids(form)).toEqual(["billing.address.first_name", "billing.address.last_name"]);
+    expect(form.schema).toMatchSnapshot();
   });
 
   it("cybersource in the US", () => {
-    const c = compile(only("cybersource"), "US");
-    expect(c.schema).toMatchSnapshot();
-    expect(ids(c)).toContain("email");
-    expect(c.schema.dependsOnCountry).toBe("billing.address.country");
+    const form = compile(only("cybersource"), "US");
+    expect(form.schema).toMatchSnapshot();
+    expect(ids(form)).toContain("email");
+    expect(form.schema.dependsOnCountry).toBe("billing.address.country");
   });
 
   it("bankofamerica collects the root email", () => {
-    const c = compile(only("bankofamerica"), "US");
-    expect(c.schema).toMatchSnapshot();
+    const form = compile(only("bankofamerica"), "US");
+    expect(form.schema).toMatchSnapshot();
   });
 
   it("the full union in the US has the email fan-out as one input", () => {
-    const c = compile(all, "US");
-    expect(c.schema).toMatchSnapshot();
-    expect(ids(c).filter((id) => id.includes("email"))).toEqual(["email"]);
-    expect(c.schema.fields.find((f) => f.id === "email")?.composes).toEqual(["billing.email"]);
-    expect(c.diagnostics.optionsConflicts).toBeGreaterThanOrEqual(0);
+    const form = compile(all, "US");
+    expect(form.schema).toMatchSnapshot();
+    expect(ids(form).filter((id) => id.includes("email"))).toEqual(["email"]);
+    expect(form.schema.fields.find((f) => f.id === "email")?.composes).toEqual(["billing.email"]);
+    expect(form.diagnostics.optionsConflicts).toBeGreaterThanOrEqual(0);
   });
 
   it("scopes every field of the recorded config as billing and gives each a layout row", () => {
-    const c = compile(all, "US");
-    expect(c.schema.fields.map((f) => f.scope)).toEqual(c.schema.fields.map(() => "billing"));
-    expect(c.schema.fields.every((f) => f.layout !== undefined)).toBe(true);
+    const form = compile(all, "US");
+    expect(form.schema.fields.map((f) => f.scope)).toEqual(form.schema.fields.map(() => "billing"));
+    expect(form.schema.fields.every((f) => f.layout !== undefined)).toBe(true);
   });
 
   it("the union in DE has no state field", () => {
-    const c = compile(all, "DE");
-    expect(ids(c)).not.toContain("billing.address.state");
+    const form = compile(all, "DE");
+    expect(ids(form)).not.toContain("billing.address.state");
     // The country field is visible, so the form re-asks the provider when the country changes.
-    expect(c.schema.dependsOnCountry).toBe("billing.address.country");
-    expect(ids(c)).toHaveLength(8);
+    expect(form.schema.dependsOnCountry).toBe("billing.address.country");
+    expect(ids(form)).toHaveLength(8);
   });
 
   it("an intent email hides the email input and writes only billing.email", () => {
-    const c = compile(all, "US", { email: "buyer@example.com" });
-    expect(ids(c)).not.toContain("email");
-    expect(c.implicit.reveal("email")).toBe("buyer@example.com");
-    const paths = toFormWrites(c).writes.map((w) => w.path.join("."));
+    const form = compile(all, "US", { email: "buyer@example.com" });
+    expect(ids(form)).not.toContain("email");
+    expect(form.implicit.reveal("email")).toBe("buyer@example.com");
+    const paths = toFormWrites(form).writes.map((w) => w.path.join("."));
     expect(paths).toEqual(["payment_method_data.billing.email"]);
   });
 
   it("writes a complete cybersource body from typed values", () => {
-    const c = compile(only("cybersource"), "US");
+    const form = compile(only("cybersource"), "US");
     const typed: Record<string, string> = {};
-    for (const f of c.schema.fields) {
+    for (const f of form.schema.fields) {
       typed[f.id] =
         f.options?.[0]?.value ??
         (f.kind === "email" ? "a@b.co" : f.id.endsWith("zip") ? "94105" : "Value");
@@ -153,7 +153,7 @@ describe("golden schemas (recorded config)", () => {
     const filled = compile(only("cybersource"), "US", {}, typed);
     expect(filled.missing).toEqual([]);
     const writes = toFormWrites(filled, sensitiveRecord(typed)).writes;
-    expect(writes.length).toBeGreaterThanOrEqual(c.schema.fields.length);
+    expect(writes.length).toBeGreaterThanOrEqual(form.schema.fields.length);
     expect(writes.every((w) => w.path.length >= 1)).toBe(true);
   });
 });

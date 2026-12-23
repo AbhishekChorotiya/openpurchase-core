@@ -9,7 +9,7 @@ import type { ClockPort } from "../../../ports/clock.js";
 import type { DevicePort } from "../../../ports/device.js";
 import type { NextActionHost } from "../../../ports/next-action-host.js";
 import type { Logger } from "../../../telemetry/logger.js";
-import type { ConfirmDeps } from "../../confirm/confirm.js";
+import type { ConfirmDependencies } from "../../confirm/confirm.js";
 import { readSdkConfig } from "../../../api/readers/sdk-config.js";
 import { ZERO_DIAGNOSTICS } from "../../../forms/forms.fixtures.js";
 import type { FieldSpec } from "../../../forms/types.js";
@@ -249,7 +249,7 @@ export function createConfirmFixture(over: FixtureOptions = {}) {
     },
   });
   const gate = fakeStartGate(() => phase, events, sheets);
-  const confirm: ConfirmDeps = {
+  const confirm: ConfirmDependencies = {
     snapshot: { getState: () => snapshot, subscribe: () => () => undefined },
     send: (event) => {
       events.push(event);

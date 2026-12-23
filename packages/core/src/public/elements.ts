@@ -152,7 +152,7 @@ export interface AddressElementOptions {
   /** Which address the element collects. Only `'billing'` exists yet; shipping arrives later. */
   readonly mode: "billing";
   /**
-   * Initial values by field id (the ids of `getFormSchema`), for the fields the element shows. They go to the
+   * Initial values by field id (the ids of `fetchFormSchema`), for the fields the element shows. They go to the
    * element only; ids of fields it does not show are ignored.
    */
   readonly defaultValues?: FormValues;
@@ -210,7 +210,7 @@ export interface PaymentElementOptions {
    */
   readonly terms?: "auto" | "merchant-displayed";
   /**
-   * Initial values by field id (the ids of `getFormSchema`), for the fields the element shows. They go to the
+   * Initial values by field id (the ids of `fetchFormSchema`), for the fields the element shows. They go to the
    * element only; ids of fields it does not show are ignored.
    */
   readonly defaultValues?: FormValues;

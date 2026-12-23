@@ -63,7 +63,7 @@ export interface ConfirmParams {
   /** Where the customer returns after a redirect; overrides the payment's own `returnUrl`. */
   readonly returnUrl?: string;
   /**
-   * Values for the fields of `getFormSchema()`, by field id. Validated again; applies to a new and a saved card.
+   * Values for the fields of `fetchFormSchema()`, by field id. Validated again; applies to a new and a saved card.
    * A new card is refused with `field_required` or `field_invalid` when a required field is missing or invalid.
    * @since 0.1.0
    */
@@ -201,16 +201,16 @@ export interface PaymentSession {
    * or `invalid_option` when the options are malformed
    * @example
    * ```ts
-   * const schema = await session.getFormSchema('card');
+   * const schema = await session.fetchFormSchema('card');
    * for (const field of schema.fields) render(field);
    * ```
    */
-  getFormSchema(
+  fetchFormSchema(
     paymentMethodType: PaymentMethodType,
     options?: GetFormSchemaOptions,
   ): Promise<FormSchema>;
   /**
-   * Checks `values` against the fields of `getFormSchema()` and returns every error by field id; empty means valid.
+   * Checks `values` against the fields of `fetchFormSchema()` and returns every error by field id; empty means valid.
    * Does not check the card fields, so no errors does not mean `confirm()` succeeds. With
    * `savedPaymentMethodId` the errors are advisory.
    * @since 0.1.0

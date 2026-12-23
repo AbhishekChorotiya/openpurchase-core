@@ -4,7 +4,7 @@ import type { Result } from "../../lib/result.js";
 import { createCaller } from "../call.js";
 import { credentialResourceId } from "../credential.js";
 import { createV2ApiClient, type V2ApiClientConfig } from "../http/api-client.js";
-import { type ApiFailure, type ErrorMessages } from "../failures/map-api-failure.js";
+import type { ApiFailure, ErrorMessages } from "../failures/map-api-failure.js";
 import { mapV2ApiFailure } from "../failures/v2/map-api-failure.js";
 import {
   type PaymentMethodSessionState,

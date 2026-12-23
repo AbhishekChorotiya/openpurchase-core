@@ -321,19 +321,23 @@ describe("customer_acceptance and mandate_data", () => {
   });
 });
 
-const w = (path: FormWrite["path"], value: string, kind: FieldKind = "text"): FormWrite => ({
+const formWrite = (
+  path: FormWrite["path"],
+  value: string,
+  kind: FieldKind = "text",
+): FormWrite => ({
   path,
   kind,
   value: new SealedValue(value),
 });
 
 const BILLING_WRITES: FormWrite[] = [
-  w(["payment_method_data", "billing", "address", "first_name"], " Jane "),
-  w(["payment_method_data", "billing", "address", "last_name"], "Doe"),
-  w(["payment_method_data", "billing", "address", "line1"], "1 Main St"),
-  w(["payment_method_data", "billing", "address", "line2"], "  "),
-  w(["payment_method_data", "billing", "address", "country"], "us", "country"),
-  w(["payment_method_data", "billing", "email"], "jane@example.test"),
+  formWrite(["payment_method_data", "billing", "address", "first_name"], " Jane "),
+  formWrite(["payment_method_data", "billing", "address", "last_name"], "Doe"),
+  formWrite(["payment_method_data", "billing", "address", "line1"], "1 Main St"),
+  formWrite(["payment_method_data", "billing", "address", "line2"], "  "),
+  formWrite(["payment_method_data", "billing", "address", "country"], "us", "country"),
+  formWrite(["payment_method_data", "billing", "email"], "jane@example.test"),
 ];
 
 describe("formPatch contributor", () => {
@@ -365,12 +369,12 @@ describe("formPatch contributor", () => {
   it("writes shipping, root email and document details at the top level", () => {
     const body = build({
       form: [
-        w(["shipping", "address", "city"], "Berlin"),
-        w(["shipping", "phone", "number"], "123456"),
-        w(["shipping", "email"], "s@example.test"),
-        w(["email"], "root@example.test"),
-        w(["customer", "document_details", "document_type"], "cpf"),
-        w(["customer", "document_details", "document_number"], "123"),
+        formWrite(["shipping", "address", "city"], "Berlin"),
+        formWrite(["shipping", "phone", "number"], "123456"),
+        formWrite(["shipping", "email"], "s@example.test"),
+        formWrite(["email"], "root@example.test"),
+        formWrite(["customer", "document_details", "document_type"], "cpf"),
+        formWrite(["customer", "document_details", "document_number"], "123"),
       ],
     });
     expect(body).toMatchObject({
@@ -388,7 +392,7 @@ describe("formPatch contributor", () => {
   it("never overwrites an intent email", () => {
     const body = build({
       intent: { ...PLAIN, hasEmail: true },
-      form: [w(["email"], "root@example.test")],
+      form: [formWrite(["email"], "root@example.test")],
     });
     expect(body).not.toHaveProperty("email");
   });
@@ -407,7 +411,7 @@ describe("formPatch contributor", () => {
       ["browser_info", "language"],
       ["payment_method_data"],
     ];
-    const body = build({ form: rejected.map((path) => w(path, "x")) });
+    const body = build({ form: rejected.map((path) => formWrite(path, "x")) });
     expect(Object.keys(body).sort()).toEqual(
       ["browser_info", "payment_method", "payment_method_data", "return_url"].sort(),
     );
@@ -420,13 +424,13 @@ describe("formPatch contributor", () => {
   it("writes a numeric segment as an array index and refuses a shape clash", () => {
     const body = build({
       form: [
-        w(["order_details", 0, "product_name"], "Shirt"),
-        w(["order_details", 0, "quantity"], "2"),
-        w(["order_details", 1, "product_name"], "Hat"),
-        w(["metadata", "note"], "n"),
+        formWrite(["order_details", 0, "product_name"], "Shirt"),
+        formWrite(["order_details", 0, "quantity"], "2"),
+        formWrite(["order_details", 1, "product_name"], "Hat"),
+        formWrite(["metadata", "note"], "n"),
         // A string key on an array, a number on an object: both skipped.
-        w(["order_details", "x"], "bad"),
-        w(["metadata", 0], "bad"),
+        formWrite(["order_details", "x"], "bad"),
+        formWrite(["metadata", 0], "bad"),
       ],
     });
     expect(body).toMatchObject({
@@ -445,16 +449,16 @@ describe("formPatch contributor", () => {
 
   it("reports what it dropped as counts, once, and nothing when nothing was dropped", () => {
     const reported: WriteDrops[] = [];
-    build({ form: [w(["metadata", "note"], "n")] }, (drops) => reported.push(drops));
+    build({ form: [formWrite(["metadata", "note"], "n")] }, (drops) => reported.push(drops));
     expect(reported).toEqual([]);
     build(
       {
         form: [
-          w(["amount"], "1"),
-          w(["payment_method_data", "wallet", "paypal_redirect"], "x"),
-          w(["metadata", "note"], "   "),
-          w(["metadata", "a"], "n"),
-          w(["metadata", 0], "clash"),
+          formWrite(["amount"], "1"),
+          formWrite(["payment_method_data", "wallet", "paypal_redirect"], "x"),
+          formWrite(["metadata", "note"], "   "),
+          formWrite(["metadata", "a"], "n"),
+          formWrite(["metadata", 0], "clash"),
         ],
       },
       (drops) => reported.push(drops),
@@ -464,9 +468,9 @@ describe("formPatch contributor", () => {
 
   it("drops a write on a family the selected method does not own, for a card and for a method", () => {
     const stray = [
-      w(["payment_method_data", "upi", "upi_collect", "vpa_id"], "a@b"),
-      w(["payment_method_data", "wallet", "paypal_redirect"], "x"),
-      w(["payment_method_data", "card", "card_number"], "x"),
+      formWrite(["payment_method_data", "upi", "upi_collect", "vpa_id"], "a@b"),
+      formWrite(["payment_method_data", "wallet", "paypal_redirect"], "x"),
+      formWrite(["payment_method_data", "card", "card_number"], "x"),
     ];
     expect(build({ form: stray })).toEqual(build());
     const row = REDIRECT_ROWS[0];
@@ -482,8 +486,8 @@ describe("formPatch contributor", () => {
     const body = build({
       method: { kind: "method", row },
       form: [
-        w(["payment_method_data", ...own, "bank_name"], "ing"),
-        w(["payment_method_data", ...own], "leaf"),
+        formWrite(["payment_method_data", ...own, "bank_name"], "ing"),
+        formWrite(["payment_method_data", ...own], "leaf"),
       ],
     });
     expect(body.payment_method_data).toEqual({
@@ -581,7 +585,10 @@ describe("walletBody contributor", () => {
       method: GOOGLE_PAY,
       form: [
         ...BILLING_WRITES,
-        w(["payment_method_data", "wallet", "google_pay", "tokenization_data", "token"], "x"),
+        formWrite(
+          ["payment_method_data", "wallet", "google_pay", "tokenization_data", "token"],
+          "x",
+        ),
       ],
     });
     expect(body.payment_method_data?.wallet).toEqual(
@@ -711,7 +718,10 @@ describe("FIELD_TABLE (doc 10 E4)", () => {
         browserInfo: BROWSER_INFO,
         intent: { ...PLAIN, hasMandate: true, hasMandatePayment: true },
         saveConsent: CONSENTED,
-        form: [w(["email"], "a@b.test"), w(["shipping", "address", "city"], "Berlin")],
+        form: [
+          formWrite(["email"], "a@b.test"),
+          formWrite(["shipping", "address", "city"], "Berlin"),
+        ],
       };
       for (const contributor of CONFIRM_CONTRIBUTORS) {
         const fragment = contributor.build({ input, locale: "de", now: NOW }) ?? {};

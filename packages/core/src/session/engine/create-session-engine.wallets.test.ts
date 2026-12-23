@@ -428,8 +428,8 @@ describe("a session engine's wallets", () => {
     it("tells the wallet buttons when a sheet, a confirm or an ended session keeps them out", async () => {
       const { engine, id } = await opened();
       const busy: boolean[] = [];
-      engine.wallets.busy.subscribe((state) => {
-        busy.push(state);
+      engine.wallets.busy.subscribe((isBusy) => {
+        busy.push(isBusy);
       });
       expect(engine.wallets.busy.getState()).toBe(false);
       engine.wallets.openSheet(id, OWNER);

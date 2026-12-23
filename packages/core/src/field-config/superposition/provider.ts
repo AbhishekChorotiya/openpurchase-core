@@ -213,9 +213,9 @@ function withListedBanks(spec: FieldSpec, banks: readonly string[]): FieldSpec {
 }
 
 function conditionsOnCountry(cac: CompiledCac): boolean {
-  const has = (contexts: CompiledCac["always"]): boolean =>
+  const hasCountryCondition = (contexts: CompiledCac["always"]): boolean =>
     contexts.some((context) => context.condition.some(([dimension]) => dimension === "country"));
-  return has(cac.always) || [...cac.byMethod.values()].some(has);
+  return hasCountryCondition(cac.always) || [...cac.byMethod.values()].some(hasCountryCondition);
 }
 
 // Card number, expiry and cvc are card fields; the form never offers them (FieldKind in the builder).

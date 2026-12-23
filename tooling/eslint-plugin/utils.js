@@ -77,9 +77,30 @@ export function moduleSourceVisitors(check) {
 
 /** The `name` in the `package.json` nearest to `filename`. */
 export function packageName(filename) {
-  for (let dir = dirname(filename); dir !== dirname(dir); dir = dirname(dir)) {
-    const manifest = join(dir, "package.json");
+  for (
+    let directory = dirname(filename);
+    directory !== dirname(directory);
+    directory = dirname(directory)
+  ) {
+    const manifest = join(directory, "package.json");
     if (existsSync(manifest)) return JSON.parse(readFileSync(manifest, "utf8")).name;
   }
   return undefined;
+}
+
+/** Every name a file declares, with the scope that declares it. An imported name is its module's. */
+export function declaredBindings(context, program) {
+  const scopes = [context.sourceCode.getScope(program)];
+  const bindings = [];
+  // The list grows while it is walked, so every nested scope is reached.
+  for (const scope of scopes) {
+    scopes.push(...scope.childScopes);
+    // A class scope repeats the class name of the scope around it.
+    if (scope.type === "class") continue;
+    for (const variable of scope.variables) {
+      const [definition] = variable.defs;
+      if (definition && definition.type !== "ImportBinding") bindings.push({ scope, definition });
+    }
+  }
+  return bindings;
 }

@@ -171,7 +171,7 @@ describe("createApiClient retry", () => {
     const { client, requests } = clientFor(() => new Error("offline"));
     const error = await client
       .send("confirmPayment", { payment_id: "pay_123" }, { body: {} })
-      .catch((e: unknown) => e);
+      .catch((caughtError: unknown) => caughtError);
     expect(error).toBeInstanceOf(ApiTransportError);
     expect(requests).toHaveLength(1);
   });

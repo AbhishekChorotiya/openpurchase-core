@@ -37,8 +37,8 @@ describe("validateValue", () => {
   });
 
   it("checks max_length before regex or email", () => {
-    const f = field({ kind: "email", maxLength: 5, rules: [{ rule: "email" }] });
-    expect(check(f, "not-an-email")).toEqual({
+    const emailField = field({ kind: "email", maxLength: 5, rules: [{ rule: "email" }] });
+    expect(check(emailField, "not-an-email")).toEqual({
       field: "f",
       code: "field_invalid",
       rule: "max_length",
@@ -50,10 +50,10 @@ describe("validateValue", () => {
   });
 
   it("validates email shape", () => {
-    const f = field({ kind: "email", maxLength: 100, rules: [{ rule: "email" }] });
-    expect(check(f, "a@b.co")).toBeUndefined();
-    expect(check(f, "a@b")).toMatchObject({ rule: "email" });
-    expect(check(f, "a b@c.de")).toMatchObject({ rule: "email" });
+    const emailField = field({ kind: "email", maxLength: 100, rules: [{ rule: "email" }] });
+    expect(check(emailField, "a@b.co")).toBeUndefined();
+    expect(check(emailField, "a@b")).toMatchObject({ rule: "email" });
+    expect(check(emailField, "a b@c.de")).toMatchObject({ rule: "email" });
     expect(
       check(
         field({ kind: "email", maxLength: 400, rules: [{ rule: "email" }] }),
@@ -65,35 +65,40 @@ describe("validateValue", () => {
   });
 
   it("validates phone as 6 to 15 digits, tolerating separators", () => {
-    const f = field({ kind: "phone", maxLength: 30, rules: [{ rule: "phone" }] });
-    expect(check(f, "+1 (415) 555-0100")).toBeUndefined();
-    expect(check(f, "12345")).toMatchObject({ rule: "phone" });
-    expect(check(f, "1234567890123456")).toMatchObject({ rule: "phone" });
-    expect(check(f, "12ab5678")).toMatchObject({ rule: "phone" });
+    const phoneField = field({ kind: "phone", maxLength: 30, rules: [{ rule: "phone" }] });
+    expect(check(phoneField, "+1 (415) 555-0100")).toBeUndefined();
+    expect(check(phoneField, "12345")).toMatchObject({ rule: "phone" });
+    expect(check(phoneField, "1234567890123456")).toMatchObject({ rule: "phone" });
+    expect(check(phoneField, "12ab5678")).toMatchObject({ rule: "phone" });
   });
 
   it("validates names: not digits only", () => {
-    const f = field({ kind: "name", maxLength: 50, rules: [{ rule: "name" }] });
-    expect(check(f, "Ada")).toBeUndefined();
-    expect(check(f, "12345")).toMatchObject({ rule: "name" });
+    const nameField = field({ kind: "name", maxLength: 50, rules: [{ rule: "name" }] });
+    expect(check(nameField, "Ada")).toBeUndefined();
+    expect(check(nameField, "12345")).toMatchObject({ rule: "name" });
   });
 
   it("applies a regex rule and skips a pattern that cannot compile or is oversized", () => {
-    const f = (pattern: string) => field({ maxLength: 20, rules: [{ rule: "regex", pattern }] });
-    expect(check(f("^\\d{5}$"), "12345")).toBeUndefined();
-    expect(check(f("^\\d{5}$"), "1234")).toMatchObject({ rule: "regex" });
-    expect(check(f("("), "x")).toBeUndefined();
-    expect(check(f("a".repeat(600)), "x")).toBeUndefined();
+    const regexField = (pattern: string) =>
+      field({ maxLength: 20, rules: [{ rule: "regex", pattern }] });
+    expect(check(regexField("^\\d{5}$"), "12345")).toBeUndefined();
+    expect(check(regexField("^\\d{5}$"), "1234")).toMatchObject({ rule: "regex" });
+    expect(check(regexField("("), "x")).toBeUndefined();
+    expect(check(regexField("a".repeat(600)), "x")).toBeUndefined();
   });
 
   it("requires a member of the option list and uppercases countries", () => {
-    const f = field({
+    const countryField = field({
       kind: "country",
       maxLength: 2,
       options: [{ value: "US" }, { value: "DE" }],
     });
-    expect(check(f, " us ")).toBeUndefined();
-    expect(check(f, "UK")).toEqual({ field: "f", code: "field_invalid", rule: "options" });
+    expect(check(countryField, " us ")).toBeUndefined();
+    expect(check(countryField, "UK")).toEqual({
+      field: "f",
+      code: "field_invalid",
+      rule: "options",
+    });
   });
 });
 

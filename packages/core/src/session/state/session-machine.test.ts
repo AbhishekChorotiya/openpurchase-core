@@ -1,7 +1,7 @@
 // Tests for the session machine's refresh handling: `refreshing` is the only state that takes a refreshed list.
 import { describe, expect, it } from "vitest";
 
-import { type PaymentMethodList } from "../../api/readers/payment-method-list.js";
+import type { PaymentMethodList } from "../../api/readers/payment-method-list.js";
 import { SensitiveIntentPrefill } from "../../api/readers/intent-prefill.js";
 import { ok } from "../../lib/result.js";
 import type { ClockPort } from "../../ports/clock.js";

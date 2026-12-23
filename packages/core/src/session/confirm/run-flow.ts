@@ -5,7 +5,7 @@ import { isTerminalPaymentStatus } from "../../domain/payment-status.js";
 import type { PaymentSummary } from "../../domain/payment.js";
 import type { ClockPort } from "../../ports/clock.js";
 import type { ConfirmResult } from "../../public/payment-session.js";
-import { type Logger } from "../../telemetry/logger.js";
+import type { Logger } from "../../telemetry/logger.js";
 import { safe, type SafeAttributes } from "../../telemetry/safe-string.js";
 import type { SessionFlowEvent } from "../state/session-machine.js";
 import type { StartGate, StartRefusal } from "../state/start-gate.js";
@@ -14,7 +14,7 @@ import type { StartGate, StartRefusal } from "../state/start-gate.js";
 // loader's confirm timer must cover that cap plus this deadline.
 export const FLOW_DEADLINE_MS = 100_000;
 
-export interface FlowDeps {
+export interface FlowDependencies {
   readonly gate: StartGate;
   readonly send: (event: SessionFlowEvent) => void;
   readonly clock: ClockPort;
@@ -39,18 +39,18 @@ export interface FlowOptions {
 }
 
 export async function runFlow(
-  deps: FlowDeps,
+  dependencies: FlowDependencies,
   options: FlowOptions,
   body: (flow: Flow) => Promise<ConfirmResult>,
 ): Promise<ConfirmResult> {
-  const { send, clock, logger } = deps;
+  const { send, clock, logger } = dependencies;
   const startedAt = clock.now();
   // The same call that checks starts it: nothing runs between a caller's check and this one.
-  const refusal = deps.gate.begin(options.kind);
+  const refusal = dependencies.gate.begin(options.kind);
   if (refusal !== undefined) return options.refused(refusal);
   logger.log("payment.confirm.started", options.started);
   const handledTypes: ReturnType<typeof safe>[] = [];
-  const deadline = pausableTimeoutSignal(FLOW_DEADLINE_MS, { clock, signal: deps.signal });
+  const deadline = pausableTimeoutSignal(FLOW_DEADLINE_MS, { clock, signal: dependencies.signal });
   let result: ConfirmResult;
   try {
     result = await body({ deadline, handledTypes });

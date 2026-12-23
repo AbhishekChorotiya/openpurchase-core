@@ -5,7 +5,7 @@ import type { OpError } from "../../../errors/op-error.js";
 import { timeoutSignal } from "../../../runtime/async.js";
 import { markSensitive, type Sensitive } from "../../../lib/brand.js";
 import { safe } from "../../../telemetry/safe-string.js";
-import type { ConfirmDeps } from "../../confirm/confirm.js";
+import type { ConfirmDependencies } from "../../confirm/confirm.js";
 import { chargeTotal } from "../sheet/charge-total.js";
 import { RECHECK_TIMEOUT_MS } from "./run-wallet-flow.js";
 import { WALLET_ADAPTERS } from "../adapters/wallet-adapters.js";
@@ -28,7 +28,7 @@ export function createOrderRequest({
   confirm,
   sheets,
 }: {
-  readonly confirm: ConfirmDeps;
+  readonly confirm: ConfirmDependencies;
   readonly sheets: WalletSheets;
 }): (sheetId: string, owner: string, signal: AbortSignal) => Promise<OrderResult> {
   const { snapshot, logger } = confirm;

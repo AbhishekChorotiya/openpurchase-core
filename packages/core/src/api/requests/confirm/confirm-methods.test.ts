@@ -21,7 +21,11 @@ const BROWSER_INFO = {
   timeZone: -60,
 };
 
-const w = (path: FormWrite["path"], value: string, kind: FieldKind = "text"): FormWrite => ({
+const formWrite = (
+  path: FormWrite["path"],
+  value: string,
+  kind: FieldKind = "text",
+): FormWrite => ({
   path,
   kind,
   value: new SealedValue(value),
@@ -36,10 +40,10 @@ const BANK_BILLING = { billing_name: "Jane Doe", email: "jane@example.test" };
 const SAMPLES: Record<string, { writes: FormWrite[]; data: PaymentMethodDataWire }> = {
   ideal: {
     writes: [
-      w(at("bank_redirect", "ideal", "bank_name"), "abn_amro"),
-      w(at("bank_redirect", "ideal", "country"), "nl", "country"),
-      w(at("bank_redirect", "ideal", "billing_details", "billing_name"), "Jane Doe"),
-      w(at("bank_redirect", "ideal", "billing_details", "email"), "jane@example.test"),
+      formWrite(at("bank_redirect", "ideal", "bank_name"), "abn_amro"),
+      formWrite(at("bank_redirect", "ideal", "country"), "nl", "country"),
+      formWrite(at("bank_redirect", "ideal", "billing_details", "billing_name"), "Jane Doe"),
+      formWrite(at("bank_redirect", "ideal", "billing_details", "email"), "jane@example.test"),
     ],
     data: {
       bank_redirect: {
@@ -48,17 +52,19 @@ const SAMPLES: Record<string, { writes: FormWrite[]; data: PaymentMethodDataWire
     },
   },
   eps: {
-    writes: [w(at("bank_redirect", "eps", "bank_name"), "bank_austria")],
+    writes: [formWrite(at("bank_redirect", "eps", "bank_name"), "bank_austria")],
     data: { bank_redirect: { eps: { bank_name: "bank_austria" } } },
   },
   przelewy24: {
-    writes: [w(at("bank_redirect", "przelewy24", "billing_details", "email"), "p@example.test")],
+    writes: [
+      formWrite(at("bank_redirect", "przelewy24", "billing_details", "email"), "p@example.test"),
+    ],
     data: { bank_redirect: { przelewy24: { billing_details: { email: "p@example.test" } } } },
   },
   klarna: {
     writes: [
-      w(at("pay_later", "klarna_redirect", "billing_email"), "k@example.test"),
-      w(at("pay_later", "klarna_redirect", "billing_country"), "se"),
+      formWrite(at("pay_later", "klarna_redirect", "billing_email"), "k@example.test"),
+      formWrite(at("pay_later", "klarna_redirect", "billing_country"), "se"),
     ],
     data: {
       pay_later: { klarna_redirect: { billing_email: "k@example.test", billing_country: "se" } },
@@ -66,8 +72,8 @@ const SAMPLES: Record<string, { writes: FormWrite[]; data: PaymentMethodDataWire
   },
   afterpay_clearpay: {
     writes: [
-      w(at("pay_later", "afterpay_clearpay_redirect", "billing_email"), "a@example.test"),
-      w(at("pay_later", "afterpay_clearpay_redirect", "billing_name"), "Ann"),
+      formWrite(at("pay_later", "afterpay_clearpay_redirect", "billing_email"), "a@example.test"),
+      formWrite(at("pay_later", "afterpay_clearpay_redirect", "billing_name"), "Ann"),
     ],
     data: {
       pay_later: {
@@ -76,7 +82,7 @@ const SAMPLES: Record<string, { writes: FormWrite[]; data: PaymentMethodDataWire
     },
   },
   paypal: {
-    writes: [w(at("wallet", "paypal_redirect", "email"), "pp@example.test")],
+    writes: [formWrite(at("wallet", "paypal_redirect", "email"), "pp@example.test")],
     data: { wallet: { paypal_redirect: { email: "pp@example.test" } } },
   },
   ali_pay: { writes: [], data: { wallet: { ali_pay_redirect: {} } } },
@@ -85,8 +91,8 @@ const SAMPLES: Record<string, { writes: FormWrite[]; data: PaymentMethodDataWire
 };
 
 const BILLING_WRITES = [
-  w(at("billing", "address", "country"), "us", "country"),
-  w(at("billing", "email"), "b@example.test"),
+  formWrite(at("billing", "address", "country"), "us", "country"),
+  formWrite(at("billing", "email"), "b@example.test"),
 ];
 
 function build(
@@ -176,9 +182,9 @@ describe("the confirm body of every registry row", () => {
   it("skips writes that belong to another method or another variant", () => {
     const body = build(IDEAL, {
       form: [
-        w(at("bank_redirect", "eps", "bank_name"), "x"),
-        w(at("pay_later", "klarna_redirect", "billing_email"), "x@example.test"),
-        w(at("bank_redirect", "ideal", "bank_name"), "ing"),
+        formWrite(at("bank_redirect", "eps", "bank_name"), "x"),
+        formWrite(at("pay_later", "klarna_redirect", "billing_email"), "x@example.test"),
+        formWrite(at("bank_redirect", "ideal", "bank_name"), "ing"),
       ],
     });
     expect(body.payment_method_data).toEqual({ bank_redirect: { ideal: { bank_name: "ing" } } });
@@ -242,7 +248,7 @@ describe("the deep merge", () => {
 
   it("throws on a leaf clash with the full key path", () => {
     const row = IDEAL;
-    const form = [w(at("bank_redirect", "ideal", "bank_name"), "ing")];
+    const form = [formWrite(at("bank_redirect", "ideal", "bank_name"), "ing")];
     withContributor(share({ bank_redirect: { ideal: { bank_name: "abn_amro" } } }), () => {
       expect(() => build(row, { form })).toThrow(
         /"second" writes duplicate key "payment_method_data.bank_redirect.ideal.bank_name"/,

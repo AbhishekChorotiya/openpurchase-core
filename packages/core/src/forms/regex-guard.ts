@@ -168,28 +168,28 @@ function isSafeSubset(pattern: string): boolean {
     return true;
   };
 
-  for (let i = 0; i < pattern.length; i++) {
-    const ch = pattern.charAt(i);
+  for (let index = 0; index < pattern.length; index++) {
+    const ch = pattern.charAt(index);
     if (ch === "\\") {
-      const length = escapeLength(pattern, i);
-      if (length === 0 || !setAtom(pattern.slice(i, i + length))) return false;
-      i += length - 1;
+      const length = escapeLength(pattern, index);
+      if (length === 0 || !setAtom(pattern.slice(index, index + length))) return false;
+      index += length - 1;
     } else if (ch === "[") {
-      const end = classEnd(pattern, i);
-      if (end === -1 || !setAtom(pattern.slice(i, end + 1))) return false;
-      i = end;
+      const end = classEnd(pattern, index);
+      if (end === -1 || !setAtom(pattern.slice(index, end + 1))) return false;
+      index = end;
     } else if (ch === "(") {
-      const length = groupOpenerLength(pattern, i);
+      const length = groupOpenerLength(pattern, index);
       if (length === 0 || !flush()) return false;
       const parent = top();
       parent.isComplex = true;
       parent.previousUnbounded = undefined;
       stack.push(newFrame());
-      i += length - 1;
+      index += length - 1;
     } else if (ch === ")") {
       if (stack.length < 2 || !flush()) return false;
       const frame = stack.pop() ?? newFrame();
-      const quantifier = readQuantifier(pattern, i + 1);
+      const quantifier = readQuantifier(pattern, index + 1);
       if (
         quantifier !== undefined &&
         (frame.hasQuantifier || frame.hasAlternation) &&
@@ -201,7 +201,7 @@ function isSafeSubset(pattern: string): boolean {
       parent.hasQuantifier ||= frame.hasQuantifier || quantifier !== undefined;
       parent.hasAlternation ||= frame.hasAlternation;
       parent.previousUnbounded = undefined;
-      if (quantifier !== undefined) i += quantifier.length;
+      if (quantifier !== undefined) index += quantifier.length;
     } else if (ch === "|") {
       if (!flush()) return false;
       top().hasAlternation = true;
@@ -211,14 +211,14 @@ function isSafeSubset(pattern: string): boolean {
       top().isComplex = true;
       top().previousUnbounded = undefined;
     } else {
-      const quantifier = readQuantifier(pattern, i);
+      const quantifier = readQuantifier(pattern, index);
       if (quantifier !== undefined) {
         const frame = top();
         if (frame.pending === undefined) return false;
         frame.hasQuantifier = true;
         frame.pendingIsUnbounded = quantifier.isUnbounded;
         frame.pendingIsQuantified = true;
-        i += quantifier.length - 1;
+        index += quantifier.length - 1;
       } else if (!setAtom(ch)) {
         return false;
       }

@@ -9,12 +9,12 @@ import type { SdkConfigSlot } from "../state/sdk-config-slot.js";
 /** How long a confirm waits for a late E2 before it goes on without extra fields (doc 24 §5). */
 export const E2_WAIT_MS = 1500;
 /**
- * How long `getFormSchema` and `validateForm` wait for E2: its own request timeout (10 s) plus a margin. The loader's
+ * How long `fetchFormSchema` and `validateForm` wait for E2: its own request timeout (10 s) plus a margin. The loader's
  * `FORM_TIMEOUT_MS` (15 s) must stay longer.
  */
 export const SCHEMA_WAIT_MS = 11_000;
 
-export interface E2FieldConfigDeps {
+export interface E2FieldConfigDependencies {
   readonly slot: Pick<SdkConfigSlot, "whenSettled">;
   /**
    * Builds the provider for one E2 config object (a refreshed config is a new object, so a new provider).
@@ -23,9 +23,9 @@ export interface E2FieldConfigDeps {
   readonly createFieldConfig?: (config: SdkConfig) => FieldConfigProvider;
 }
 
-export function createE2FieldConfig(deps: E2FieldConfigDeps): FieldConfigSource {
-  const { slot } = deps;
-  const createFieldConfig = deps.createFieldConfig ?? createSuperpositionFieldConfig;
+export function createE2FieldConfig(dependencies: E2FieldConfigDependencies): FieldConfigSource {
+  const { slot } = dependencies;
+  const createFieldConfig = dependencies.createFieldConfig ?? createSuperpositionFieldConfig;
   const providers = new WeakMap<SdkConfig, FieldConfigProvider>();
   return async ({ forSchema }) => {
     const state = forSchema

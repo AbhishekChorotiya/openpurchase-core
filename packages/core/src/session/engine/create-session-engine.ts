@@ -1,5 +1,5 @@
 // Builds the session engine: gateway, session machine and confirm wiring.
-import { type ClientInfo } from "../../api/http/api-client.js";
+import type { ClientInfo } from "../../api/http/api-client.js";
 import { type CredentialInput, parseCredential } from "../../api/credential.js";
 import { toOpError } from "../../api/failures/map-api-failure.js";
 import type { OpError } from "../../errors/op-error.js";
@@ -12,9 +12,9 @@ import type { HttpPort } from "../../ports/http.js";
 import type { NextActionHost } from "../../ports/next-action-host.js";
 import type { NextActionPresenter } from "../../ports/next-action-presenter.js";
 import type { ConfirmResult } from "../../public/payment-session.js";
-import { type Logger } from "../../telemetry/logger.js";
+import type { Logger } from "../../telemetry/logger.js";
 import { safe } from "../../telemetry/safe-string.js";
-import { type ConfirmDeps, type ConfirmOptions, runConfirm } from "../confirm/confirm.js";
+import { type ConfirmDependencies, type ConfirmOptions, runConfirm } from "../confirm/confirm.js";
 import { runHandleNextAction } from "../confirm/handle-next-action.js";
 import { createFormApi, type FormApi } from "../form-bridge/form-api.js";
 import { createFormsEngine } from "../form-bridge/forms-engine.js";
@@ -156,7 +156,7 @@ export async function createSessionEngine(
   const sheets = createWalletSheets({ clock: ports.clock, onError: onListenerError });
   // The one start gate: the session machine's `flow.start` and `refresh.start` decide for the session, the sheets for the rest.
   const gate = createStartGate({ session: actor, sheets, onError: onListenerError });
-  const confirmDeps: ConfirmDeps = {
+  const confirmDependencies: ConfirmDependencies = {
     snapshot: store.readable,
     send: (event) => {
       actor.send(event);
@@ -181,7 +181,7 @@ export async function createSessionEngine(
     formMessages: config.formMessages,
   };
   const wallets = createWallets({
-    confirm: confirmDeps,
+    confirm: confirmDependencies,
     sheets,
     publishableKey: config.publishableKey,
     walletEnvironment: config.walletEnvironment ?? "test",
@@ -211,15 +211,15 @@ export async function createSessionEngine(
       }
       // Ends with the caller's signal or with destroy(), and takes the request with it.
       const request = new AbortController();
-      const onCallerAbort = (): void => {
+      const handleCallerAbort = (): void => {
         request.abort(options.signal?.reason);
       };
-      const onDestroy = (): void => {
+      const handleDestroy = (): void => {
         request.abort(destroyedError());
       };
-      if (options.signal?.aborted) onCallerAbort();
-      else options.signal?.addEventListener("abort", onCallerAbort, { once: true });
-      lifetime.signal.addEventListener("abort", onDestroy, { once: true });
+      if (options.signal?.aborted) handleCallerAbort();
+      else options.signal?.addEventListener("abort", handleCallerAbort, { once: true });
+      lifetime.signal.addEventListener("abort", handleDestroy, { once: true });
       try {
         const loadedAgain = await abortable(
           gateway.loadPaymentMethodList({ signal: request.signal }),
@@ -246,14 +246,14 @@ export async function createSessionEngine(
         if (error.code === "session_expired") actor.send({ type: "flow.expired" });
         return { error };
       } finally {
-        options.signal?.removeEventListener("abort", onCallerAbort);
-        lifetime.signal.removeEventListener("abort", onDestroy);
+        options.signal?.removeEventListener("abort", handleCallerAbort);
+        lifetime.signal.removeEventListener("abort", handleDestroy);
         // A failed or aborted refresh leaves the session as it was.
         if (actor.current().state === "refreshing") actor.send({ type: "refresh.end" });
       }
     },
-    confirm: (options) => runConfirm(confirmDeps, options),
-    handleNextAction: () => runHandleNextAction(confirmDeps),
+    confirm: (options) => runConfirm(confirmDependencies, options),
+    handleNextAction: () => runHandleNextAction(confirmDependencies),
     wallets,
     ...formApi,
     sdkConfig: () => sdkConfig.state(),

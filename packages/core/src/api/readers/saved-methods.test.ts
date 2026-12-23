@@ -212,7 +212,9 @@ describe("saved payment methods", () => {
     ["normal", { mandate_payment: {} }, true],
     ["normal", {}, false],
     ["recurring_mandate", {}, false],
-  ])("reads hasMandate for payment type %s with %j", (paymentType, over, expected) => {
-    expect(read([], { payment_type: paymentType, ...over }).list?.intent.hasMandate).toBe(expected);
+  ])("reads hasMandate for payment type %s with %j", (paymentType, over, hasMandate) => {
+    expect(read([], { payment_type: paymentType, ...over }).list?.intent.hasMandate).toBe(
+      hasMandate,
+    );
   });
 });

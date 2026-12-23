@@ -19,8 +19,8 @@ export function ownProperty(record: Record<string, unknown>, key: string): unkno
 }
 
 // The keys of an object literal as its key union (`Object.keys` returns `string[]`).
-export function typedKeys<Obj extends object>(object: Obj): (keyof Obj & string)[] {
-  return Object.keys(object).filter((key): key is keyof Obj & string => key in object);
+export function typedKeys<Shape extends object>(object: Shape): (keyof Shape & string)[] {
+  return Object.keys(object).filter((key): key is keyof Shape & string => key in object);
 }
 
 export function assertKeys<Key extends string, Value>(

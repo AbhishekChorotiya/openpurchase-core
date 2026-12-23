@@ -52,7 +52,7 @@ const listWith = (status: "requires_payment_method" | "succeeded"): PaymentMetho
 
 async function setup(initial: SessionMachineState = "ready") {
   const errors: unknown[] = [];
-  const onError = (error: unknown): void => {
+  const handleError = (error: unknown): void => {
     errors.push(error);
   };
   const load = (): Promise<Result<PaymentMethodList, ApiFailure>> => {
@@ -62,7 +62,7 @@ async function setup(initial: SessionMachineState = "ready") {
       ok(listWith(initial === "completed" ? "succeeded" : "requires_payment_method")),
     );
   };
-  const session = startSessionMachine(load, clock, PAYMENT_LIST_SUBJECT, onError);
+  const session = startSessionMachine(load, clock, PAYMENT_LIST_SUBJECT, handleError);
   if (initial !== "loading") await session.settled;
   if (initial === "refreshing") session.send({ type: "refresh.start" });
   if (initial === "busy") session.send({ type: "flow.start" });
@@ -86,15 +86,15 @@ async function setup(initial: SessionMachineState = "ready") {
         return () => sheetListeners.delete(listener);
       },
     },
-    onError,
+    onError: handleError,
   });
   return {
     gate,
     session,
     errors,
     exceptId: () => exceptId,
-    setOccupied(next: boolean) {
-      isOccupied = next;
+    setOccupied(isNextOccupied: boolean) {
+      isOccupied = isNextOccupied;
       for (const tell of sheetListeners) tell();
     },
   };
@@ -185,8 +185,8 @@ describe("busy", () => {
   it("follows the session and the sheets, and tells only about changes", async () => {
     const harness = await setup();
     const heard: boolean[] = [];
-    harness.gate.busy.subscribe((state) => {
-      heard.push(state);
+    harness.gate.busy.subscribe((isBusy) => {
+      heard.push(isBusy);
     });
     expect(harness.gate.busy.getState()).toBe(false);
     harness.session.send({ type: "flow.start" });
@@ -201,8 +201,8 @@ describe("busy", () => {
   it("follows a sheet and a refresh while the session is ready", async () => {
     const harness = await setup();
     const heard: boolean[] = [];
-    harness.gate.busy.subscribe((state) => {
-      heard.push(state);
+    harness.gate.busy.subscribe((isBusy) => {
+      heard.push(isBusy);
     });
     harness.setOccupied(true);
     harness.setOccupied(true);
@@ -222,8 +222,8 @@ describe("busy", () => {
     harness.gate.busy.subscribe(() => {
       throw new Error("boom");
     });
-    harness.gate.busy.subscribe((state) => {
-      heard.push(state);
+    harness.gate.busy.subscribe((isBusy) => {
+      heard.push(isBusy);
     });
     harness.session.send({ type: "flow.start" });
     expect(heard).toEqual([true]);

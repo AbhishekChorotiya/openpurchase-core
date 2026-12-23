@@ -71,7 +71,7 @@ export interface FormField {
 }
 
 /**
- * The fields to render for a payment method, from `session.getFormSchema()`.
+ * The fields to render for a payment method, from `session.fetchFormSchema()`.
  * @since 0.1.0
  */
 export interface FormSchema {
@@ -83,17 +83,17 @@ export interface FormSchema {
   readonly requiresCardFields: boolean;
   /**
    * False when the field configuration was unavailable or still loading when the schema was built.
-   * Show a retry and call `getFormSchema` again; `confirm()` may still refuse with `field_required`.
+   * Show a retry and call `fetchFormSchema` again; `confirm()` may still refuse with `field_required`.
    */
   readonly complete: boolean;
-  /** Call `getFormSchema` again when this field's value changes. */
+  /** Call `fetchFormSchema` again when this field's value changes. */
   readonly dependsOnCountry?: FieldId;
   /** Visible fields, in display order. */
   readonly fields: readonly FormField[];
 }
 
 /**
- * Options of `session.getFormSchema()`.
+ * Options of `session.fetchFormSchema()`.
  * @since 0.1.0
  */
 export interface GetFormSchemaOptions {

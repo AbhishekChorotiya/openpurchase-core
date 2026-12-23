@@ -1,5 +1,5 @@
 // The v1 PaymentsGateway: calls the client endpoints and returns domain types.
-import { type Result } from "../../lib/result.js";
+import type { Result } from "../../lib/result.js";
 import { hostnameOfOrigin } from "../../lib/url-policy.js";
 import { createCaller } from "../call.js";
 import { type ApiClientConfig, createApiClient } from "../http/api-client.js";
@@ -22,7 +22,7 @@ import {
   readSessionTokens,
   type SessionTokens,
 } from "../readers/session-tokens/read-session-tokens.js";
-import { type SessionTokenWallet } from "../readers/session-tokens/session-token-entry.js";
+import type { SessionTokenWallet } from "../readers/session-tokens/session-token-entry.js";
 import type { ContractReporter } from "../tolerant.js";
 import type { ConfirmRequestInput } from "../requests/confirm/confirm-request-input.js";
 import { buildConfirmRequest } from "../requests/confirm/build-confirm-request.js";

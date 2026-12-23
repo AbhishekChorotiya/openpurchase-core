@@ -82,11 +82,21 @@ export const RATCHET = {
   eqeqeq: "export const a = (b) => b == 1;",
   "no-param-reassign": "export function a(b) { b = 1; return b; }",
   "max-nested-callbacks": "a(() => a(() => a(() => a(() => a(() => a(() => 1))))));",
+  "unicorn/catch-error-name": "try { a(); } catch (e) { b(e); }",
+  "unicorn/name-replacements": "export const ctx = 1;",
+  "unicorn/consistent-compound-words": "export const payPalHost = 1;",
+  "no-duplicate-imports":
+    'import { a } from "./a.js"; import { b } from "./a.js"; export { a, b };',
+  "@typescript-eslint/no-shadow":
+    "const value = 1; export function a() { const value = 2; return value; } export { value };",
   "@typescript-eslint/default-param-last": "export function a(b = 1, c) { return [b, c]; }",
 };
 
-// The rules that need types, linted as TypeScript.
+// The rules that need types or TypeScript syntax, linted as TypeScript.
 export const TYPED_RATCHET = {
+  "unicorn/no-non-function-verb-prefix": "export const createBody = { a: 1 };",
+  "@typescript-eslint/no-import-type-side-effects":
+    'import { type A } from "./a.js";\nexport type B = A;',
   "@typescript-eslint/prefer-readonly":
     "export class A { private b = 1; c(): number { return this.b; } }",
   "@typescript-eslint/require-array-sort-compare":

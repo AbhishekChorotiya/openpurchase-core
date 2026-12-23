@@ -16,7 +16,7 @@ import { markSensitive, revealSensitive } from "../../../lib/brand.js";
 import { timeoutSignal } from "../../../runtime/async.js";
 import { safe } from "../../../telemetry/safe-string.js";
 import type { ConfirmResult } from "../../../public/payment-session.js";
-import { type ConfirmDeps, runConfirm, type WalletConfirm } from "../../confirm/confirm.js";
+import { type ConfirmDependencies, runConfirm, type WalletConfirm } from "../../confirm/confirm.js";
 import { chargeTotal } from "../sheet/charge-total.js";
 import { collectedContacts } from "../sheet/collected-contacts.js";
 import { contactFormValues } from "../sheet/wallet-contacts.js";
@@ -71,17 +71,17 @@ export type WalletFlowOutcome =
   | { readonly kind: "expired" }
   | { readonly kind: "result"; readonly result: ConfirmResult; readonly isResumed: boolean };
 
-export interface WalletFlowDeps {
-  readonly confirm: ConfirmDeps;
+export interface WalletFlowDependencies {
+  readonly confirm: ConfirmDependencies;
   readonly sheets: WalletSheets;
 }
 
 export async function runWalletFlow(
-  deps: WalletFlowDeps,
+  dependencies: WalletFlowDependencies,
   input: WalletFlowInput,
   port: WalletFlowPort,
 ): Promise<WalletFlowOutcome> {
-  const { confirm, sheets } = deps;
+  const { confirm, sheets } = dependencies;
   const { snapshot, clock, logger, messages, gateway } = confirm;
   const adapter = WALLET_ADAPTERS[input.wallet];
   const { answer } = adapter;
@@ -173,16 +173,16 @@ export async function runWalletFlow(
         port.reply(answer.ok().completion);
       }
       // The link closing ends the hold. The wait starts before `port.held`: a resume made from it must not be lost.
-      const onLinkClosed = (): void => {
+      const handleLinkClosed = (): void => {
         sheets.dispatch(issued.id, { type: "release" });
       };
-      if (port.signal.aborted) onLinkClosed();
-      else port.signal.addEventListener("abort", onLinkClosed, { once: true });
+      if (port.signal.aborted) handleLinkClosed();
+      else port.signal.addEventListener("abort", handleLinkClosed, { once: true });
       const leaving = sheets.leaveHold(issued.id);
       port.held(holdId);
       const { event } = await leaving;
       clock.clearTimeout(waited.handle);
-      port.signal.removeEventListener("abort", onLinkClosed);
+      port.signal.removeEventListener("abort", handleLinkClosed);
       if (event?.type !== "resume") {
         budget?.clear();
         // An open sheet is told now; a closed one was answered at the approval.

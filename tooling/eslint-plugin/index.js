@@ -1,5 +1,6 @@
 // Registers the custom OpenPurchase ESLint rules and the "recommended" config.
 import { coreEntries } from "./rules/core-entries.js";
+import { functionNaming } from "./rules/function-naming.js";
 import { messageListenerRequiresHelper } from "./rules/message-listener-requires-helper.js";
 import { navigationOnlyInLoader } from "./rules/navigation-only-in-loader.js";
 import { noBareTodo } from "./rules/no-bare-todo.js";
@@ -8,10 +9,13 @@ import { noDoubleAssertion } from "./rules/no-double-assertion.js";
 import { noEslintDirectives } from "./rules/no-eslint-directives.js";
 import { noFixtureImport } from "./rules/no-fixture-import.js";
 import { noHtmlSinks } from "./rules/no-html-sinks.js";
+import { noNegatedNames } from "./rules/no-negated-names.js";
 import { noRelativeIndexImport } from "./rules/no-relative-index-import.js";
 import { noTypeAssertion } from "./rules/no-type-assertion.js";
 import { noWildcardTargetOrigin } from "./rules/no-wildcard-target-origin.js";
 import { noWireTypeLeak } from "./rules/no-wire-type-leak.js";
+import { shortNames } from "./rules/short-names.js";
+import { typeNaming } from "./rules/type-naming.js";
 import { workaroundRequiresDocs } from "./rules/workaround-requires-docs.js";
 
 export const rules = {
@@ -29,6 +33,10 @@ export const rules = {
   "core-entries": coreEntries,
   "no-wire-type-leak": noWireTypeLeak,
   "no-bare-todo": noBareTodo,
+  "function-naming": functionNaming,
+  "type-naming": typeNaming,
+  "short-names": shortNames,
+  "no-negated-names": noNegatedNames,
 };
 
 export const plugin = {
@@ -55,6 +63,10 @@ export const configs = {
       "openpurchase/no-type-assertion": "error",
       "openpurchase/no-brand-outside-module": "error",
       "openpurchase/no-bare-todo": "error",
+      "openpurchase/function-naming": "error",
+      "openpurchase/type-naming": "error",
+      "openpurchase/short-names": "error",
+      "openpurchase/no-negated-names": "error",
     },
   },
 };

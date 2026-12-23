@@ -173,7 +173,7 @@ describe("public address element types", () => {
 
 describe("public form types", () => {
   it("types the headless form methods and confirm fields", () => {
-    expectTypeOf<PaymentSession["getFormSchema"]>().returns.resolves.toEqualTypeOf<FormSchema>();
+    expectTypeOf<PaymentSession["fetchFormSchema"]>().returns.resolves.toEqualTypeOf<FormSchema>();
     expectTypeOf<PaymentSession["validateForm"]>().returns.resolves.toEqualTypeOf<FormErrors>();
     expectTypeOf<NonNullable<ConfirmParams["fields"]>>().toEqualTypeOf<FormValues>();
     expectTypeOf<FormFieldError>().toEqualTypeOf<{

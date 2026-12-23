@@ -29,17 +29,17 @@ export function createAbortHelpers(
   function abortable<T>(promise: Promise<T>): Promise<T | typeof ABORTED> {
     if (signal.aborted) return Promise.resolve(ABORTED);
     return new Promise((resolve, reject) => {
-      const onAbort = (): void => {
+      const handleAbort = (): void => {
         resolve(ABORTED);
       };
-      signal.addEventListener("abort", onAbort, { once: true });
+      signal.addEventListener("abort", handleAbort, { once: true });
       promise.then(
         (value) => {
-          signal.removeEventListener("abort", onAbort);
+          signal.removeEventListener("abort", handleAbort);
           resolve(value);
         },
         (error: unknown) => {
-          signal.removeEventListener("abort", onAbort);
+          signal.removeEventListener("abort", handleAbort);
           reject(error);
         },
       );
@@ -52,15 +52,15 @@ export function createAbortHelpers(
         resolve();
         return;
       }
-      const onAbort = (): void => {
+      const handleAbort = (): void => {
         clock.clearTimeout(handle);
         resolve();
       };
       const handle = clock.setTimeout(() => {
-        signal.removeEventListener("abort", onAbort);
+        signal.removeEventListener("abort", handleAbort);
         resolve();
       }, ms);
-      signal.addEventListener("abort", onAbort, { once: true });
+      signal.addEventListener("abort", handleAbort, { once: true });
     });
   }
 

@@ -30,7 +30,7 @@ function setup(phase: SessionMachineState = "ready") {
     flush: () => undefined,
     destroy: () => undefined,
   };
-  const deps = {
+  const dependencies = {
     gate: fakeStartGate(() => phase, events),
     send: (event: SessionFlowEvent) => {
       events.push(event);
@@ -45,14 +45,14 @@ function setup(phase: SessionMachineState = "ready") {
     started: { "openpurchase.payment_method.type": safe("card"), trigger: "headless" },
     refused: () => ({ status: "requires_payment_method", payment: PAYMENT, error: EXPIRED }),
   };
-  return { deps, options, events, logs };
+  return { dependencies, options, events, logs };
 }
 
 describe("runFlow", () => {
   it("answers a refused start without running the body or ending a flow", async () => {
-    const { deps, options, events, logs } = setup("busy");
+    const { dependencies, options, events, logs } = setup("busy");
     let hasRun = false;
-    const result = await runFlow(deps, options, () => {
+    const result = await runFlow(dependencies, options, () => {
       hasRun = true;
       return Promise.resolve({ status: "succeeded", payment: PAYMENT });
     });
@@ -67,9 +67,9 @@ describe("runFlow", () => {
   });
 
   it("starts the session machine, ends it with the result's payment and logs the outcome", async () => {
-    const { deps, options, events, logs } = setup();
+    const { dependencies, options, events, logs } = setup();
     const done = { ...PAYMENT, status: "succeeded" } as const;
-    const result = await runFlow(deps, options, ({ handledTypes }) => {
+    const result = await runFlow(dependencies, options, ({ handledTypes }) => {
       handledTypes.push(safe("redirect_to_url"));
       return Promise.resolve({ status: "succeeded", payment: done });
     });
@@ -79,8 +79,8 @@ describe("runFlow", () => {
   });
 
   it("ends the flow with the backend's expiry only while the payment is still open", async () => {
-    const { deps, options, events, logs } = setup();
-    await runFlow(deps, options, () =>
+    const { dependencies, options, events, logs } = setup();
+    await runFlow(dependencies, options, () =>
       Promise.resolve({ status: "expired", payment: PAYMENT, error: EXPIRED }),
     );
     expect(events.at(-1)).toEqual({ type: "flow.expired" });
@@ -88,9 +88,9 @@ describe("runFlow", () => {
   });
 
   it("ends the flow with the starting payment and rethrows when the body throws", async () => {
-    const { deps, options, events } = setup();
+    const { dependencies, options, events } = setup();
     await expect(
-      runFlow(deps, options, () =>
+      runFlow(dependencies, options, () =>
         Promise.reject(new IntegrationError("unknown_payment_method", "no")),
       ),
     ).rejects.toMatchObject({ code: "unknown_payment_method" });

@@ -3,16 +3,16 @@ import { anyNumber } from "../../../lib/matchers.fixtures.js";
 import { decodeFields, type FlatFieldsView } from "./decode.js";
 import { COUNTRY_ALPHA2 } from "./country-alpha2.js";
 
-type Attrs = Record<string, unknown>;
+type Attributes = Record<string, unknown>;
 
-function flatOf(bases: Record<string, Attrs>): FlatFieldsView {
+function flatOf(bases: Record<string, Attributes>): FlatFieldsView {
   return {
     bases: () => Object.keys(bases),
     get: (base, attribute) => bases[base]?.[attribute],
   };
 }
 
-function field(overrides: Attrs): Attrs {
+function field(overrides: Attributes): Attributes {
   return {
     is_required: true,
     confirm_request_write_path: "payment_method_data.billing.address.line1",
@@ -219,8 +219,8 @@ describe("decodeFields", () => {
   });
 
   describe("rules", () => {
-    const rulesOf = (attrs: Attrs, base: Attrs = {}) =>
-      decodeFields(flatOf({ f: field({ ...base, ...attrs }) }));
+    const rulesOf = (attributes: Attributes, base: Attributes = {}) =>
+      decodeFields(flatOf({ f: field({ ...base, ...attributes }) }));
 
     it("puts required first, then max_length, then the type rule", () => {
       const { fields } = rulesOf({

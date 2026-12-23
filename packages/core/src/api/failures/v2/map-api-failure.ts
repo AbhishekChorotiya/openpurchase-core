@@ -1,6 +1,6 @@
 // Maps a failed v2 API call. A separate table from v1's: the same backend code can mean something else on v2 (`IR_01`).
 import { IntegrationError } from "../../../errors/integration-error.js";
-import { type ApiResponse, type ApiTransportError } from "../../http/api-client.js";
+import type { ApiResponse, ApiTransportError } from "../../http/api-client.js";
 import {
   type ApiFailure,
   type BackendCodeTable,

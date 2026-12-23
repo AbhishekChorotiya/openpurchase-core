@@ -114,8 +114,8 @@ const TOKENIZATION_PARAMETERS = [
 ] as const;
 
 // An optional flag as a key of the entry; the backend's null (an absent optional) is left out.
-const given = (key: string, value: boolean | null | undefined): Record<string, boolean> =>
-  value === null || value === undefined ? {} : { [key]: value };
+const given = (key: string, isEnabled: boolean | null | undefined): Record<string, boolean> =>
+  isEnabled === null || isEnabled === undefined ? {} : { [key]: isEnabled };
 
 function readGoogleMethod(method: GooglePayAllowedPaymentMethodWire): GooglePayMethod {
   const { parameters, tokenization_specification: tokenization } = method;

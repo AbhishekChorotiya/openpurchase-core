@@ -17,15 +17,15 @@ export interface FlatFields {
 const bare = (attribute: string): string =>
   attribute.startsWith("_") ? attribute.slice(1) : attribute;
 
-function matches(context: CompiledCacContext, ctx: CacContext): boolean {
-  for (const [dimension, expected] of context.condition) {
-    if (!Object.hasOwn(ctx, dimension) || ctx[dimension] !== expected) return false;
+function matches(compiledContext: CompiledCacContext, context: CacContext): boolean {
+  for (const [dimension, expected] of compiledContext.condition) {
+    if (!Object.hasOwn(context, dimension) || context[dimension] !== expected) return false;
   }
   return true;
 }
 
-export function evaluateCac(compiled: CompiledCac, ctx: CacContext): FlatFields {
-  const method = Object.hasOwn(ctx, "payment_method") ? ctx["payment_method"] : undefined;
+export function evaluateCac(compiled: CompiledCac, context: CacContext): FlatFields {
+  const method = Object.hasOwn(context, "payment_method") ? context["payment_method"] : undefined;
   const bucket = typeof method === "string" ? compiled.byMethod.get(method) : undefined;
   // A context conditioned on another payment method can never match, so only two buckets are scanned.
   const candidates = bucket
@@ -33,9 +33,9 @@ export function evaluateCac(compiled: CompiledCac, ctx: CacContext): FlatFields 
     : compiled.always;
 
   const patch = new Map<string, Map<string, unknown>>();
-  for (const context of candidates) {
-    if (!matches(context, ctx)) continue;
-    for (const [base, attribute, value] of context.patch) {
+  for (const compiledContext of candidates) {
+    if (!matches(compiledContext, context)) continue;
+    for (const [base, attribute, value] of compiledContext.patch) {
       let attributes = patch.get(base);
       if (!attributes) patch.set(base, (attributes = new Map<string, unknown>()));
       attributes.set(attribute, value);

@@ -3,8 +3,8 @@ import { describe, expect, it } from "vitest";
 
 // The recorded fixture is test data of the forms layer, not part of its public surface.
 import fixture from "../../field-config/superposition/sdk-config-card.fixtures.json" with { type: "json" };
-import { type FieldConfigProvider } from "../../forms/types.js";
-import { type PaymentMethodList } from "../../api/readers/payment-method-list.js";
+import type { FieldConfigProvider } from "../../forms/types.js";
+import type { PaymentMethodList } from "../../api/readers/payment-method-list.js";
 import { readSdkConfig } from "../../api/readers/sdk-config.js";
 import { SensitiveIntentPrefill } from "../../api/readers/intent-prefill.js";
 import { markSensitive } from "../../lib/brand.js";

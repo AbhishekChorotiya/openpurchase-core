@@ -78,7 +78,7 @@ describe("createGateway", () => {
     expect(logged).toEqual([
       {
         name: "forms.writes_dropped",
-        attributes: { policy: 1, outsideMethod: 0, blank: 0, clash: 0 },
+        attributes: { policy: 1, outside_method: 0, blank: 0, clash: 0 },
       },
     ]);
   });

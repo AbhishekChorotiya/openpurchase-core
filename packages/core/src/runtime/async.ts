@@ -19,15 +19,15 @@ function sleep(ms: number, { clock, signal }: AsyncOptions): Promise<void> {
       reject(signal.reason);
       return;
     }
-    const onAbort = (): void => {
+    const handleAbort = (): void => {
       clock.clearTimeout(handle);
       reject(signal?.reason);
     };
     const handle = clock.setTimeout(() => {
-      signal?.removeEventListener("abort", onAbort);
+      signal?.removeEventListener("abort", handleAbort);
       resolve();
     }, ms);
-    signal?.addEventListener("abort", onAbort, { once: true });
+    signal?.addEventListener("abort", handleAbort, { once: true });
   });
 }
 
@@ -37,12 +37,12 @@ export function timeoutSignal(
   { clock, signal: parent }: AsyncOptions,
 ): { signal: AbortSignal; clear: () => void } {
   const controller = new AbortController();
-  const onParentAbort = (): void => {
+  const handleParentAbort = (): void => {
     abort(parent?.reason);
   };
   const clear = (): void => {
     clock.clearTimeout(handle);
-    parent?.removeEventListener("abort", onParentAbort);
+    parent?.removeEventListener("abort", handleParentAbort);
   };
   const abort = (reason: unknown): void => {
     clear();
@@ -52,7 +52,7 @@ export function timeoutSignal(
     abort(new TimeoutError(ms));
   }, ms);
   if (parent?.aborted) abort(parent.reason);
-  else parent?.addEventListener("abort", onParentAbort, { once: true });
+  else parent?.addEventListener("abort", handleParentAbort, { once: true });
   return { signal: controller.signal, clear };
 }
 
@@ -75,7 +75,7 @@ export function pausableTimeoutSignal(ms: number, options: AsyncOptions): Pausab
   let isDone = false;
   let pauses = 0;
 
-  const onParentAbort = (): void => {
+  const handleParentAbort = (): void => {
     stop();
     controller.abort(options.signal?.reason);
   };
@@ -83,7 +83,7 @@ export function pausableTimeoutSignal(ms: number, options: AsyncOptions): Pausab
     if (isRunning) clock.clearTimeout(handle);
     isRunning = false;
     isDone = true;
-    options.signal?.removeEventListener("abort", onParentAbort);
+    options.signal?.removeEventListener("abort", handleParentAbort);
   };
   const start = (): void => {
     startedAt = clock.now();
@@ -96,7 +96,7 @@ export function pausableTimeoutSignal(ms: number, options: AsyncOptions): Pausab
 
   if (options.signal?.aborted) controller.abort(options.signal.reason);
   else {
-    options.signal?.addEventListener("abort", onParentAbort, { once: true });
+    options.signal?.addEventListener("abort", handleParentAbort, { once: true });
     start();
   }
   return {

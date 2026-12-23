@@ -65,7 +65,10 @@ const SPEC_INPUTS = {
   eftpos_au: ["eftpos-au", "EftposAustralia", true],
 } satisfies Record<CardBrand, SpecInput>;
 
-function buildSpec(brand: CardBrand, [libraryType, wireNetwork, luhn]: SpecInput): CardBrandSpec {
+function buildSpec(
+  brand: CardBrand,
+  [libraryType, wireNetwork, hasLuhnCheck]: SpecInput,
+): CardBrandSpec {
   const info = creditCardType.getTypeInfo(libraryType);
   return {
     brand,
@@ -74,7 +77,7 @@ function buildSpec(brand: CardBrand, [libraryType, wireNetwork, luhn]: SpecInput
     panLengths: info.lengths,
     cvcLength: info.code.size,
     gaps: info.gaps,
-    luhn,
+    luhn: hasLuhnCheck,
   };
 }
 

@@ -19,8 +19,8 @@ function raw(partial: Partial<RawCacConfig>): RawCacConfig {
   };
 }
 
-const required = (config: RawCacConfig, ctx: CacContext) =>
-  evaluateCac(compileCac(config), ctx).get("billing.address.city", "_is_required");
+const required = (config: RawCacConfig, context: CacContext) =>
+  evaluateCac(compileCac(config), context).get("billing.address.city", "_is_required");
 
 describe("compileCac", () => {
   it("splits keys on the last ._ and ignores checkout_sdk keys", () => {
@@ -85,11 +85,11 @@ describe("compileCac", () => {
 });
 
 describe("evaluateCac", () => {
-  const ctxA = { condition: { connector: "a" }, override_with_keys: ["on"], priority: 5 };
+  const contextA = { condition: { connector: "a" }, override_with_keys: ["on"], priority: 5 };
   const overrides = { on: { [REQUIRED]: true }, off: { [REQUIRED]: false } };
 
   it("matches strictly: an absent dimension never matches", () => {
-    const config = raw({ contexts: [ctxA], overrides });
+    const config = raw({ contexts: [contextA], overrides });
     expect(required(config, { connector: "a" })).toBe(true);
     expect(required(config, { connector: "b" })).toBe(false);
     expect(required(config, {})).toBe(false);

@@ -50,7 +50,7 @@ export function createStartGate({
   // A holder of one boolean gives the store isolated listeners that hear changes only.
   const busy = createHolder<boolean, boolean, "same">(
     check("click") !== undefined,
-    (state, next) => (state === next ? { refused: "same" } : { to: next }),
+    (isBusy, isNextBusy) => (isBusy === isNextBusy ? { refused: "same" } : { to: isNextBusy }),
     onError,
   );
   const update = (): void => {
@@ -69,8 +69,8 @@ export function createStartGate({
     busy: {
       getState: () => busy.get(),
       subscribe: (listener) =>
-        busy.subscribe((state, previous) => {
-          listener(state, previous);
+        busy.subscribe((isBusy, isPreviousBusy) => {
+          listener(isBusy, isPreviousBusy);
         }),
     },
   };

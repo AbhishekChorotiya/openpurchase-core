@@ -4,7 +4,7 @@
 import type { SessionTokenWallet } from "../../../api/readers/session-tokens/session-token-entry.js";
 import { toOpError } from "../../../api/failures/map-api-failure.js";
 import type { ConfirmResult } from "../../../public/payment-session.js";
-import { type ConfirmDeps } from "../../confirm/confirm.js";
+import type { ConfirmDependencies } from "../../confirm/confirm.js";
 import { safe } from "../../../telemetry/safe-string.js";
 import type { ReadableStore } from "../../state/snapshot-store.js";
 import type { StartKind, StartRefusal } from "../../state/start-gate.js";
@@ -69,22 +69,22 @@ export interface Wallets {
   dispose(): void;
 }
 
-export function createWallets(deps: {
-  readonly confirm: ConfirmDeps;
+export function createWallets(dependencies: {
+  readonly confirm: ConfirmDependencies;
   readonly sheets: WalletSheets;
   readonly publishableKey: string;
   // Set only by the production build (doc 19); anything else shows the wallets' test sheets.
   readonly walletEnvironment: "production" | "test";
 }): Wallets {
-  const { confirm, sheets } = deps;
+  const { confirm, sheets } = dependencies;
   const { snapshot, logger } = confirm;
   const slot: WalletTokensSlot = createWalletTokensSlot({ gateway: confirm.gateway, logger });
   const sheet = createSheetBuilder({
     confirm,
     slot,
     sheets,
-    publishableKey: deps.publishableKey,
-    walletEnvironment: deps.walletEnvironment,
+    publishableKey: dependencies.publishableKey,
+    walletEnvironment: dependencies.walletEnvironment,
   });
   const merchantSession = createMerchantSession({ confirm, sheets });
   const createOrder = createOrderRequest({ confirm, sheets });

@@ -1,5 +1,5 @@
 // Reads a payment's outcome with E5 alone, with no session: for the page the customer returns to.
-import { type ClientInfo } from "../../api/http/api-client.js";
+import type { ClientInfo } from "../../api/http/api-client.js";
 import { type CredentialInput, parseCredential } from "../../api/credential.js";
 import type { ClockPort } from "../../ports/clock.js";
 import type { DevicePort } from "../../ports/device.js";

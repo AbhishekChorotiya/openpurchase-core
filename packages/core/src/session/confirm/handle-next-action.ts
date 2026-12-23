@@ -6,14 +6,16 @@ import type { OpErrorCode } from "../../errors/codes.js";
 import { checkReturnUrl } from "../../lib/url-policy.js";
 import type { ConfirmResult } from "../../public/payment-session.js";
 import { safe } from "../../telemetry/safe-string.js";
-import type { ConfirmDeps } from "./confirm.js";
+import type { ConfirmDependencies } from "./confirm.js";
 import { type Flow, runFlow } from "./run-flow.js";
 import { failureResult, settleUpdate } from "./settle-update.js";
 import type { StartRefusal } from "../state/start-gate.js";
 import { toConfirmResult } from "./to-confirm-result.js";
 
-export async function runHandleNextAction(deps: ConfirmDeps): Promise<ConfirmResult> {
-  const { snapshot, gateway, messages, logger } = deps;
+export async function runHandleNextAction(
+  dependencies: ConfirmDependencies,
+): Promise<ConfirmResult> {
+  const { snapshot, gateway, messages, logger } = dependencies;
   const { payment } = snapshot.getState();
   // The URL the merchant's server set at confirm time. An unusable one is a value here, not a throw: it only takes
   // the redirect-mode return away, so a 3DS challenge or a plain redirect still runs.
@@ -27,12 +29,12 @@ export async function runHandleNextAction(deps: ConfirmDeps): Promise<ConfirmRes
   const returnUrl = checked?.ok === true ? payment.returnUrl : undefined;
 
   return runFlow(
-    deps,
+    dependencies,
     {
       kind: "confirm",
       payment,
       started: { "openpurchase.payment_method.type": safe("none"), trigger: "next_action" },
-      refused: (refusal) => refused(refusal, payment, messages, deps.lastConfirm.category),
+      refused: (refusal) => refused(refusal, payment, messages, dependencies.lastConfirm.category),
     },
     async (flow: Flow) => {
       // No force_sync: the stored status is what the merchant's confirm left.
@@ -54,13 +56,16 @@ export async function runHandleNextAction(deps: ConfirmDeps): Promise<ConfirmRes
       return settleUpdate(read.value, {
         actions: {
           gateway,
-          host: deps.host,
-          presenter: deps.presenter,
-          clock: deps.clock,
+          host: dependencies.host,
+          presenter: dependencies.presenter,
+          clock: dependencies.clock,
           logger,
-          engineSignal: deps.signal,
-          apiOrigin: deps.apiOrigin,
-          urlPolicy: { canUseLocalHttp: deps.canUseLocalHttp, sdkOrigin: deps.sdkOrigin },
+          engineSignal: dependencies.signal,
+          apiOrigin: dependencies.apiOrigin,
+          urlPolicy: {
+            canUseLocalHttp: dependencies.canUseLocalHttp,
+            sdkOrigin: dependencies.sdkOrigin,
+          },
         },
         flow,
         payment,

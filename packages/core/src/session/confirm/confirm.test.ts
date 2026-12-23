@@ -1,34 +1,33 @@
 // Tests for runConfirm: guards, the happy path, declines and the reconcile retry.
 import { describe, expect, it } from "vitest";
 
-import { type ApiFailure } from "../../api/failures/map-api-failure.js";
-import { type PaymentMethodList } from "../../api/readers/payment-method-list.js";
-import { type PaymentsGateway } from "../../api/gateway/payments.js";
-import { type PaymentUpdate } from "../../api/readers/payment.js";
+import type { ApiFailure } from "../../api/failures/map-api-failure.js";
+import type { PaymentMethodList } from "../../api/readers/payment-method-list.js";
+import type { PaymentsGateway } from "../../api/gateway/payments.js";
+import type { PaymentUpdate } from "../../api/readers/payment.js";
 import { SensitiveIntentPrefill } from "../../api/readers/intent-prefill.js";
 import { readSdkConfig } from "../../api/readers/sdk-config.js";
 // The recorded fixture is test data of the forms layer, not part of its public surface.
 import fixture from "../../field-config/superposition/sdk-config-card.fixtures.json" with { type: "json" };
 import type { PaymentSummary } from "../../domain/payment.js";
 import { IntegrationError } from "../../errors/integration-error.js";
-import { type OpError } from "../../errors/op-error.js";
+import type { OpError } from "../../errors/op-error.js";
 import { err, ok, type Result } from "../../lib/result.js";
-import { markSensitive, type Sensitive } from "../../lib/brand.js";
+import { markSensitive, type Sensitive, toSecureFieldRef } from "../../lib/brand.js";
 import type { ClockPort } from "../../ports/clock.js";
 import type { DevicePort } from "../../ports/device.js";
 import type { NextActionHost } from "../../ports/next-action-host.js";
 import type { SavedPaymentMethod } from "../../public/saved-payment-method.js";
 import type { Logger } from "../../telemetry/logger.js";
-import { type ConfirmDeps, runConfirm } from "./confirm.js";
+import { type ConfirmDependencies, runConfirm } from "./confirm.js";
 import { createFormsEngine } from "../form-bridge/forms-engine.js";
 import { createE2FieldConfig } from "../form-bridge/field-config-source.js";
-import {
-  type CollectRequest,
-  type FieldErrors,
-  type SecureInputProvider,
-  type CardParts,
+import type {
+  CollectRequest,
+  FieldErrors,
+  SecureInputProvider,
+  CardParts,
 } from "../../ports/secure-input.js";
-import { toSecureFieldRef } from "../../lib/brand.js";
 import type { SessionFlowEvent } from "../state/session-machine.js";
 import { fakeStartGate } from "../state/start-gate.fixtures.js";
 import type { ReadableStore } from "../state/snapshot-store.js";
@@ -201,7 +200,7 @@ const unusedHost: NextActionHost = {
   runAuthorize: () => Promise.reject(new Error("runAuthorize must not be called")),
 };
 
-function confirmDeps(options: {
+function confirmDependencies(options: {
   readonly gateway: PaymentsGateway;
   readonly secureInput: SecureInputProvider | undefined;
   readonly state?: SessionSnapshot["state"];
@@ -215,7 +214,7 @@ function confirmDeps(options: {
   readonly lastCategory?: string;
   // A wallet sheet is open (occupied) in the session.
   readonly isSheetOpen?: boolean;
-}): { deps: ConfirmDeps; events: SessionFlowEvent[]; logNames: string[] } {
+}): { dependencies: ConfirmDependencies; events: SessionFlowEvent[]; logNames: string[] } {
   const events: SessionFlowEvent[] = [];
   const { logger, names: logNames } = fakeLogger();
   const getList = (): PaymentMethodList | undefined =>
@@ -230,7 +229,7 @@ function confirmDeps(options: {
       intent: { hasMandate: false, hasMandatePayment: false, isGuest: false },
       ...options.list,
     };
-  const deps: ConfirmDeps = {
+  const dependencies: ConfirmDependencies = {
     snapshot: fakeSnapshot(
       options.state ?? "ready",
       options.payment ?? BASE_PAYMENT,
@@ -266,18 +265,18 @@ function confirmDeps(options: {
     signal: new AbortController().signal,
     // Not about enforcement.
   };
-  return { deps, events, logNames };
+  return { dependencies, events, logNames };
 }
 
 describe("runConfirm", () => {
   describe("guards", () => {
     it("throws flow_in_progress and sends no flow event when the session is busy", async () => {
-      const { deps, events } = confirmDeps({
+      const { dependencies, events } = confirmDependencies({
         gateway: uncalledGateway(),
         secureInput: fakeSecureInput(ok(CARD)),
         state: "busy",
       });
-      await expect(runConfirm(deps)).rejects.toMatchObject({
+      await expect(runConfirm(dependencies)).rejects.toMatchObject({
         name: "IntegrationError",
         code: "flow_in_progress",
       });
@@ -285,12 +284,12 @@ describe("runConfirm", () => {
     });
 
     it("throws session_destroyed and sends no flow event when the session was destroyed", async () => {
-      const { deps, events } = confirmDeps({
+      const { dependencies, events } = confirmDependencies({
         gateway: uncalledGateway(),
         secureInput: fakeSecureInput(ok(CARD)),
         state: "destroyed",
       });
-      await expect(runConfirm(deps)).rejects.toMatchObject({
+      await expect(runConfirm(dependencies)).rejects.toMatchObject({
         name: "IntegrationError",
         code: "session_destroyed",
       });
@@ -298,25 +297,25 @@ describe("runConfirm", () => {
     });
 
     it("returns expired without calling the gateway when the session already expired", async () => {
-      const { deps } = confirmDeps({
+      const { dependencies } = confirmDependencies({
         gateway: uncalledGateway(),
         secureInput: fakeSecureInput(ok(CARD)),
         state: "expired",
       });
-      const result = await runConfirm(deps);
+      const result = await runConfirm(dependencies);
       expect(result).toMatchObject({ status: "expired", payment: BASE_PAYMENT });
       expect(result.error?.code).toBe("session_expired");
     });
 
     it("returns the stored result again without calling the gateway when already completed", async () => {
       const completedPayment: PaymentSummary = { ...BASE_PAYMENT, status: "succeeded" };
-      const { deps } = confirmDeps({
+      const { dependencies } = confirmDependencies({
         gateway: uncalledGateway(),
         secureInput: fakeSecureInput(ok(CARD)),
         state: "completed",
         payment: completedPayment,
       });
-      const result = await runConfirm(deps);
+      const result = await runConfirm(dependencies);
       expect(result).toEqual({ status: "succeeded", payment: completedPayment });
     });
 
@@ -328,40 +327,48 @@ describe("runConfirm", () => {
       "answers a repeated confirm of a failed payment with $code after a $lastCategory confirm",
       async ({ lastCategory, code }) => {
         const failedPayment: PaymentSummary = { ...BASE_PAYMENT, status: "failed" };
-        const { deps } = confirmDeps({
+        const { dependencies } = confirmDependencies({
           gateway: uncalledGateway(),
           secureInput: fakeSecureInput(ok(CARD)),
           state: "completed",
           payment: failedPayment,
           ...(lastCategory !== undefined && { lastCategory }),
         });
-        const result = await runConfirm(deps);
+        const result = await runConfirm(dependencies);
         expect(result).toMatchObject({ status: "failed", error: { code } });
-        expect(deps.lastConfirm.category).toBe(lastCategory);
+        expect(dependencies.lastConfirm.category).toBe(lastCategory);
       },
     );
 
     it("remembers the category of a started confirm, and a refused one leaves it", async () => {
       const update: PaymentUpdate = { status: "succeeded", amount: 1000, currency: "usd" };
       const { gateway } = stubGateway({ confirmPayment: () => Promise.resolve(ok(update)) });
-      const { deps } = confirmDeps({ gateway, secureInput: fakeSecureInput(ok(CARD)) });
-      await runConfirm(deps);
-      expect(deps.lastConfirm.category).toBe("card");
-      const busy = confirmDeps({
+      const { dependencies } = confirmDependencies({
+        gateway,
+        secureInput: fakeSecureInput(ok(CARD)),
+      });
+      await runConfirm(dependencies);
+      expect(dependencies.lastConfirm.category).toBe("card");
+      const busy = confirmDependencies({
         gateway,
         secureInput: fakeSecureInput(ok(CARD)),
         state: "busy",
         lastCategory: "card",
       });
       await expect(
-        runConfirm(busy.deps, { paymentMethod: { category: "bank_redirect", type: "ideal" } }),
+        runConfirm(busy.dependencies, {
+          paymentMethod: { category: "bank_redirect", type: "ideal" },
+        }),
       ).rejects.toMatchObject({ code: "flow_in_progress" });
-      expect(busy.deps.lastConfirm.category).toBe("card");
+      expect(busy.dependencies.lastConfirm.category).toBe("card");
     });
 
     it("throws unknown_payment_method when no secureInput is mounted", async () => {
-      const { deps } = confirmDeps({ gateway: uncalledGateway(), secureInput: undefined });
-      await expect(runConfirm(deps)).rejects.toMatchObject({
+      const { dependencies } = confirmDependencies({
+        gateway: uncalledGateway(),
+        secureInput: undefined,
+      });
+      await expect(runConfirm(dependencies)).rejects.toMatchObject({
         name: "IntegrationError",
         code: "unknown_payment_method",
       });
@@ -386,22 +393,26 @@ describe("runConfirm", () => {
       } as const;
 
       it("throws flow_in_progress in a ready session", async () => {
-        const { deps, events } = confirmDeps(open);
-        await expect(runConfirm(deps)).rejects.toMatchObject({ code: "flow_in_progress" });
+        const { dependencies, events } = confirmDependencies(open);
+        await expect(runConfirm(dependencies)).rejects.toMatchObject({ code: "flow_in_progress" });
         expect(events).toEqual([]);
       });
 
       it("answers an ended session with its own result, not flow_in_progress", async () => {
         await expect(
-          runConfirm(confirmDeps({ ...open, state: "destroyed" }).deps),
+          runConfirm(confirmDependencies({ ...open, state: "destroyed" }).dependencies),
         ).rejects.toMatchObject({
           code: "session_destroyed",
         });
-        const expired = await runConfirm(confirmDeps({ ...open, state: "expired" }).deps);
+        const expired = await runConfirm(
+          confirmDependencies({ ...open, state: "expired" }).dependencies,
+        );
         expect(expired).toMatchObject({ status: "expired", payment: BASE_PAYMENT });
         const payment: PaymentSummary = { ...BASE_PAYMENT, status: "succeeded" };
         expect(
-          await runConfirm(confirmDeps({ ...open, state: "completed", payment }).deps),
+          await runConfirm(
+            confirmDependencies({ ...open, state: "completed", payment }).dependencies,
+          ),
         ).toEqual({
           status: "succeeded",
           payment,
@@ -410,45 +421,47 @@ describe("runConfirm", () => {
     });
 
     it("reports an open refresh as flow_in_progress before the destroyed state", async () => {
-      const { deps } = confirmDeps({
+      const { dependencies } = confirmDependencies({
         gateway: uncalledGateway(),
         secureInput: undefined,
         state: "destroyed",
         isRefreshing: true,
       });
-      await expect(runConfirm(deps)).rejects.toMatchObject({ code: "flow_in_progress" });
+      await expect(runConfirm(dependencies)).rejects.toMatchObject({ code: "flow_in_progress" });
     });
 
     it("returns expired before it validates the saved selection", async () => {
-      const { deps, events } = confirmDeps({
+      const { dependencies, events } = confirmDependencies({
         gateway: uncalledGateway(),
         secureInput: undefined,
         state: "expired",
       });
-      const result = await runConfirm(deps, unknownSelection);
+      const result = await runConfirm(dependencies, unknownSelection);
       expect(result).toMatchObject({ status: "expired", error: { code: "session_expired" } });
       expect(events).toEqual([]);
     });
 
     it("returns the completed result before it validates the saved selection", async () => {
       const completedPayment: PaymentSummary = { ...BASE_PAYMENT, status: "succeeded" };
-      const { deps } = confirmDeps({
+      const { dependencies } = confirmDependencies({
         gateway: uncalledGateway(),
         secureInput: undefined,
         state: "completed",
         payment: completedPayment,
       });
-      const result = await runConfirm(deps, unknownSelection);
+      const result = await runConfirm(dependencies, unknownSelection);
       expect(result).toEqual({ status: "succeeded", payment: completedPayment });
     });
 
     it("reports an expired saved card before a missing CVC element", async () => {
-      const { deps, events } = confirmDeps({
+      const { dependencies, events } = confirmDependencies({
         gateway: uncalledGateway(),
         secureInput: undefined,
         saved: [savedExpiredNoCvc],
       });
-      const result = await runConfirm(deps, { paymentMethod: { savedPaymentMethodId: "tok_1" } });
+      const result = await runConfirm(dependencies, {
+        paymentMethod: { savedPaymentMethodId: "tok_1" },
+      });
       expect(result).toMatchObject({
         status: "requires_payment_method",
         error: { code: "payment_method_unavailable" },
@@ -457,8 +470,11 @@ describe("runConfirm", () => {
     });
 
     it("throws the unknown-id message for a selection the snapshot lacks", async () => {
-      const { deps } = confirmDeps({ gateway: uncalledGateway(), secureInput: undefined });
-      await expect(runConfirm(deps, unknownSelection)).rejects.toThrow(
+      const { dependencies } = confirmDependencies({
+        gateway: uncalledGateway(),
+        secureInput: undefined,
+      });
+      await expect(runConfirm(dependencies, unknownSelection)).rejects.toThrow(
         "confirm(): no saved payment method has that id in this session.",
       );
     });
@@ -477,12 +493,15 @@ describe("runConfirm", () => {
 
     it("logs payment.confirm.failed at WARN with the error code and no completion", async () => {
       const { gateway } = stubGateway({ confirmPayment: () => Promise.resolve(err(failure)) });
-      const { deps } = confirmDeps({ gateway, secureInput: fakeSecureInput(ok(CARD)) });
+      const { dependencies } = confirmDependencies({
+        gateway,
+        secureInput: fakeSecureInput(ok(CARD)),
+      });
       const calls: { name: string; fields: unknown; level: unknown }[] = [];
-      const logged: ConfirmDeps = {
-        ...deps,
+      const logged: ConfirmDependencies = {
+        ...dependencies,
         logger: {
-          ...deps.logger,
+          ...dependencies.logger,
           log: (name, fields, level) => {
             calls.push({ name, fields, level });
           },
@@ -512,13 +531,13 @@ describe("runConfirm", () => {
       };
       const { gateway } = stubGateway({ confirmPayment: () => Promise.resolve(err(expired)) });
       const terminal: PaymentSummary = { ...BASE_PAYMENT, status: "succeeded" };
-      const { deps, events } = confirmDeps({
+      const { dependencies, events } = confirmDependencies({
         gateway,
         secureInput: fakeSecureInput(ok(CARD)),
         payment: terminal,
       });
 
-      const result = await runConfirm(deps);
+      const result = await runConfirm(dependencies);
 
       expect(result.status).toBe("expired");
       expect(events).toEqual([{ type: "flow.start" }, { type: "flow.end", ended: terminal }]);
@@ -529,8 +548,11 @@ describe("runConfirm", () => {
         confirmPayment: () => Promise.resolve(err({ kind: "reconcile", backendCode: "IR_14" })),
         retrievePayment: () => Promise.resolve(err({ kind: "reconcile", backendCode: "IR_14" })),
       });
-      const { deps } = confirmDeps({ gateway, secureInput: fakeSecureInput(ok(CARD)) });
-      const result = await runConfirm(deps);
+      const { dependencies } = confirmDependencies({
+        gateway,
+        secureInput: fakeSecureInput(ok(CARD)),
+      });
+      const result = await runConfirm(dependencies);
       expect(result).toMatchObject({
         status: "unknown",
         error: { code: "payment_outcome_unknown" },
@@ -544,9 +566,12 @@ describe("runConfirm", () => {
       const { gateway, confirmCalls } = stubGateway({
         confirmPayment: () => Promise.resolve(ok(update)),
       });
-      const { deps } = confirmDeps({ gateway, secureInput: fakeSecureInput(ok(CARD)) });
+      const { dependencies } = confirmDependencies({
+        gateway,
+        secureInput: fakeSecureInput(ok(CARD)),
+      });
 
-      await runConfirm(deps, { returnUrl: "https://merchant.test/custom-return" });
+      await runConfirm(dependencies, { returnUrl: "https://merchant.test/custom-return" });
 
       expect(confirmCalls).toEqual([
         {
@@ -577,9 +602,12 @@ describe("runConfirm", () => {
       const { gateway, confirmCalls } = stubGateway({
         confirmPayment: () => Promise.resolve(ok(update)),
       });
-      const { deps } = confirmDeps({ gateway, secureInput: fakeSecureInput(ok(CARD)) });
+      const { dependencies } = confirmDependencies({
+        gateway,
+        secureInput: fakeSecureInput(ok(CARD)),
+      });
 
-      await runConfirm(deps);
+      await runConfirm(dependencies);
 
       expect(confirmCalls[0]?.returnUrl).toBe(BASE_PAYMENT.returnUrl);
     });
@@ -587,9 +615,12 @@ describe("runConfirm", () => {
     it("maps a succeeded status to succeeded", async () => {
       const update: PaymentUpdate = { status: "succeeded", amount: 1000, currency: "usd" };
       const { gateway } = stubGateway({ confirmPayment: () => Promise.resolve(ok(update)) });
-      const { deps } = confirmDeps({ gateway, secureInput: fakeSecureInput(ok(CARD)) });
+      const { dependencies } = confirmDependencies({
+        gateway,
+        secureInput: fakeSecureInput(ok(CARD)),
+      });
 
-      const result = await runConfirm(deps);
+      const result = await runConfirm(dependencies);
 
       expect(result).toEqual({
         status: "succeeded",
@@ -600,9 +631,12 @@ describe("runConfirm", () => {
     it("maps a requires_capture status to requires_capture", async () => {
       const update: PaymentUpdate = { status: "requires_capture", amount: 1000, currency: "usd" };
       const { gateway } = stubGateway({ confirmPayment: () => Promise.resolve(ok(update)) });
-      const { deps } = confirmDeps({ gateway, secureInput: fakeSecureInput(ok(CARD)) });
+      const { dependencies } = confirmDependencies({
+        gateway,
+        secureInput: fakeSecureInput(ok(CARD)),
+      });
 
-      const result = await runConfirm(deps);
+      const result = await runConfirm(dependencies);
 
       expect(result).toMatchObject({ status: "requires_capture" });
       expect(result.error).toBeUndefined();
@@ -611,9 +645,12 @@ describe("runConfirm", () => {
     it("maps a processing status to processing", async () => {
       const update: PaymentUpdate = { status: "processing", amount: 1000, currency: "usd" };
       const { gateway } = stubGateway({ confirmPayment: () => Promise.resolve(ok(update)) });
-      const { deps } = confirmDeps({ gateway, secureInput: fakeSecureInput(ok(CARD)) });
+      const { dependencies } = confirmDependencies({
+        gateway,
+        secureInput: fakeSecureInput(ok(CARD)),
+      });
 
-      const result = await runConfirm(deps);
+      const result = await runConfirm(dependencies);
 
       expect(result).toMatchObject({ status: "processing" });
       expect(result.error).toBeUndefined();
@@ -622,12 +659,12 @@ describe("runConfirm", () => {
     it("sends flow.start then flow.end, and logs the confirm start and completion", async () => {
       const update: PaymentUpdate = { status: "succeeded", amount: 1000, currency: "usd" };
       const { gateway } = stubGateway({ confirmPayment: () => Promise.resolve(ok(update)) });
-      const { deps, events, logNames } = confirmDeps({
+      const { dependencies, events, logNames } = confirmDependencies({
         gateway,
         secureInput: fakeSecureInput(ok(CARD)),
       });
 
-      await runConfirm(deps);
+      await runConfirm(dependencies);
 
       expect(events).toEqual([
         { type: "flow.start" },
@@ -648,12 +685,12 @@ describe("runConfirm", () => {
         message: "msg:card_number_incomplete",
         isRetryable: false,
       };
-      const { deps, events } = confirmDeps({
+      const { dependencies, events } = confirmDependencies({
         gateway: uncalledGateway(),
         secureInput: fakeSecureInput(err(collectError)),
       });
 
-      const result = await runConfirm(deps);
+      const result = await runConfirm(dependencies);
 
       expect(result).toEqual({
         status: "requires_payment_method",
@@ -666,13 +703,13 @@ describe("runConfirm", () => {
     it("records the chosen category once the request is sent", async () => {
       const update: PaymentUpdate = { status: "succeeded", amount: 1000, currency: "usd" };
       const { gateway } = stubGateway({ confirmPayment: () => Promise.resolve(ok(update)) });
-      const { deps } = confirmDeps({
+      const { dependencies } = confirmDependencies({
         gateway,
         secureInput: fakeSecureInput(ok(CARD)),
         lastCategory: "bank_redirect",
       });
-      await runConfirm(deps);
-      expect(deps.lastConfirm.category).toBe("card");
+      await runConfirm(dependencies);
+      expect(dependencies.lastConfirm.category).toBe("card");
     });
 
     it("leaves the previous category when the confirm stops before the request is sent", async () => {
@@ -682,13 +719,13 @@ describe("runConfirm", () => {
         message: "msg:card_number_incomplete",
         isRetryable: false,
       };
-      const { deps } = confirmDeps({
+      const { dependencies } = confirmDependencies({
         gateway: uncalledGateway(),
         secureInput: fakeSecureInput(err(collectError)),
         lastCategory: "bank_redirect",
       });
-      await runConfirm(deps);
-      expect(deps.lastConfirm.category).toBe("bank_redirect");
+      await runConfirm(dependencies);
+      expect(dependencies.lastConfirm.category).toBe("bank_redirect");
     });
   });
 
@@ -702,9 +739,12 @@ describe("runConfirm", () => {
         declineMessage: "Your card was declined.",
       };
       const { gateway } = stubGateway({ confirmPayment: () => Promise.resolve(ok(update)) });
-      const { deps } = confirmDeps({ gateway, secureInput: fakeSecureInput(ok(CARD)) });
+      const { dependencies } = confirmDependencies({
+        gateway,
+        secureInput: fakeSecureInput(ok(CARD)),
+      });
 
-      const result = await runConfirm(deps);
+      const result = await runConfirm(dependencies);
 
       expect(result).toMatchObject({
         status: "failed",
@@ -735,14 +775,14 @@ describe("runConfirm", () => {
 
     it("maps a failed bank redirect to payment_failed, keeping the decline code and text", async () => {
       const { gateway } = stubGateway({ confirmPayment: () => Promise.resolve(ok(failed)) });
-      const { deps } = confirmDeps({
+      const { dependencies } = confirmDependencies({
         gateway,
         secureInput: undefined,
         methods: [ideal],
         list: { paymentMethods: [ideal] },
       });
 
-      const result = await runConfirm(deps, {
+      const result = await runConfirm(dependencies, {
         paymentMethod: { category: "bank_redirect", type: "ideal" },
       });
 
@@ -766,9 +806,12 @@ describe("runConfirm", () => {
         currency: "usd",
       };
       const { gateway } = stubGateway({ confirmPayment: () => Promise.resolve(ok(update)) });
-      const { deps } = confirmDeps({ gateway, secureInput: fakeSecureInput(ok(CARD)) });
+      const { dependencies } = confirmDependencies({
+        gateway,
+        secureInput: fakeSecureInput(ok(CARD)),
+      });
 
-      const result = await runConfirm(deps);
+      const result = await runConfirm(dependencies);
 
       expect(result).toMatchObject({
         status: "failed",
@@ -791,9 +834,12 @@ describe("runConfirm", () => {
       const { gateway, retrieveCalls } = stubGateway({
         confirmPayment: () => Promise.resolve(err(failure)),
       });
-      const { deps } = confirmDeps({ gateway, secureInput: fakeSecureInput(ok(CARD)) });
+      const { dependencies } = confirmDependencies({
+        gateway,
+        secureInput: fakeSecureInput(ok(CARD)),
+      });
 
-      const result = await runConfirm(deps);
+      const result = await runConfirm(dependencies);
 
       expect(result).toEqual({ status: "failed", payment: BASE_PAYMENT, error: failure.error });
       expect(retrieveCalls).toEqual([]);
@@ -810,9 +856,12 @@ describe("runConfirm", () => {
         },
       };
       const { gateway } = stubGateway({ confirmPayment: () => Promise.resolve(err(failure)) });
-      const { deps, events } = confirmDeps({ gateway, secureInput: fakeSecureInput(ok(CARD)) });
+      const { dependencies, events } = confirmDependencies({
+        gateway,
+        secureInput: fakeSecureInput(ok(CARD)),
+      });
 
-      const result = await runConfirm(deps);
+      const result = await runConfirm(dependencies);
 
       expect(result).toEqual({ status: "expired", payment: BASE_PAYMENT, error: failure.error });
       expect(events).toEqual([{ type: "flow.start" }, { type: "flow.expired" }]);
@@ -822,9 +871,12 @@ describe("runConfirm", () => {
       const integrationError = new IntegrationError("invalid_credential", "boom");
       const failure: ApiFailure = { kind: "integration", error: integrationError };
       const { gateway } = stubGateway({ confirmPayment: () => Promise.resolve(err(failure)) });
-      const { deps, events } = confirmDeps({ gateway, secureInput: fakeSecureInput(ok(CARD)) });
+      const { dependencies, events } = confirmDependencies({
+        gateway,
+        secureInput: fakeSecureInput(ok(CARD)),
+      });
 
-      await expect(runConfirm(deps)).rejects.toBe(integrationError);
+      await expect(runConfirm(dependencies)).rejects.toBe(integrationError);
 
       expect(events).toEqual([{ type: "flow.start" }, { type: "flow.end", ended: BASE_PAYMENT }]);
     });
@@ -846,9 +898,12 @@ describe("runConfirm", () => {
         confirmPayment: () => Promise.resolve(err(retryableFailure)),
         retrievePayment: () => Promise.resolve(ok(update)),
       });
-      const { deps } = confirmDeps({ gateway, secureInput: fakeSecureInput(ok(CARD)) });
+      const { dependencies } = confirmDependencies({
+        gateway,
+        secureInput: fakeSecureInput(ok(CARD)),
+      });
 
-      const result = await runConfirm(deps);
+      const result = await runConfirm(dependencies);
 
       expect(confirmCalls).toHaveLength(1);
       expect(retrieveCalls).toEqual([{ forceSync: true }]);
@@ -862,9 +917,12 @@ describe("runConfirm", () => {
         confirmPayment: () => Promise.resolve(err(reconcileFailure)),
         retrievePayment: () => Promise.resolve(ok(update)),
       });
-      const { deps } = confirmDeps({ gateway, secureInput: fakeSecureInput(ok(CARD)) });
+      const { dependencies } = confirmDependencies({
+        gateway,
+        secureInput: fakeSecureInput(ok(CARD)),
+      });
 
-      const result = await runConfirm(deps);
+      const result = await runConfirm(dependencies);
 
       expect(confirmCalls).toHaveLength(1);
       expect(retrieveCalls).toEqual([{ forceSync: true }]);
@@ -882,9 +940,12 @@ describe("runConfirm", () => {
           return Promise.resolve(attempts < 2 ? err(openFailure) : ok(retrieved));
         },
       });
-      const { deps } = confirmDeps({ gateway, secureInput: fakeSecureInput(ok(CARD)) });
+      const { dependencies } = confirmDependencies({
+        gateway,
+        secureInput: fakeSecureInput(ok(CARD)),
+      });
 
-      const result = await runConfirm(deps);
+      const result = await runConfirm(dependencies);
 
       expect(confirmCalls).toHaveLength(1);
       expect(retrieveCalls).toHaveLength(2);
@@ -897,9 +958,12 @@ describe("runConfirm", () => {
         confirmPayment: () => Promise.resolve(err(openFailure)),
         retrievePayment: () => Promise.resolve(err(openFailure)),
       });
-      const { deps } = confirmDeps({ gateway, secureInput: fakeSecureInput(ok(CARD)) });
+      const { dependencies } = confirmDependencies({
+        gateway,
+        secureInput: fakeSecureInput(ok(CARD)),
+      });
 
-      const result = await runConfirm(deps);
+      const result = await runConfirm(dependencies);
 
       expect(confirmCalls).toHaveLength(1);
       // RECONCILE_BACKOFF.maxAttempts.
@@ -942,10 +1006,13 @@ describe("runConfirm", () => {
       });
       const destroy = new AbortController();
       const timers = manualTimers();
-      const { deps } = confirmDeps({ gateway, secureInput: fakeSecureInput(ok(CARD)) });
+      const { dependencies } = confirmDependencies({
+        gateway,
+        secureInput: fakeSecureInput(ok(CARD)),
+      });
       const state = { isSettled: false };
       const result = runConfirm({
-        ...deps,
+        ...dependencies,
         clock: timers.clock,
         signal: destroy.signal,
       });
@@ -1011,8 +1078,11 @@ describe("runConfirm", () => {
       });
       const destroy = new AbortController();
       const timers = manualTimers();
-      const { deps } = confirmDeps({ gateway, secureInput: fakeSecureInput(ok(CARD)) });
-      const result = runConfirm({ ...deps, clock: timers.clock, signal: destroy.signal });
+      const { dependencies } = confirmDependencies({
+        gateway,
+        secureInput: fakeSecureInput(ok(CARD)),
+      });
+      const result = runConfirm({ ...dependencies, clock: timers.clock, signal: destroy.signal });
       return {
         result,
         destroy,
@@ -1076,7 +1146,7 @@ describe("runConfirm", () => {
     it("asks for the three card parts and the optional name, under one flow id", async () => {
       const { provider, requests } = recordingInput(ok(CARD));
       const { gateway } = succeeded();
-      await runConfirm(confirmDeps({ gateway, secureInput: provider }).deps);
+      await runConfirm(confirmDependencies({ gateway, secureInput: provider }).dependencies);
       expect(requests).toEqual([
         {
           flowId: "flow-1",
@@ -1098,7 +1168,7 @@ describe("runConfirm", () => {
         ),
       );
       const { gateway, confirmCalls } = succeeded();
-      await runConfirm(confirmDeps({ gateway, secureInput: provider }).deps);
+      await runConfirm(confirmDependencies({ gateway, secureInput: provider }).dependencies);
       expect(confirmCalls[0]?.method).toMatchObject({
         kind: "newCard",
         card: { holderName: "Jane Doe" },
@@ -1111,9 +1181,12 @@ describe("runConfirm", () => {
         { field: "cardCvc", code: "cvc_incomplete" },
       ];
       const { provider } = recordingInput(err(errors));
-      const { deps, events } = confirmDeps({ gateway: uncalledGateway(), secureInput: provider });
+      const { dependencies, events } = confirmDependencies({
+        gateway: uncalledGateway(),
+        secureInput: provider,
+      });
 
-      const result = await runConfirm(deps);
+      const result = await runConfirm(dependencies);
 
       expect(result).toEqual({
         status: "requires_payment_method",
@@ -1133,8 +1206,11 @@ describe("runConfirm", () => {
       const { provider } = recordingInput(
         err([{ field: "cardholderName", code: "field_required" }]),
       );
-      const { deps } = confirmDeps({ gateway: uncalledGateway(), secureInput: provider });
-      const result = await runConfirm({ ...deps, formMessages: (code) => `form:${code}` });
+      const { dependencies } = confirmDependencies({
+        gateway: uncalledGateway(),
+        secureInput: provider,
+      });
+      const result = await runConfirm({ ...dependencies, formMessages: (code) => `form:${code}` });
       expect(result.error).toMatchObject({
         code: "field_required",
         message: "msg:field_required",
@@ -1145,7 +1221,7 @@ describe("runConfirm", () => {
     it("returns an internal_error value when the provider omitted a required part", async () => {
       const { provider } = recordingInput(ok(markSensitive<CardParts>({ cardCvc: "123" })));
       const result = await runConfirm(
-        confirmDeps({ gateway: uncalledGateway(), secureInput: provider }).deps,
+        confirmDependencies({ gateway: uncalledGateway(), secureInput: provider }).dependencies,
       );
       expect(result.error?.code).toBe("internal_error");
     });
@@ -1153,20 +1229,23 @@ describe("runConfirm", () => {
     it("rethrows what the provider throws and still ends the flow", async () => {
       const missing = new IntegrationError("required_field_missing", "mount the rest");
       const provider: SecureInputProvider = { collect: () => Promise.reject(missing) };
-      const { deps, events } = confirmDeps({ gateway: uncalledGateway(), secureInput: provider });
-      await expect(runConfirm(deps)).rejects.toBe(missing);
+      const { dependencies, events } = confirmDependencies({
+        gateway: uncalledGateway(),
+        secureInput: provider,
+      });
+      await expect(runConfirm(dependencies)).rejects.toBe(missing);
       expect(events).toEqual([{ type: "flow.start" }, { type: "flow.end", ended: BASE_PAYMENT }]);
     });
   });
 
   describe("refresh in progress", () => {
     it("throws flow_in_progress and sends no flow event", async () => {
-      const { deps, events } = confirmDeps({
+      const { dependencies, events } = confirmDependencies({
         gateway: uncalledGateway(),
         secureInput: fakeSecureInput(ok(CARD)),
         isRefreshing: true,
       });
-      await expect(runConfirm(deps)).rejects.toMatchObject({ code: "flow_in_progress" });
+      await expect(runConfirm(dependencies)).rejects.toMatchObject({ code: "flow_in_progress" });
       expect(events).toEqual([]);
     });
   });
@@ -1196,19 +1275,21 @@ describe("runConfirm", () => {
       });
 
     it("throws unknown_payment_method for an id the snapshot lacks, before flow.start", async () => {
-      const { deps, events } = confirmDeps({
+      const { dependencies, events } = confirmDependencies({
         gateway: uncalledGateway(),
         secureInput: fakeSecureInput(ok(cvcParts)),
         saved: [savedCard()],
       });
       await expect(
-        runConfirm(deps, { paymentMethod: { savedPaymentMethodId: "gone", cvc: cvcField } }),
+        runConfirm(dependencies, {
+          paymentMethod: { savedPaymentMethodId: "gone", cvc: cvcField },
+        }),
       ).rejects.toMatchObject({ name: "IntegrationError", code: "unknown_payment_method" });
       expect(events).toEqual([]);
     });
 
     it("returns requires_payment_method + payment_method_unavailable for an expired card", async () => {
-      const { deps, events } = confirmDeps({
+      const { dependencies, events } = confirmDependencies({
         gateway: uncalledGateway(),
         secureInput: fakeSecureInput(ok(cvcParts)),
         saved: [
@@ -1217,7 +1298,7 @@ describe("runConfirm", () => {
           }),
         ],
       });
-      const result = await runConfirm(deps, { paymentMethod: select });
+      const result = await runConfirm(dependencies, { paymentMethod: select });
       expect(result).toMatchObject({
         status: "requires_payment_method",
         payment: BASE_PAYMENT,
@@ -1227,13 +1308,13 @@ describe("runConfirm", () => {
     });
 
     it("throws required_field_missing when the card needs a CVC and no element was passed", async () => {
-      const { deps } = confirmDeps({
+      const { dependencies } = confirmDependencies({
         gateway: uncalledGateway(),
         secureInput: fakeSecureInput(ok(cvcParts)),
         saved: [savedCard()],
       });
       await expect(
-        runConfirm(deps, { paymentMethod: { savedPaymentMethodId: "tok_1" } }),
+        runConfirm(dependencies, { paymentMethod: { savedPaymentMethodId: "tok_1" } }),
       ).rejects.toMatchObject({ name: "IntegrationError", code: "required_field_missing" });
     });
 
@@ -1246,14 +1327,14 @@ describe("runConfirm", () => {
         },
       };
       const { gateway, confirmCalls } = succeeded();
-      const { deps } = confirmDeps({
+      const { dependencies } = confirmDependencies({
         gateway,
         secureInput,
         saved: [savedCard()],
         list: { savedFunding: new Map([["tok_1", "debit"]]) },
       });
 
-      const result = await runConfirm(deps, { paymentMethod: select });
+      const result = await runConfirm(dependencies, { paymentMethod: select });
 
       expect(requests).toEqual([
         { flowId: "flow-1", required: ["cardCvc"], optional: [], bindings: { cardCvc: cvcField } },
@@ -1270,12 +1351,12 @@ describe("runConfirm", () => {
     it.each([["cvc_required" as const], ["cvc_incomplete" as const], ["cvc_invalid" as const]])(
       "returns %s on the cardCvc field without calling the gateway",
       async (code) => {
-        const { deps, events } = confirmDeps({
+        const { dependencies, events } = confirmDependencies({
           gateway: uncalledGateway(),
           secureInput: fakeSecureInput(err([{ field: "cardCvc", code }])),
           saved: [savedCard()],
         });
-        const result = await runConfirm(deps, { paymentMethod: select });
+        const result = await runConfirm(dependencies, { paymentMethod: select });
         expect(result).toMatchObject({
           status: "requires_payment_method",
           error: { type: "validation_error", code, field: "cardCvc" },
@@ -1289,13 +1370,13 @@ describe("runConfirm", () => {
         collect: () => Promise.reject(new Error("collect must not be called")),
       };
       const { gateway, confirmCalls } = succeeded();
-      const { deps } = confirmDeps({
+      const { dependencies } = confirmDependencies({
         gateway,
         secureInput,
         saved: [savedCard({ requiresCvc: false })],
       });
 
-      await runConfirm(deps, { paymentMethod: select });
+      await runConfirm(dependencies, { paymentMethod: select });
 
       expect(confirmCalls[0]?.method).toEqual({
         kind: "savedCard",
@@ -1307,19 +1388,19 @@ describe("runConfirm", () => {
 
     it("needs no mounted element at all for a card that needs no CVC", async () => {
       const { gateway } = succeeded();
-      const { deps } = confirmDeps({
+      const { dependencies } = confirmDependencies({
         gateway,
         secureInput: undefined,
         saved: [savedCard({ requiresCvc: false })],
       });
       await expect(
-        runConfirm(deps, { paymentMethod: { savedPaymentMethodId: "tok_1" } }),
+        runConfirm(dependencies, { paymentMethod: { savedPaymentMethodId: "tok_1" } }),
       ).resolves.toMatchObject({ status: "succeeded" });
     });
 
     it("passes the list's intent and the card's save support to the gateway", async () => {
       const { gateway, confirmCalls } = succeeded();
-      const { deps } = confirmDeps({
+      const { dependencies } = confirmDependencies({
         gateway,
         secureInput: fakeSecureInput(ok(cvcParts)),
         saved: [savedCard()],
@@ -1330,7 +1411,7 @@ describe("runConfirm", () => {
           ],
         },
       });
-      await runConfirm(deps, { paymentMethod: select });
+      await runConfirm(dependencies, { paymentMethod: select });
       expect(confirmCalls[0]).toMatchObject({
         intent: { hasMandate: true, hasMandatePayment: true, isGuest: true },
         saveConsent: { isChecked: false, saveSupport: "yes" },
@@ -1363,13 +1444,13 @@ describe("runConfirm", () => {
 
     it("confirms a listed method without any secure input and sends its row", async () => {
       const { gateway, confirmCalls } = succeeded();
-      const { deps, logNames } = confirmDeps({
+      const { dependencies, logNames } = confirmDependencies({
         gateway,
         secureInput: undefined,
         methods: listed,
         list: { paymentMethods: listed },
       });
-      await expect(runConfirm(deps, { paymentMethod: ideal })).resolves.toMatchObject({
+      await expect(runConfirm(dependencies, { paymentMethod: ideal })).resolves.toMatchObject({
         status: "succeeded",
       });
       expect(confirmCalls[0]?.method).toMatchObject({ kind: "method", row: { type: "ideal" } });
@@ -1379,12 +1460,16 @@ describe("runConfirm", () => {
     it("logs the selected public type, not the card", async () => {
       const { gateway } = succeeded();
       const calls: { name: string; fields: unknown }[] = [];
-      const { deps } = confirmDeps({ gateway, secureInput: undefined, methods: listed });
+      const { dependencies } = confirmDependencies({
+        gateway,
+        secureInput: undefined,
+        methods: listed,
+      });
       await runConfirm(
         {
-          ...deps,
+          ...dependencies,
           logger: {
-            ...deps.logger,
+            ...dependencies.logger,
             log: (name, fields) => {
               calls.push({ name, fields });
             },
@@ -1400,19 +1485,22 @@ describe("runConfirm", () => {
 
     it("reads the card as the same method whether it is explicit or implied", async () => {
       const { gateway, confirmCalls } = succeeded();
-      const { deps } = confirmDeps({ gateway, secureInput: fakeSecureInput(ok(CARD)) });
-      await runConfirm(deps, { paymentMethod: { category: "card", type: "card" } });
+      const { dependencies } = confirmDependencies({
+        gateway,
+        secureInput: fakeSecureInput(ok(CARD)),
+      });
+      await runConfirm(dependencies, { paymentMethod: { category: "card", type: "card" } });
       expect(confirmCalls[0]?.method.kind).toBe("newCard");
     });
 
     it("throws return_url_required before the flow starts when no return url exists", async () => {
-      const { deps, events } = confirmDeps({
+      const { dependencies, events } = confirmDependencies({
         gateway: uncalledGateway(),
         secureInput: undefined,
         methods: listed,
         payment: noReturnUrl,
       });
-      await expect(runConfirm(deps, { paymentMethod: ideal })).rejects.toMatchObject({
+      await expect(runConfirm(dependencies, { paymentMethod: ideal })).rejects.toMatchObject({
         name: "IntegrationError",
         code: "return_url_required",
       });
@@ -1421,13 +1509,13 @@ describe("runConfirm", () => {
 
     it("takes the return url of the call when the payment has none", async () => {
       const { gateway, confirmCalls } = succeeded();
-      const { deps } = confirmDeps({
+      const { dependencies } = confirmDependencies({
         gateway,
         secureInput: undefined,
         methods: listed,
         payment: noReturnUrl,
       });
-      await runConfirm(deps, {
+      await runConfirm(dependencies, {
         paymentMethod: ideal,
         returnUrl: "https://merchant.test/back",
       });
@@ -1436,12 +1524,12 @@ describe("runConfirm", () => {
 
     it("keeps a card without a return url as it was", async () => {
       const { gateway } = succeeded();
-      const { deps } = confirmDeps({
+      const { dependencies } = confirmDependencies({
         gateway,
         secureInput: fakeSecureInput(ok(CARD)),
         payment: noReturnUrl,
       });
-      await expect(runConfirm(deps)).resolves.toMatchObject({ status: "succeeded" });
+      await expect(runConfirm(dependencies)).resolves.toMatchObject({ status: "succeeded" });
     });
 
     it("throws unknown_payment_method for a pair the registry does not hold", async () => {
@@ -1453,12 +1541,12 @@ describe("runConfirm", () => {
         { category: "card", type: "credit" },
         { category: "card", type: "debit" },
       ]) {
-        const { deps, events } = confirmDeps({
+        const { dependencies, events } = confirmDependencies({
           gateway: uncalledGateway(),
           secureInput: undefined,
           methods: listed,
         });
-        await expect(runConfirm(deps, { paymentMethod })).rejects.toMatchObject({
+        await expect(runConfirm(dependencies, { paymentMethod })).rejects.toMatchObject({
           code: "unknown_payment_method",
         });
         expect(events).toEqual([]);
@@ -1466,12 +1554,12 @@ describe("runConfirm", () => {
     });
 
     it("answers payment_method_unavailable, with no request, for a method the list no longer holds", async () => {
-      const { deps, events, logNames } = confirmDeps({
+      const { dependencies, events, logNames } = confirmDependencies({
         gateway: uncalledGateway(),
         secureInput: undefined,
         methods: [listed[1]],
       });
-      const result = await runConfirm(deps, { paymentMethod: ideal });
+      const result = await runConfirm(dependencies, { paymentMethod: ideal });
       expect(result).toMatchObject({
         status: "requires_payment_method",
         error: { code: "payment_method_unavailable" },
@@ -1488,12 +1576,14 @@ describe("runConfirm", () => {
         isDefault: false,
         requiresCvc: false,
       };
-      const { deps, logNames } = confirmDeps({
+      const { dependencies, logNames } = confirmDependencies({
         gateway: uncalledGateway(),
         secureInput: undefined,
         saved: [expired],
       });
-      const result = await runConfirm(deps, { paymentMethod: { savedPaymentMethodId: "tok_1" } });
+      const result = await runConfirm(dependencies, {
+        paymentMethod: { savedPaymentMethodId: "tok_1" },
+      });
       expect(result.error?.code).toBe("payment_method_unavailable");
       expect(logNames).toContain("payment.confirm.selection_stale");
     });
@@ -1502,13 +1592,13 @@ describe("runConfirm", () => {
       const compiled: { paymentMethod: string; category: string }[] = [];
       const config = readSdkConfig(fixture, () => undefined);
       if (config === undefined) throw new Error("the recorded config must parse");
-      const { deps, events } = confirmDeps({
+      const { dependencies, events } = confirmDependencies({
         gateway: uncalledGateway(),
         secureInput: undefined,
         methods: listed,
         list: { paymentMethods: listed },
       });
-      const getList = (): PaymentMethodList | undefined => deps.getList();
+      const getList = (): PaymentMethodList | undefined => dependencies.getList();
       const forms = createFormsEngine({
         fieldConfig: createE2FieldConfig({
           slot: { whenSettled: () => Promise.resolve({ status: "ready", config }) },
@@ -1545,9 +1635,9 @@ describe("runConfirm", () => {
         }),
         getList,
         clock: fakeClock(),
-        logger: deps.logger,
+        logger: dependencies.logger,
       });
-      const result = await runConfirm({ ...deps, forms }, { paymentMethod: ideal });
+      const result = await runConfirm({ ...dependencies, forms }, { paymentMethod: ideal });
       expect(compiled).toEqual([{ paymentMethod: "ideal", category: "bank_redirect" }]);
       expect(result).toMatchObject({
         status: "requires_payment_method",
@@ -1558,13 +1648,13 @@ describe("runConfirm", () => {
 
     it("passes the tick of the selected method with that method's save support", async () => {
       const { gateway, confirmCalls } = succeeded();
-      const { deps } = confirmDeps({
+      const { dependencies } = confirmDependencies({
         gateway,
         secureInput: undefined,
         methods: listed,
         list: { paymentMethods: listed },
       });
-      await runConfirm(deps, { paymentMethod: ideal, saveConsent: { isChecked: true } });
+      await runConfirm(dependencies, { paymentMethod: ideal, saveConsent: { isChecked: true } });
       expect(confirmCalls[0]?.saveConsent).toEqual({ isChecked: true, saveSupport: "no" });
     });
   });

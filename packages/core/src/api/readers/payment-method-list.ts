@@ -2,12 +2,12 @@
 import * as z from "zod/mini";
 
 import type { SavedPaymentMethod } from "../../public/saved-payment-method.js";
-import {
-  type AvailablePaymentMethod,
-  type ListedMethod,
-  type PaymentExperience,
-  type PaymentKind,
-  type PaymentSummary,
+import type {
+  AvailablePaymentMethod,
+  ListedMethod,
+  PaymentExperience,
+  PaymentKind,
+  PaymentSummary,
 } from "../../domain/payment.js";
 import { typedKeys } from "../../lib/narrow.js";
 import { PAYMENT_STATUSES } from "../../domain/payment-status.js";

@@ -3,7 +3,7 @@
 import { type ApiFailure, toOpError } from "../../api/failures/map-api-failure.js";
 import type { OpError } from "../../errors/op-error.js";
 import type { SessionState } from "../../public/payment-session.js";
-import { type Logger } from "../../telemetry/logger.js";
+import type { Logger } from "../../telemetry/logger.js";
 import { safe } from "../../telemetry/safe-string.js";
 import { failureToOpError } from "../../api/failures/failure-outcome.js";
 import { messagesEn } from "../gateway/create-gateway.js";

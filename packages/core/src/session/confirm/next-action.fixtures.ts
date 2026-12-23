@@ -1,13 +1,13 @@
 // Test harness for the next-action flows: runConfirm with a manual clock, scripted fake host, gateway and presenter.
 import { type ApiFailure, toOpError } from "../../api/failures/map-api-failure.js";
-import {
-  type MethodIndicator,
-  type PollStatus,
-  type ThreeDsAuthentication,
+import type {
+  MethodIndicator,
+  PollStatus,
+  ThreeDsAuthentication,
 } from "../../api/readers/three-ds.js";
-import { type PaymentsGateway } from "../../api/gateway/payments.js";
+import type { PaymentsGateway } from "../../api/gateway/payments.js";
 import { readNextAction } from "../../api/readers/next-action.js";
-import { type PaymentUpdate } from "../../api/readers/payment.js";
+import type { PaymentUpdate } from "../../api/readers/payment.js";
 import type { PaymentSummary } from "../../domain/payment.js";
 import { err, ok, type Result } from "../../lib/result.js";
 import { markSensitive } from "../../lib/brand.js";
@@ -26,7 +26,7 @@ import type {
   PresenterOutcome,
 } from "../../ports/next-action-presenter.js";
 import type { Logger } from "../../telemetry/logger.js";
-import { type ConfirmDeps, type ConfirmOptions, runConfirm } from "./confirm.js";
+import { type ConfirmDependencies, type ConfirmOptions, runConfirm } from "./confirm.js";
 import { runHandleNextAction } from "./handle-next-action.js";
 import type { CardParts } from "../../ports/secure-input.js";
 import { fakeStartGate } from "../state/start-gate.fixtures.js";
@@ -151,11 +151,11 @@ export const hiddenIframe = (data: Record<string, unknown> = {}): PaymentUpdate 
 
 export const authentication = (
   transStatus: ThreeDsAuthentication["transStatus"],
-  withChallenge = false,
+  hasChallenge = false,
 ): Result<ThreeDsAuthentication, ApiFailure> =>
   ok({
     transStatus,
-    ...(withChallenge && {
+    ...(hasChallenge && {
       challenge: { acsUrl: "https://acs.test/challenge", request: "creq-blob", fieldName: "creq" },
     }),
   });
@@ -364,7 +364,7 @@ export function start(scenario: Scenario): Harness {
       timeZone: 0,
     }),
   };
-  const deps: ConfirmDeps = {
+  const dependencies: ConfirmDependencies = {
     snapshot: { getState: () => snapshot, subscribe: () => () => undefined },
     send: (event) => {
       events.push(event);
@@ -393,8 +393,8 @@ export function start(scenario: Scenario): Harness {
   const state = { isSettled: false };
   const result =
     scenario.isNextActionRun === true
-      ? runHandleNextAction(deps)
-      : runConfirm(deps, scenario.options);
+      ? runHandleNextAction(dependencies)
+      : runConfirm(dependencies, scenario.options);
   result.then(
     () => {
       state.isSettled = true;

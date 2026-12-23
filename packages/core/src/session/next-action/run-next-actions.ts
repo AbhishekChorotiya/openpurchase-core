@@ -8,7 +8,7 @@ import type { UrlPolicyOptions } from "../../lib/url-policy.js";
 import type { ClockPort } from "../../ports/clock.js";
 import type { NextActionHost } from "../../ports/next-action-host.js";
 import type { NextActionPresenter } from "../../ports/next-action-presenter.js";
-import { type Logger } from "../../telemetry/logger.js";
+import type { Logger } from "../../telemetry/logger.js";
 import { safe } from "../../telemetry/safe-string.js";
 import { createAbortHelpers, type Runtime } from "./abort.js";
 import { failure, stillRequiresAction } from "./outcome.js";
