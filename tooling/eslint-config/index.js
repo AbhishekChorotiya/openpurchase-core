@@ -19,6 +19,121 @@ const defaultExportBan = {
   message: "Use named exports (doc 04 §1).",
 };
 
+// The `@openpurchase/core/` subpaths a package may import; one core adds later is banned until listed here. The raw wire
+// types are not one: the loader, express and wallet pages narrow the list, the spec check widens it (doc 28 §2).
+const coreEntries = [
+  "public",
+  "domain",
+  "ports",
+  "lib",
+  "runtime",
+  "api",
+  "session",
+  "forms",
+  "telemetry",
+];
+
+// Correctness and dead-code rules beyond the recommended sets. The last four are on for `.ts` already, not for `.js`.
+const correctnessRules = [
+  "array-callback-return",
+  "default-case-last",
+  "no-constructor-return",
+  "no-extend-native",
+  "no-implicit-coercion",
+  "no-multi-assign",
+  "no-new-wrappers",
+  "no-proto",
+  "no-return-assign",
+  "no-self-compare",
+  "no-sequences",
+  "no-template-curly-in-string",
+  "no-unmodified-loop-condition",
+  "no-unreachable-loop",
+  "no-useless-call",
+  "no-useless-computed-key",
+  "no-useless-concat",
+  "no-useless-rename",
+  "no-useless-return",
+  "prefer-object-has-own",
+  "radix",
+  "no-var",
+  "prefer-const",
+  "prefer-rest-params",
+  "prefer-spread",
+];
+
+// Listed one by one, so a plugin upgrade switches nothing on by itself.
+const unicornRules = [
+  "consistent-date-clone",
+  "error-message",
+  "no-accessor-recursion",
+  "no-await-in-promise-methods",
+  "no-document-cookie",
+  "no-duplicate-if-branches",
+  "no-duplicate-logical-operands",
+  "no-duplicate-set-values",
+  "no-empty-file",
+  "no-incomplete-accessor-override",
+  "no-instanceof-builtins",
+  "no-invalid-argument-count",
+  "no-invalid-fetch-options",
+  "no-invalid-remove-event-listener",
+  "no-late-current-target-access",
+  "no-mismatched-map-key",
+  "no-multiple-promise-resolver-calls",
+  "no-new-buffer",
+  "no-single-promise-in-promise-methods",
+  "no-static-only-class",
+  "no-thenable",
+  "no-this-assignment",
+  "no-typeof-undefined",
+  "no-unnecessary-await",
+  "no-unreadable-iife",
+  "no-unsafe-promise-all-settled-values",
+  "no-unsafe-property-key",
+  "no-unused-builtin-method-return",
+  "no-useless-boolean-cast",
+  "no-useless-coercion",
+  "no-useless-collection-argument",
+  "no-useless-concat",
+  "no-useless-continue",
+  "no-useless-else",
+  "no-useless-fallback-in-spread",
+  "no-useless-length-check",
+  "no-useless-override",
+  "no-useless-promise-resolve-reject",
+  "no-useless-re-export",
+  "no-useless-recursion",
+  "no-useless-switch-case",
+  "no-zero-fractions",
+  "prefer-node-protocol",
+  "prefer-number-properties",
+  "prefer-optional-catch-binding",
+  "require-module-specifiers",
+  "require-number-to-fixed-digits-argument",
+  "throw-new-error",
+];
+
+const errors = (rules) => Object.fromEntries(rules.map((rule) => [rule, "error"]));
+
+// The rules `createConfig` adds to the recommended sets for every file. Each has a bad snippet in core's config test, so none
+// can be dropped unnoticed.
+export const ratchetRules = {
+  ...errors(correctnessRules),
+  ...errors(unicornRules.map((rule) => `unicorn/${rule}`)),
+  // `== null` is the deliberate test for both null and undefined.
+  eqeqeq: ["error", "always", { null: "ignore" }],
+  "no-param-reassign": ["error", { props: false }],
+  "max-nested-callbacks": ["error", 5],
+  "@typescript-eslint/default-param-last": "error",
+  "@typescript-eslint/prefer-readonly": "error",
+  "@typescript-eslint/require-array-sort-compare": "error",
+  "@typescript-eslint/switch-exhaustiveness-check": [
+    "error",
+    { considerDefaultExhaustiveForUnions: true, requireDefaultForNonUnion: true },
+  ],
+};
+
 export const allowDefaultExport = { "no-restricted-syntax": ["error", enumBan] };
 
 const namingConvention = [
@@ -46,15 +161,21 @@ const namingConvention = [
 // Fixtures are test data (`*.fixtures.*`); `openpurchase/no-fixture-import` keeps runtime code from importing them.
 // `*.test-d.ts` are type tests.
 const testFiles = ["**/*.test.{ts,tsx}", "**/*.fixtures.{ts,tsx}", "**/*.test-d.ts"];
+// Size limits also leave out the e2e specs and the script tests: a test file is as long as its cases.
+const sizeExemptFiles = [...testFiles, "**/*.spec.ts", "**/*.test.js"];
 
-// React components are PascalCase functions: the base convention plus `function` and PascalCase consts.
+// React components are PascalCase functions: the base convention plus `function` and PascalCase consts. `UPPER_CASE` stays
+// for module constants.
 const reactNamingConvention = namingConvention.flatMap((entry) => {
   if (typeof entry === "string") return [entry];
   if (entry.selector === "typeLike") {
     return [entry, { selector: "function", format: ["camelCase", "PascalCase"] }];
   }
   if (Array.isArray(entry.modifiers) && entry.modifiers.includes("global")) {
-    return [{ ...entry, modifiers: ["const"], format: ["camelCase", "PascalCase", "UPPER_CASE"] }];
+    return [
+      { selector: "variable", modifiers: ["const"], format: ["camelCase", "PascalCase"] },
+      { ...entry, format: ["camelCase", "PascalCase", "UPPER_CASE"] },
+    ];
   }
   return [entry];
 });
@@ -66,7 +187,8 @@ export function reactConfig({ files, namingFiles = files, reactHooks }) {
     {
       files,
       plugins: { "react-hooks": reactHooks },
-      rules: reactHooks.configs.recommended.rules,
+      // The plugin ships some of these as warnings, which fail nothing.
+      rules: errors(Object.keys(reactHooks.configs.recommended.rules)),
     },
     {
       files: namingFiles,
@@ -75,9 +197,52 @@ export function reactConfig({ files, namingFiles = files, reactHooks }) {
   ];
 }
 
+// Code that also renders on a server (framework bindings) reads no browser global and never imports `react-dom`. Tests are
+// not shipped: they read globals to assert on them and use `react-dom` for hydration.
+export function ssrSafe({ files }) {
+  const globalsOfTheBrowser = ["window", "self", "document", "navigator", "location"];
+  return {
+    files,
+    ignores: testFiles,
+    rules: {
+      "no-restricted-globals": [
+        "error",
+        {
+          checkGlobalObject: true,
+          globals: globalsOfTheBrowser.map((name) => ({
+            name,
+            message:
+              "Bindings render on the server too: use a ref'd element, not a global (doc 27 §8).",
+          })),
+        },
+      ],
+      "no-restricted-imports": [
+        "error",
+        {
+          patterns: [
+            {
+              group: ["react-dom", "react-dom/*"],
+              message: "The bindings never import react-dom (it is not a peer dependency).",
+            },
+          ],
+        },
+      ],
+    },
+  };
+}
+
 export function createConfig({ tsconfigRootDir }) {
   return defineConfig(
-    globalIgnores(["**/dist/", "**/coverage/", "**/.turbo/"]),
+    // Build output and generated code, in every package.
+    globalIgnores([
+      "**/dist/",
+      "**/dist-wallet/",
+      "**/storybook-static/",
+      "**/.next/",
+      "**/generated/",
+      "**/coverage/",
+      "**/.turbo/",
+    ]),
     js.configs.recommended,
     tseslint.configs.strictTypeChecked,
     tseslint.configs.stylisticTypeChecked,
@@ -108,11 +273,26 @@ export function createConfig({ tsconfigRootDir }) {
         ],
         "unicorn/filename-case": ["error", { case: "kebabCase" }],
         "no-restricted-syntax": ["error", enumBan, defaultExportBan],
+        "openpurchase/core-entries": ["error", { entries: coreEntries }],
+        ...ratchetRules,
+      },
+    },
+    {
+      // Shipped code handles card data: it logs nothing but a warning to the integrator.
+      files: ["**/src/**"],
+      rules: { "no-console": ["error", { allow: ["warn"] }] },
+    },
+    {
+      ignores: sizeExemptFiles,
+      rules: {
+        "max-lines": ["error", { max: 500, skipBlankLines: true, skipComments: true }],
       },
     },
     {
       files: testFiles,
       rules: {
+        // A test whose subject is a package entry imports the package by name.
+        "openpurchase/no-relative-index-import": ["error", { allowOwnName: true }],
         "@typescript-eslint/ban-ts-comment": [
           "error",
           {
@@ -141,14 +321,12 @@ export function createConfig({ tsconfigRootDir }) {
       },
     },
     {
-      // Config files must export their config by default; the enum ban stays. The naming rule keeps its name formats and
-      // drops only the selector that needs types, which `disableTypeChecked` removes for these files. ESLint rule visitors
-      // are methods named after ESTree nodes (`CallExpression`), which we do not choose.
-      files: ["**/*.js", "**/*.config.ts"],
+      // Plain JavaScript has no type information, so the naming rule keeps its name formats and drops only the selector that
+      // needs types. ESLint rule visitors are methods named after ESTree nodes (`CallExpression`), which we do not choose.
+      files: ["**/*.js"],
       extends: [tseslint.configs.disableTypeChecked],
       languageOptions: { globals: globals.node },
       rules: {
-        "no-restricted-syntax": ["error", enumBan],
         "@typescript-eslint/naming-convention": [
           ...namingConvention.filter(
             (entry) => typeof entry === "string" || entry.types === undefined,
@@ -156,6 +334,11 @@ export function createConfig({ tsconfigRootDir }) {
           { selector: "objectLiteralMethod", format: null },
         ],
       },
+    },
+    {
+      // Config files must export their config by default; the enum ban stays.
+      files: ["**/*.config.{js,ts}"],
+      rules: { "no-restricted-syntax": ["error", enumBan] },
     },
     prettier,
   );
@@ -165,22 +348,27 @@ export const platformNeutral = {
   rules: {
     "no-restricted-globals": [
       "error",
-      ...[
-        "window",
-        "document",
-        "navigator",
-        "location",
-        "fetch",
-        "localStorage",
-        "sessionStorage",
-        "setTimeout",
-        "clearTimeout",
-        "setInterval",
-        "clearInterval",
-        "crypto",
-        "performance",
-        "console",
-      ].map((name) => ({ name, message: "Core is platform-neutral: use a port (doc 17 §3)." })),
+      {
+        // `globalThis.fetch` is the same global as `fetch`.
+        checkGlobalObject: true,
+        globals: [
+          "window",
+          "self",
+          "document",
+          "navigator",
+          "location",
+          "fetch",
+          "localStorage",
+          "sessionStorage",
+          "setTimeout",
+          "clearTimeout",
+          "setInterval",
+          "clearInterval",
+          "crypto",
+          "performance",
+          "console",
+        ].map((name) => ({ name, message: "Core is platform-neutral: use a port (doc 17 §3)." })),
+      },
     ],
     "no-restricted-properties": [
       "error",
@@ -202,13 +390,13 @@ export const platformNeutral = {
 // eslint-module-utils loads a resolver by package name or path.
 const importResolver = fileURLToPath(import.meta.resolve("./import-resolver.js"));
 
-// Which element may import which; files import the defining module, never a barrel (the plugin's `no-relative-index-import` guards that).
+// Which element may import which, for every file under `src/`; files import the defining module, never a barrel (the plugin's `no-relative-index-import` guards that).
 export function boundaries({ rootPath, elements, rules, ...rest }) {
   if ("policies" in rest) {
     throw new Error("boundaries() takes no policies: change the areas instead (ADR-043).");
   }
   return {
-    files: ["**/*.{ts,tsx}"],
+    files: ["src/**/*.{js,jsx,ts,tsx}"],
     plugins: { boundaries: boundariesPlugin },
     settings: {
       "boundaries/root-path": rootPath,
@@ -218,9 +406,10 @@ export function boundaries({ rootPath, elements, rules, ...rest }) {
         partialMatch: false,
       })),
       "import/resolver": { [importResolver]: {} },
-      "boundaries/legacy-warnings": false,
     },
     rules: {
+      // A new folder is declared as an area before anything can live in it.
+      "boundaries/no-unknown-files": "error",
       "boundaries/dependencies": [
         "error",
         {

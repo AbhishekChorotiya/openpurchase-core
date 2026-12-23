@@ -8,7 +8,7 @@
   "scripts": {
     "generate": "node scripts/generate.js",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "lint": "eslint ."
+    "lint": "eslint . --max-warnings 0"
   },
   "devDependencies": {
     "@openpurchase/core": "workspace:*",

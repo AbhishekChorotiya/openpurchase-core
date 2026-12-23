@@ -24,6 +24,8 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
@@ -37,18 +39,29 @@ jobs:
           INPUT_TAG: ${{ inputs.tag }}
         run: |
           tag="${INPUT_TAG:-$(gh release view --repo juspay/hyperswitch --json tagName --jq .tagName)}"
+          # The tag comes from outside and ends up in a URL, a commit message and the PR: plain release-tag characters only.
+          if [[ ! "$tag" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]]; then
+            echo "::error::The backend tag is not a plain release tag name."
+            exit 1
+          fi
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
-      - run: pnpm --filter @openpurchase/hyperswitch-wire generate "${{ steps.tag.outputs.tag }}"
+      - run: pnpm --filter @openpurchase/hyperswitch-wire generate "$TAG"
+        env:
+          TAG: ${{ steps.tag.outputs.tag }}
       - run: pnpm exec prettier --write packages/wire/backend.json
       - run: pnpm contract
       - name: Typecheck against the new types
         id: typecheck
         continue-on-error: true
+        # `bash` adds pipefail: without it the step takes `tee`'s status and always passes.
+        shell: bash
         run: pnpm exec turbo run typecheck 2>&1 | tee typecheck.log
       - name: Write PR body
+        env:
+          TAG: ${{ steps.tag.outputs.tag }}
         run: |
           {
-            echo "Regenerated \`@openpurchase/hyperswitch-wire\` from \`juspay/hyperswitch@${{ steps.tag.outputs.tag }}\`."
+            echo "Regenerated \`@openpurchase/hyperswitch-wire\` from \`juspay/hyperswitch@$TAG\`."
             echo
             if [ "${{ steps.typecheck.outcome }}" = "success" ]; then
               echo "Typecheck passes: the SDK's wire types still match the spec."

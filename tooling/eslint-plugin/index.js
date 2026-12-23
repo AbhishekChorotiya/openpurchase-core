@@ -1,6 +1,8 @@
 // Registers the custom OpenPurchase ESLint rules and the "recommended" config.
+import { coreEntries } from "./rules/core-entries.js";
 import { messageListenerRequiresHelper } from "./rules/message-listener-requires-helper.js";
 import { navigationOnlyInLoader } from "./rules/navigation-only-in-loader.js";
+import { noBareTodo } from "./rules/no-bare-todo.js";
 import { noBrandOutsideModule } from "./rules/no-brand-outside-module.js";
 import { noDoubleAssertion } from "./rules/no-double-assertion.js";
 import { noEslintDirectives } from "./rules/no-eslint-directives.js";
@@ -9,6 +11,7 @@ import { noHtmlSinks } from "./rules/no-html-sinks.js";
 import { noRelativeIndexImport } from "./rules/no-relative-index-import.js";
 import { noTypeAssertion } from "./rules/no-type-assertion.js";
 import { noWildcardTargetOrigin } from "./rules/no-wildcard-target-origin.js";
+import { noWireTypeLeak } from "./rules/no-wire-type-leak.js";
 import { workaroundRequiresDocs } from "./rules/workaround-requires-docs.js";
 
 export const rules = {
@@ -23,6 +26,9 @@ export const rules = {
   "no-double-assertion": noDoubleAssertion,
   "no-type-assertion": noTypeAssertion,
   "no-brand-outside-module": noBrandOutsideModule,
+  "core-entries": coreEntries,
+  "no-wire-type-leak": noWireTypeLeak,
+  "no-bare-todo": noBareTodo,
 };
 
 export const plugin = {
@@ -30,7 +36,8 @@ export const plugin = {
   rules,
 };
 
-// `recommended` enables every rule except `navigation-only-in-loader` (browser-frame only).
+// `recommended` enables every rule except `navigation-only-in-loader` (browser-frame only), `core-entries` (`createConfig`
+// turns it on with its list) and `no-wire-type-leak` (core's own layer).
 // `message-listener-requires-helper` allows no file by default; set `allowedFiles` per package.
 export const configs = {
   recommended: {
@@ -47,6 +54,7 @@ export const configs = {
       "openpurchase/no-double-assertion": "error",
       "openpurchase/no-type-assertion": "error",
       "openpurchase/no-brand-outside-module": "error",
+      "openpurchase/no-bare-todo": "error",
     },
   },
 };

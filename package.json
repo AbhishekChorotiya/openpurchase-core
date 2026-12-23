@@ -7,10 +7,10 @@
     "typecheck": "turbo run typecheck",
     "lint": "turbo run lint",
     "test": "turbo run test",
-    "check": "turbo run typecheck lint test",
+    "check": "pnpm format:check && eslint . --max-warnings 0 && node --test eslint.config.test.js && turbo run typecheck lint test && pnpm knip && pnpm contract:check",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "knip": "knip",
+    "knip": "knip && knip --cycles",
     "contract": "node packages/wire/scripts/contract-manifest.js",
     "contract:check": "node packages/wire/scripts/contract-manifest.js --check"
   },

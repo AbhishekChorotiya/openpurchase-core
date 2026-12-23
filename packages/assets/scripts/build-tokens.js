@@ -25,7 +25,8 @@ StyleDictionary.registerFormat({
 const dictionary = new StyleDictionary({
   source: ["tokens/**/*.tokens.json"],
   usesDtcg: true,
-  log: { verbosity: "silent" },
+  // A token collision, a missing file or a lossy transform fails the build.
+  log: { warnings: "error" },
   platforms: {
     css: {
       transformGroup: "css",

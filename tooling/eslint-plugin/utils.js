@@ -1,5 +1,6 @@
 // Shared AST helpers for the OpenPurchase ESLint rules.
-import { posix } from "node:path";
+import { existsSync, readFileSync } from "node:fs";
+import { dirname, join, posix } from "node:path";
 
 import { ASTUtils, ESLintUtils } from "@typescript-eslint/utils";
 
@@ -45,6 +46,40 @@ export function propertyName(context, node) {
   return ASTUtils.getPropertyName(node, context.sourceCode.getScope(node));
 }
 
+// `node` may be an argument the call does not have.
 export function staticValue(context, node) {
-  return ASTUtils.getStaticValue(node, context.sourceCode.getScope(node))?.value;
+  return node && ASTUtils.getStaticValue(node, context.sourceCode.getScope(node))?.value;
+}
+
+// `import(`x`)` names a module as `import("x")` does, when the template has nothing to fill in.
+function moduleName(node) {
+  if (node?.type === "TemplateLiteral") {
+    return node.expressions.length === 0 ? node.quasis[0].value.cooked : undefined;
+  }
+  return typeof node?.value === "string" ? node.value : undefined;
+}
+
+/** Visitors for every place that names a module: import, re-export, `import()` and the type `import("…")`. */
+export function moduleSourceVisitors(check) {
+  const visit = (node) => {
+    const source = node.source ?? node.argument?.literal;
+    const name = moduleName(source);
+    if (name !== undefined) check(source, name);
+  };
+  return {
+    ImportDeclaration: visit,
+    ExportAllDeclaration: visit,
+    ExportNamedDeclaration: visit,
+    ImportExpression: visit,
+    TSImportType: visit,
+  };
+}
+
+/** The `name` in the `package.json` nearest to `filename`. */
+export function packageName(filename) {
+  for (let dir = dirname(filename); dir !== dirname(dir); dir = dirname(dir)) {
+    const manifest = join(dir, "package.json");
+    if (existsSync(manifest)) return JSON.parse(readFileSync(manifest, "utf8")).name;
+  }
+  return undefined;
 }

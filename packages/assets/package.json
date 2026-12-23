@@ -45,9 +45,12 @@
   },
   "scripts": {
     "build": "node scripts/build-tokens.js",
+    "lint": "eslint . --max-warnings 0",
     "test": "node scripts/build-tokens.js && node --test scripts/ locales/"
   },
   "devDependencies": {
+    "@repo/eslint-config": "workspace:*",
+    "eslint": "catalog:",
     "style-dictionary": "catalog:"
   }
 }

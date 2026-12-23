@@ -1,0 +1,15 @@
+// The catalog tests check the catalogs against two lists core owns, and assets does not depend on core: the files are part of
+// the test cache key.
+{
+  "$schema": "https://turborepo.com/schema.json",
+  "extends": ["//"],
+  "tasks": {
+    "test": {
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "../core/src/errors/codes.ts",
+        "../core/src/field-config/superposition/decode/country-alpha2.ts"
+      ]
+    }
+  }
+}

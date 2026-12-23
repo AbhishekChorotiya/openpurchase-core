@@ -16,5 +16,12 @@
     "tsBuildInfoFile": "${configDir}/dist/.tsbuildinfo"
   },
   "include": ["${configDir}/src"],
-  "exclude": ["${configDir}/src/**/*.test.ts"]
+  // Tests, fixtures and type tests are not published: the preset's test files (@repo/eslint-config).
+  "exclude": [
+    "${configDir}/src/**/*.test.ts",
+    "${configDir}/src/**/*.test.tsx",
+    "${configDir}/src/**/*.test-d.ts",
+    "${configDir}/src/**/*.fixtures.ts",
+    "${configDir}/src/**/*.fixtures.tsx"
+  ]
 }

@@ -5,7 +5,8 @@
   "type": "module",
   "license": "Apache-2.0",
   "exports": {
-    ".": "./index.js"
+    ".": "./index.js",
+    "./linter.fixtures": "./linter.fixtures.js"
   },
   "dependencies": {
     "@eslint/js": "catalog:",

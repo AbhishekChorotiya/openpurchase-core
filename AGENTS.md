@@ -10,7 +10,7 @@ AI assistants: load the `pragmatic-implementation` skill before any coding work.
 | Command         | What it does                                                    |
 | --------------- | --------------------------------------------------------------- |
 | `pnpm install`  | Install (Node 26, pnpm 12; both pinned in `package.json`)       |
-| `pnpm check`    | Typecheck, lint, tests and the backend spec check               |
+| `pnpm check`    | What CI runs: format, lint, types, tests, knip, contract        |
 | `pnpm format`   | Prettier                                                        |
 | `pnpm contract` | Regenerate `packages/wire/src/generated/contract-manifest.json` |
 

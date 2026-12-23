@@ -2,6 +2,13 @@
 import { createRule, isGlobalReference, isWindow, propertyName, staticValue } from "../utils.js";
 
 const HTML_PROPERTIES = new Set(["innerHTML", "outerHTML"]);
+// Methods that parse their argument as HTML, whatever they are called on.
+const HTML_PARSERS = new Set(["createContextualFragment", "setHTMLUnsafe", "parseHTMLUnsafe"]);
+// Where `setAttribute` and `setAttributeNS` take the attribute's name.
+const ATTRIBUTE_SETTERS = new Map([
+  ["setAttribute", 0],
+  ["setAttributeNS", 1],
+]);
 const DOCUMENT_WRITES = new Set(["write", "writeln"]);
 const STRING_TIMERS = new Set(["setTimeout", "setInterval"]);
 
@@ -15,6 +22,8 @@ export const noHtmlSinks = createRule({
       insertAdjacentHtml:
         "Do not use insertAdjacentHTML; build nodes and set textContent (doc 09).",
       documentWrite: "Do not use document.{{name}} (doc 09).",
+      srcdoc: "Do not set srcdoc: it parses a string as a document (doc 09).",
+      htmlParser: "Do not use {{name}}: it parses a string as HTML (doc 09).",
       dangerouslySetInnerHtml: "Do not use dangerouslySetInnerHTML (doc 09).",
       eval: "Do not use eval (doc 09).",
       functionConstructor: "Do not use the Function constructor (doc 09).",
@@ -33,13 +42,19 @@ export const noHtmlSinks = createRule({
     defaultOptions: [{ allowedSinks: [] }],
   },
   create(context, [{ allowedSinks = [] }]) {
+    // A property that parses what it is given, however it is written: `=`, `Reflect.set` or `Object.assign`.
+    function checkProperty(node, name) {
+      if (name === "srcdoc") {
+        context.report({ node, messageId: "srcdoc" });
+      } else if (HTML_PROPERTIES.has(name) && !allowedSinks.includes("htmlProperty")) {
+        context.report({ node, messageId: "htmlProperty", data: { name } });
+      }
+    }
+
     return {
       AssignmentExpression(node) {
-        if (node.left.type !== "MemberExpression" || allowedSinks.includes("htmlProperty")) return;
-        const name = propertyName(context, node.left);
-        if (name !== null && HTML_PROPERTIES.has(name)) {
-          context.report({ node: node.left, messageId: "htmlProperty", data: { name } });
-        }
+        if (node.left.type !== "MemberExpression") return;
+        checkProperty(node.left, propertyName(context, node.left));
       },
       CallExpression(node) {
         const callee = unwrapGlobal(context, node.callee);
@@ -48,6 +63,19 @@ export const noHtmlSinks = createRule({
 
         if (name === "insertAdjacentHTML" && object !== null) {
           context.report({ node, messageId: "insertAdjacentHtml" });
+        } else if (object !== null && isHtmlParser(context, name, node.arguments)) {
+          context.report({ node, messageId: "htmlParser", data: { name } });
+        } else if (object !== null && isSrcdocAttribute(context, name, node.arguments)) {
+          context.report({ node, messageId: "srcdoc" });
+        } else if (object !== null && name === "set" && isBuiltin(context, object, "Reflect")) {
+          checkProperty(node, staticValue(context, node.arguments[1]));
+        } else if (object !== null && name === "assign" && isBuiltin(context, object, "Object")) {
+          for (const source of node.arguments.slice(1)) {
+            for (const property of source.type === "ObjectExpression" ? source.properties : []) {
+              if (property.type !== "Property") continue;
+              checkProperty(property, propertyName(context, property));
+            }
+          }
         } else if (DOCUMENT_WRITES.has(name) && object !== null && isDocument(context, object)) {
           context.report({ node, messageId: "documentWrite", data: { name } });
         } else if (object === null && name === "eval") {
@@ -68,8 +96,11 @@ export const noHtmlSinks = createRule({
         }
       },
       JSXAttribute(node) {
-        if (node.name.type === "JSXIdentifier" && node.name.name === "dangerouslySetInnerHTML") {
+        if (node.name.type !== "JSXIdentifier") return;
+        if (node.name.name === "dangerouslySetInnerHTML") {
           context.report({ node, messageId: "dangerouslySetInnerHtml" });
+        } else if (node.name.name.toLowerCase() === "srcdoc") {
+          context.report({ node, messageId: "srcdoc" });
         }
       },
     };
@@ -84,6 +115,28 @@ function unwrapGlobal(context, callee) {
   const name = propertyName(context, callee);
   if (name === null) return null;
   return { name, object: isWindow(context, callee.object) ? null : callee.object };
+}
+
+function isHtmlParser(context, name, args) {
+  if (name === "parseFromString") return staticValue(context, args[1]) === "text/html";
+  return HTML_PARSERS.has(name);
+}
+
+// Attribute names are case-insensitive in HTML.
+function isSrcdocAttribute(context, name, args) {
+  const position = ATTRIBUTE_SETTERS.get(name);
+  if (position === undefined) return false;
+  const attribute = staticValue(context, args[position]);
+  return typeof attribute === "string" && attribute.toLowerCase() === "srcdoc";
+}
+
+function isBuiltin(context, node, name) {
+  if (node.type === "Identifier") return node.name === name && isGlobalReference(context, node);
+  return (
+    node.type === "MemberExpression" &&
+    isWindow(context, node.object) &&
+    propertyName(context, node) === name
+  );
 }
 
 function isDocument(context, node) {

@@ -8,7 +8,7 @@ pre-commit:
       stage_fixed: true
     - name: eslint
       glob: "*.{js,ts,tsx}"
-      run: pnpm exec eslint --no-warn-ignored {staged_files}
+      run: pnpm exec eslint --no-warn-ignored --max-warnings 0 {staged_files}
 
 commit-msg:
   jobs:

@@ -6,7 +6,7 @@ import { armTimers, createHolder, type Moved, until } from "./machine.js";
 
 type State = "off" | "on" | "done";
 type Event = "toggle" | "finish" | "timeout" | "poke";
-type Refusal = State | "unknown";
+type Refusal = State;
 
 function transition(state: State, event: Event): Moved<State, Refusal> {
   switch (state) {
@@ -19,10 +19,9 @@ function transition(state: State, event: Event): Moved<State, Refusal> {
         case "finish":
         case "timeout":
           return { to: "done" };
-        case "poke":
+        default:
           return { to: "on" };
       }
-      return { refused: "unknown" };
     case "done":
       return { refused: state };
   }

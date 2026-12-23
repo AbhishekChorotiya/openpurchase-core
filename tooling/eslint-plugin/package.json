@@ -7,8 +7,14 @@
   "exports": {
     ".": "./index.js"
   },
+  "scripts": {
+    "test": "node --test"
+  },
   "dependencies": {
     "@typescript-eslint/utils": "catalog:"
+  },
+  "devDependencies": {
+    "typescript-eslint": "catalog:"
   },
   "peerDependencies": {
     "eslint": "catalog:",
