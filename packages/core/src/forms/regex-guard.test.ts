@@ -17,6 +17,7 @@ describe("isSafeRegex", () => {
     "^[a-z]+(\\.[^<>.]+)*$",
     "^([a-z]+\\.)+[a-z]{2,}$",
     "^\\u0041+\\x42+$",
+    ".*",
   ])("accepts %s", (pattern) => {
     expect(isSafeRegex(pattern)).toBe(true);
   });
@@ -65,6 +66,13 @@ describe("isSafeRegex", () => {
     expect(compiled?.test("jane@@example")).toBe(false);
   });
 
+  it("accepts the email pattern of the backend's config seed", () => {
+    // Copied from `config/superposition_seed.toml`: the recorded pattern without the backslashes before `"`.
+    const email =
+      '^(([^<>()[\\]\\\\.,;:\\s@"]+(\\.[^<>()[\\]\\\\.,;:\\s@"]+)*)|(".+"))@((\\[[0-9]{1,3}\\.[0-9]{1,3}\\.[0-9]{1,3}\\.[0-9]{1,3}\\])|(([a-zA-Z\\-0-9]+\\.)+[a-zA-Z]{2,}))$';
+    expect(compileSafeRegex(email)?.test("jane.doe@example.test")).toBe(true);
+  });
+
   it("is not tricked by escaped parentheses or classes", () => {
     expect(isSafeRegex("^\\(a+\\)+$")).toBe(true);
     expect(isSafeRegex("^[(a+]+$")).toBe(true);
@@ -103,6 +111,29 @@ describe("isSafeRegex, token by token", () => {
     ["a named group", "^(?<word>[a-z]+)$"],
     ["a delimiter before the class", "^(-[a-z]+)*$"],
     ["a delimiter after the class", "^([a-z]+-)+$"],
+    ["a run of a non-ASCII character after an ASCII run", "^a+é+$"],
+    ["two runs that an ASCII character keeps apart", "^é+-é+$"],
+    ["a delimiter group after a run it cannot continue", "^é+(-é)*$"],
+    ["a word boundary between runs over different characters", "^a+\\b\\.+$"],
+    ["a lone p escape without the u flag", "^\\p+\\-$"],
+    ["ten optional atoms", `^${"a?".repeat(10)}$`],
+    ["fifteen optional atoms, a match that stays short", `^${"a?".repeat(15)}$`],
+    [
+      "a phone number of optional and counted parts",
+      "^\\+?\\d{1,3}[- .]?\\(?\\d{1,4}\\)?[- .]?\\d{1,4}[- .]?\\d{1,9}$",
+    ],
+    ["one pair of runs that trade, with four choices", "^\\S+\\.\\S+a?b?$"],
+    // `\s` and these share no character, past ASCII too.
+    ["words apart by white space", "^\\S+\\s+\\S+$"],
+    ["letters apart by white space", "^\\p{L}+\\s+\\p{L}+$"],
+    // A counted atom that starts and ends in one place each multiplies no choices, however wide its bounds.
+    ["a counted atom up to the end", "^.{0,2048}$"],
+    [
+      "counted atoms around a character neither can match",
+      "^[a-zA-Z0-9._-]{2,256}@[a-zA-Z]{2,64}$",
+    ],
+    ["counted atoms around an escaped dot", "^[\\w.+-]{1,64}@[\\w-]{1,63}\\.[a-z]{2,63}$"],
+    ["counted atoms around white space", "^[a-zA-Z]{1,30}\\s[a-zA-Z]{1,40}$"],
   ])("accepts %s: %s", (kind, pattern) => {
     expect(compiles(pattern), kind).toBe(true);
     expect(isSafeRegex(pattern), kind).toBe(true);
@@ -155,10 +186,76 @@ describe("isSafeRegex, token by token", () => {
     ["a group hidden in a braced escape and never closed", "^(\\p{)}$"],
     ["a group closed outside the braced escape that opened it", "\\p{(})(\\p{)}"],
     ["inline flags", "^(?i:a)$"],
+
+    // Without the `u` flag a braced `\p`, `\P` or `\u` is a letter and then braces, which the groups and runs inside.
+    ["a nested plus behind a p escape", "^\\p{(a+)+}$"],
+    ["a nested plus behind a u escape", "^\\u{(a+)+$"],
+    ["overlapping alternatives behind a P escape", "^[a-z]\\P{|(a|a)+$"],
+    ["a nested plus behind a u escape, braces closed", "^\\u{(a+)+}$"],
+    ["alternatives behind a P escape, braces closed", "^[a-z]\\P{|(a|a)+}$"],
+    ["a counted letter p inside a plus", "^(\\p{2,})+$"],
+    ["a counted letter u inside a plus", "^(\\u{2,})+$"],
+    ["a control escape, which is read as two tokens", "^\\cJ+\\n+$"],
+    ["a legacy octal escape", "^\\012+\\n+$"],
+    ["a p escape in a class without the u flag", "^[\\p{L}]+b+\\-$"],
+    ["a u escape in a class without the u flag", "^[\\u{61}]+a+\\-$"],
+
+    // A run that takes a mandatory atom can end in more than one place, and segment after segment multiplies the ways.
+    ["loose runs, segment after segment", `^${"[ax]*x[ax]a*,".repeat(39)}$`],
+
+    // A counted atom that can start or end in more than one place multiplies its choices.
+    ["a counted atom at any position", ".{0,2048}$"],
+    ["a counted atom before one it can match", "^.{0,2048}x$"],
+    ["a counted atom before an optional character", "^[a-z]{0,40}-?[a-z]{0,40}$"],
+    ["a counted atom before a group", "^a{0,2000}(-)$"],
+    ["a counted atom after a choice", "^(a|a)a{0,600}-$"],
+    ["a counted atom after a run", "^a*a{0,300}-a*a{0,300}-$"],
+    ["a counted atom in the second alternative", "^x$|a{0,2000}-$"],
+
+    // Characters outside ASCII, which a sample of ASCII does not show.
+    ["runs of one non-ASCII character", "^é*é*é*é*é*é*é*é*b$"],
+    ["runs of a non-ASCII class and its character", "^[é]+é+$"],
+    ["runs of a negated class and a non-ASCII character", "^[^a]*é*$"],
+    ["runs of white space in two spellings", "^\\s*\\u00a0*$"],
+    ["runs of one character outside the basic plane", "^😀*😀*b$"],
+    ["a delimiter body whose class takes the delimiter outside ASCII", "^(\\é[^x]+)+\\-$"],
+
+    // Runs that meet across a group boundary, an optional atom or a zero-width assertion.
+    ["runs in neighbouring groups", "^(a*)(a*)(a*)(a*)b$"],
+    ["a run before a group that starts with one", "^a*(?:a*-)$"],
+    ["a run after a group that ends with one", "^(?:-a*)a*$"],
+    ["runs around an optional atom", "^a*x?a*x?a*x?b$"],
+    ["runs around an optional group", "^a*(x)?a*$"],
+    ["runs around an empty alternative", "^a*(?:x|)a*$"],
+    ["runs around a word boundary", "^a*\\ba*$"],
+    ["two quantified groups over the same character", "^(a)+(a)+$"],
+    ["a run and a quantified group over the same character", "^a*(a)*b$"],
+    ["a quantified group and a run over the same character", "^(aa)*a*b$"],
+    ["three runs that a shared character keeps apart", "^.*a.*a.*$"],
+    ["two pairs of runs that a shared character keeps apart", "^[^@]+a[^@]+@[^#]+a[^#]+#$"],
+
+    // Choices that multiply: each one can be taken in two ways or more.
+    ["more choices than a short match allows", `^${"a?".repeat(16)}$`],
+    ["many optional atoms before a long match", `^${"a?".repeat(11)}${"a".repeat(22)}$`],
+    ["many optional atoms before a long counted atom", `^${"a?".repeat(11)}a{22}$`],
+    ["many optional atoms before a long counted group", `^${"a?".repeat(11)}(abc){8}$`],
+    ["many optional atoms tried at every position", `${"a?".repeat(11)}b$`],
+    ["many alternations in a row", `^${"(?:a|a)".repeat(16)}b$`],
+    ["wide counted quantifiers in a row", "^a{0,40}a{0,40}b$"],
+    ["many choices beside a pair of runs that trade", "^\\w+a\\w+.{3,30}!$"],
+    ["a pair of runs that trade, tried at every position", "\\S+\\.\\S+$"],
+    ["an unanchored email with three runs", "[^\\s@]+@[^\\s@]+\\.[^\\s@]+"],
+    ["a pair of runs that trade in one alternative of two", "^a|\\S+\\.\\S+$"],
   ])("refuses %s: %s", (kind, pattern) => {
     // Inline flags are not in every JavaScript the tests run on; every other row compiles.
     if (kind !== "inline flags") expect(compiles(pattern), kind).toBe(true);
     expect(isSafeRegex(pattern), kind).toBe(false);
+  });
+
+  it("reads a pattern in the mode it compiles in", () => {
+    // Valid with `u`: a property escape is one atom. Invalid with `u` (`\\-`): the same text is a letter and braces.
+    expect(compileSafeRegex("^\\p{L}+$")?.flags).toBe("u");
+    expect(isSafeRegex("^\\p{L}+\\-$")).toBe(false);
   });
 
   it("takes a pattern of 512 characters and not one more", () => {

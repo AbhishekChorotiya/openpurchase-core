@@ -141,7 +141,16 @@ export async function runWalletFlow(
       logger.log("wallet.hold.started", { "openpurchase.wallet.type": safe(input.wallet) });
       // A closed sheet is answered now and only the host's request waits for the merchant.
       if (adapter.closesAtApproval) reply(answer.ok());
-      const hold = beginHold({ sheets, port, sheetId: issued.id, holdId });
+      const hold = beginHold({ sheets, linkSignal: port.signal, sheetId: issued.id });
+      try {
+        port.held(holdId);
+      } catch (error) {
+        // A link that cannot take the announcement ends the flow here, with nothing of the hold left behind.
+        stopStopwatch();
+        hold.unlink();
+        budget?.clear();
+        throw error;
+      }
       const { event } = await hold.leaving;
       const waitedMs = stopStopwatch();
       hold.unlink();
@@ -279,31 +288,26 @@ function startStopwatch(clock: ClockPort): () => number {
   };
 }
 
-// Tells the host about a registered hold. `leaving` settles when the hold is over; the closing of the link ends it, until
-// `unlink`.
+// Waits for a registered hold, from before the host is told of it: a resume made from the announcement must not be lost.
+// `leaving` settles when the hold is over; the closing of the link ends it, until `unlink`.
 function beginHold({
   sheets,
-  port,
+  linkSignal,
   sheetId,
-  holdId,
 }: {
   readonly sheets: WalletSheets;
-  readonly port: WalletFlowPort;
+  readonly linkSignal: AbortSignal;
   readonly sheetId: string;
-  readonly holdId: string;
 }): { readonly leaving: ReturnType<WalletSheets["leaveHold"]>; unlink(): void } {
   const handleLinkClosed = (): void => {
     sheets.dispatch(sheetId, { type: "release" });
   };
-  if (port.signal.aborted) handleLinkClosed();
-  else port.signal.addEventListener("abort", handleLinkClosed, { once: true });
-  // The wait starts before `port.held`: a resume made from it must not be lost.
-  const leaving = sheets.leaveHold(sheetId);
-  port.held(holdId);
+  if (linkSignal.aborted) handleLinkClosed();
+  else linkSignal.addEventListener("abort", handleLinkClosed, { once: true });
   return {
-    leaving,
+    leaving: sheets.leaveHold(sheetId),
     unlink() {
-      port.signal.removeEventListener("abort", handleLinkClosed);
+      linkSignal.removeEventListener("abort", handleLinkClosed);
     },
   };
 }

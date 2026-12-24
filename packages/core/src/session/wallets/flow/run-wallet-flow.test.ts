@@ -1,6 +1,6 @@
 // Tests for the express checkout flow with fakes and a clock that only moves when told: the sheet deadline, zero
 // charge before the request, an unknown outcome after it, single flight and what the host and the logs may see.
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import type { ApiFailure } from "../../../api/failures/map-api-failure.js";
 import type { PaymentsGateway } from "../../../api/gateway/payments.js";
@@ -1337,6 +1337,54 @@ describe("the flow's timers", () => {
     expect(armed()).toBe(0);
     expect(armedAtEnd.every((count) => count === 0)).toBe(true);
   });
+});
+
+describe("a hold whose announcement throws", () => {
+  it.each([
+    { title: "Google Pay", input: googleInput, replies: [{ transactionState: "SUCCESS" }] },
+    {
+      title: "Apple Pay",
+      input: {
+        ...googleInput,
+        wallet: "apple_pay",
+        authorization: markSensitive(appleAuthorization),
+      },
+      replies: [],
+    },
+  ] as const)(
+    "leaves no timer and no link listener behind, and frees the sheet ($title)",
+    async ({ input, replies: expected }) => {
+      const { confirm, sheets, logs, isOccupied } = setup({
+        wallet: input.wallet,
+        confirmation: "manual",
+      });
+      const { clock, armed } = countedClock(confirm.clock);
+      const link = new AbortController();
+      const added = vi.spyOn(link.signal, "addEventListener");
+      const removed = vi.spyOn(link.signal, "removeEventListener");
+      const failure = new Error("the link is gone");
+      const { port, replies } = recordingPort({
+        signal: link.signal,
+        held: () => {
+          throw failure;
+        },
+      });
+      await expect(
+        runWalletFlow({ confirm: { ...confirm, clock }, sheets }, input, port),
+      ).rejects.toBe(failure);
+      expect(armed()).toBe(0);
+      expect(added).toHaveBeenCalled();
+      expect(removed.mock.calls.map(([, listener]) => listener)).toEqual(
+        expect.arrayContaining(added.mock.calls.map(([, listener]) => listener)),
+      );
+      expect(isOccupied()).toBe(false);
+      expect(replies).toEqual(expected);
+      expect(logs.map(({ name }) => name)).toEqual([
+        "wallet.sheet.authorized",
+        "wallet.hold.started",
+      ]);
+    },
+  );
 });
 
 describe("a sheet that stays open and its link", () => {
