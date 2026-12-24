@@ -1,7 +1,12 @@
 // Rule: the backend's wire types stay in the code that reads or writes them (doc 28 §2).
 import { posix } from "node:path";
 
-import { allowedFilesSchema, createRule, isFileAllowed, moduleSourceVisitors } from "../utils.js";
+import {
+  allowedFilesSchema,
+  createRule,
+  isFileAllowed,
+  moduleSourceVisitors,
+} from "../rule-support.js";
 
 const WIRE_MODULE = /\/api\/wire(?:\/|$)/;
 const WIRE_NAME = /Wire$/;

@@ -24,7 +24,7 @@ import type {
   CompiledFormSchema,
   PrefillSource,
   RuleRef,
-} from "./types.js";
+} from "./form-contracts.js";
 import { isBlank, lookupValue, normalizeValue, validateValue } from "./validate.js";
 
 export interface PlanInput {
@@ -44,8 +44,6 @@ export interface PlanInput {
   /** Counts from CAC evaluation and decode; the plan adds `optionsConflicts`. */
   readonly diagnostics: FormDiagnostics;
   readonly optionsConflicts?: number | undefined;
-  /** Reserved for the later address policy; not read in step 1. */
-  readonly shouldForceBillingAddress?: boolean | undefined;
 }
 
 interface Planned {

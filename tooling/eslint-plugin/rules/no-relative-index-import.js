@@ -1,5 +1,5 @@
 // Rule: bans relative imports of an `index` module, and a package's import of itself; only package entries are barrels.
-import { createRule, moduleSourceVisitors, packageName } from "../utils.js";
+import { createRule, moduleSourceVisitors, packageName } from "../rule-support.js";
 
 // `.`, `..`, `./index`, `../x/index.js`; package-name imports never match.
 const RELATIVE_INDEX = /^\.\.?(?:\/(?:.*\/)?index(?:\.js)?)?$/;

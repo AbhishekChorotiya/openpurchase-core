@@ -21,12 +21,9 @@ import { createGateway, messagesEn as messages } from "../gateway/create-gateway
 import type { SecureInputProvider } from "../../ports/secure-input.js";
 import { failedLoadToError, listenerErrorReporter, publicState } from "./engine-common.js";
 import { type RefreshDependencies, refreshSession } from "./refresh-session.js";
-import {
-  PAYMENT_LIST_SUBJECT,
-  type SessionActor,
-  startSessionMachine,
-} from "../state/session-machine.js";
-import { createSdkConfigSlot, type SdkConfigState } from "../state/sdk-config-slot.js";
+import { type SessionActor, startSessionMachine } from "../state/session-machine.js";
+import { PAYMENT_LIST_SUBJECT } from "../state/session-table.js";
+import { createSdkConfigSlot } from "../state/sdk-config-slot.js";
 import { createWallets, type Wallets } from "../wallets/flow/create-wallets.js";
 import { createWalletSheets } from "../wallets/flow/wallet-sheets.js";
 import { createStartGate } from "../state/start-gate.js";
@@ -69,8 +66,6 @@ export interface SessionEngine extends FormApi {
   handleNextAction(): Promise<ConfirmResult>;
   // Fetches the list again. A failure keeps the old list and resolves `{ error }`.
   refresh(options?: { readonly signal?: AbortSignal }): Promise<{ readonly error?: OpError }>;
-  // Engine-internal (not in the snapshot, protocol or any public type): E2, kept for the M2 form builder.
-  sdkConfig(): SdkConfigState;
   // Engine-internal: what the consent decision reads from the intent, for the payment frame (not in the snapshot).
   consentIntent(): { readonly hasMandate: boolean; readonly isGuest: boolean };
   // Engine-internal: the express checkout wallets. Nothing is requested until `prepare` is called.
@@ -197,7 +192,6 @@ export async function createSessionEngine(
     handleNextAction: () => runHandleNextAction(confirmDependencies),
     wallets,
     ...formApi,
-    sdkConfig: () => sdkConfig.state(),
     consentIntent() {
       const intent = actor.current().list?.intent;
       return {

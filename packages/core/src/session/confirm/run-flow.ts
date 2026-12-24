@@ -7,7 +7,7 @@ import type { ClockPort } from "../../ports/clock.js";
 import type { ConfirmResult } from "../../public/payment-session.js";
 import type { Logger } from "../../telemetry/logger.js";
 import { safe, type SafeAttributes } from "../../telemetry/safe-string.js";
-import type { SessionFlowEvent } from "../state/session-machine.js";
+import type { SessionFlowEvent } from "../state/session-table.js";
 import type { StartGate, StartRefusal } from "../state/start-gate.js";
 
 // Pauses while the customer is busy with a presented view (a 3DS challenge, capped at 10 min there), so the

@@ -973,7 +973,7 @@ describe("frame redirect", () => {
 
 describe("telemetry", () => {
   it("never logs a URL, creq, method data or poll id", async () => {
-    const target = `${RETURN_URL}?payment_intent_client_secret=pay_123_secret_zzz`; // gitleaks:allow
+    const target = `${RETURN_URL}?payment_intent_client_secret=pay_123_secret_sss`;
     const scenarios = [
       start({
         confirm: threeDs(),
@@ -1002,7 +1002,7 @@ describe("telemetry", () => {
     }
     const text = JSON.stringify(scenarios.flatMap((harness) => harness.logs));
     expect(text).not.toMatch(
-      /creq-blob|method-blob|poll-secret-id|top-secret-token|secret_zzz|acs\.test|api\.test|psp\.test|https?:/,
+      /creq-blob|method-blob|poll-secret-id|top-secret-token|secret_sss|acs\.test|api\.test|psp\.test|https?:/,
     );
   });
 });

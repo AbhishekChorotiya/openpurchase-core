@@ -6,7 +6,7 @@ import {
   isGlobalReference,
   propertyName,
   staticValue,
-} from "../utils.js";
+} from "../rule-support.js";
 
 const GLOBAL_NAMES = new Set(["self", "globalThis"]);
 

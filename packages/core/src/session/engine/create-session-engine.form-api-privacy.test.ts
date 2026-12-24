@@ -63,7 +63,7 @@ describe("privacy sentinels", () => {
       logs,
     });
     expectNoSentinel("snapshot before", engine.snapshot.getState());
-    expectNoSentinel("sdkConfig()", engine.sdkConfig());
+    expectNoSentinel("config fields", await engine.formSchema({ paymentMethodType: "card" }));
 
     const result = await engine.confirm({ forms: { values: typedValues() } });
     expect(result.status).toBe("succeeded");

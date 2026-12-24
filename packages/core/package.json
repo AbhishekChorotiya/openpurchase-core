@@ -21,6 +21,7 @@
     "./api/wire/*": "./src/api/wire/*.ts",
     "./session": "./src/session/index.ts",
     "./forms": "./src/forms/index.ts",
+    "./forms/recorded-write-paths.fixtures.json": "./src/forms/recorded-write-paths.fixtures.json",
     "./telemetry": "./src/telemetry/index.ts",
     "./package.json": "./package.json"
   },
@@ -36,6 +37,7 @@
     "zod": "catalog:"
   },
   "devDependencies": {
+    "@openpurchase/assets": "workspace:*",
     "@repo/eslint-config": "workspace:*",
     "@repo/tsconfig": "workspace:*",
     "@repo/vite-config": "workspace:*",

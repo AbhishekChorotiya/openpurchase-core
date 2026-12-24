@@ -1,7 +1,7 @@
 // The one table of the methods the SDK confirms: the card, the redirect methods and the wallets. A row is keyed by its
 // `kind` and `(category, type)` (PayPal has a redirect row and a wallet row), and the payment list's reader sets each
 // listed method's kind from it, so no module compares a method name to decide what a method is.
-import type { MethodDimensions } from "../../forms/types.js";
+import type { MethodDimensions } from "../../forms/form-contracts.js";
 import type { ListedKind } from "../../domain/payment.js";
 import type {
   PaymentExperienceWire,
@@ -189,7 +189,7 @@ export const PAYPAL_ROW: WalletRow = {
   sendExperience: true,
 };
 
-export const WALLET_ROWS: readonly WalletRow[] = [GOOGLE_PAY_ROW, APPLE_PAY_ROW, PAYPAL_ROW];
+const WALLET_ROWS: readonly WalletRow[] = [GOOGLE_PAY_ROW, APPLE_PAY_ROW, PAYPAL_ROW];
 
 const sameKey = (category: string, type: string) => (row: { category: string; type: string }) =>
   row.category === category && row.type === type;

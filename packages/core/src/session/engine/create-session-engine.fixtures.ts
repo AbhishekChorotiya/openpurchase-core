@@ -10,7 +10,7 @@ import { createSessionEngine, type SessionEngineConfig } from "./create-session-
 import type { CardParts } from "../../ports/secure-input.js";
 
 const CARD = markSensitive<CardParts>({
-  cardNumber: "4242424242424242", // gitleaks:allow
+  cardNumber: "4242424242424242",
   cardExpiry: { month: "12", year: "30" },
   cardCvc: "123",
 });
@@ -49,7 +49,7 @@ export async function startEngine(options: HarnessOptions = {}) {
   };
   const config: SessionEngineConfig = {
     publishableKey: "pk_snd_123",
-    credential: options.credential ?? { clientSecret: "pay_123_secret_abc" }, // gitleaks:allow
+    credential: options.credential ?? { clientSecret: "pay_123_secret_aaa" },
     apiBaseUrl: "https://api.example.test",
     locale: "en",
     client: { version: "0.0.0", source: "hyperswitch-web", platform: "web" },

@@ -29,11 +29,8 @@ import {
   refreshSignal,
 } from "./engine-common.js";
 import { FLOW_DEADLINE_MS } from "../confirm/run-flow.js";
-import {
-  type ListSubject,
-  type SessionMachineState,
-  startSessionMachine,
-} from "../state/session-machine.js";
+import { startSessionMachine } from "../state/session-machine.js";
+import type { ListSubject, SessionMachineState } from "../state/session-table.js";
 import { createSnapshotStore, type ReadableStore } from "../state/snapshot-store.js";
 
 export interface TokenizationEngineConfig {

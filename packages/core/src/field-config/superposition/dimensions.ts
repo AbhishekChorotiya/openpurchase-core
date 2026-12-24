@@ -2,7 +2,7 @@
 import type { PaymentKind } from "../../domain/payment.js";
 import { revealSensitive, type Sensitive } from "../../lib/brand.js";
 import type { CacContext } from "./cac/evaluate.js";
-import type { ConditionScalar, ConnectorPair, ConnectorRules } from "./types.js";
+import type { ConditionScalar, ConnectorPair, ConnectorRules } from "./provider-inputs.js";
 
 /** Backend casing of the card payment method dimension. */
 const CARD_METHOD = "Card";

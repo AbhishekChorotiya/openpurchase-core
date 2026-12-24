@@ -7,6 +7,7 @@ import {
   parseCredential,
   parsePaymentMethodSessionCredential,
 } from "./credential.js";
+import { encodeBase64Utf8 } from "../lib/base64.js";
 import {
   PUBLISHABLE_KEY,
   SESSION_ID,
@@ -18,25 +19,31 @@ import {
 const KEY = { publishableKey: "pk_snd_123" };
 
 const TOKENS = {
-  good: "cGF5bWVudF9pZD1wYXlfMSxjbGllbnRfc2VjcmV0PXBheV8xX3NlY3JldF9hYmMscHJvZmlsZV9pZD1wcl8xLHB1Ymxpc2hhYmxlX2tleT1wa19zbmRfMTIz",
-  spaced:
-    "cGF5bWVudF9pZCA9IHBheV8xICwgY2xpZW50X3NlY3JldCA9IHBheV8xX3NlY3JldF9hYmMgLCBwcm9maWxlX2lkID0gcHJfMSAsIHB1Ymxpc2hhYmxlX2tleT1wa19zbmRfMTIz",
-  wrongKey:
-    "cGF5bWVudF9pZD1wYXlfMSxjbGllbnRfc2VjcmV0PXBheV8xX3NlY3JldF9hYmMscHJvZmlsZV9pZD1wcl8xLHB1Ymxpc2hhYmxlX2tleT1wa19zbmRfb3RoZXI=",
-  noProfile:
-    "cGF5bWVudF9pZD1wYXlfMSxjbGllbnRfc2VjcmV0PXBheV8xX3NlY3JldF9hYmMscHVibGlzaGFibGVfa2V5PXBrX3NuZF8xMjM=", // gitleaks:allow
-  noPaymentId:
-    "Y2xpZW50X3NlY3JldD1wYXlfNzdfc2VjcmV0X2FiYyxwcm9maWxlX2lkPXByXzEscHVibGlzaGFibGVfa2V5PXBrX3NuZF8xMjM=",
-  noSeparator: "anVzdG9uZWZpZWxk",
+  good: encodeBase64Utf8(
+    "payment_id=pay_1,client_secret=pay_1_secret_aaa,profile_id=pr_1,publishable_key=pk_snd_123",
+  ),
+  spaced: encodeBase64Utf8(
+    "payment_id = pay_1 , client_secret = pay_1_secret_aaa , profile_id = pr_1 , publishable_key=pk_snd_123",
+  ),
+  wrongKey: encodeBase64Utf8(
+    "payment_id=pay_1,client_secret=pay_1_secret_aaa,profile_id=pr_1,publishable_key=pk_snd_other",
+  ),
+  noProfile: encodeBase64Utf8(
+    "publishable_key=pk_snd_123,payment_id=pay_1,client_secret=pay_1_secret_aaa",
+  ),
+  noPaymentId: encodeBase64Utf8(
+    "client_secret=pay_77_secret_aaa,profile_id=pr_1,publishable_key=pk_snd_123",
+  ),
+  noSeparator: encodeBase64Utf8("justonefield"),
 };
 
 describe("parseCredential with clientSecret", () => {
   it("extracts the payment id", () => {
-    const credential = parseCredential({ clientSecret: "pay_123_secret_abc" }, KEY); // gitleaks:allow
+    const credential = parseCredential({ clientSecret: "pay_123_secret_aaa" }, KEY);
     expect(credential).toEqual({
       type: "clientSecret",
       paymentId: "pay_123",
-      clientSecret: "pay_123_secret_abc", // gitleaks:allow
+      clientSecret: "pay_123_secret_aaa",
     });
   });
 

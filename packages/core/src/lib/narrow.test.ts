@@ -1,7 +1,7 @@
 // Tests for the narrowing helpers.
 import { describe, expect, it } from "vitest";
 
-import { assertKeys, isOneOf, isRecord, ownProperty, recordFromKeys, typedKeys } from "./narrow.js";
+import { isOneOf, isRecord, ownProperty, recordFromKeys, typedKeys } from "./narrow.js";
 
 describe("isOneOf", () => {
   const list = ["a", "b"] as const;
@@ -57,14 +57,16 @@ describe("recordFromKeys", () => {
   it("throws naming the keys without an entry", () => {
     expect(() => recordFromKeys(["a", "b", "c"], [["a", 1]])).toThrow("Missing keys: b, c");
   });
-});
 
-describe("assertKeys", () => {
-  it("passes a complete record", () => {
-    // A key beside the listed one, so the record's type is narrower than the one the assertion proves.
-    const record = { a: 1, other: 2 };
-    expect(() => {
-      assertKeys(record, ["a"]);
-    }).not.toThrow();
+  it("passes a record with a key beside the listed ones", () => {
+    expect(
+      recordFromKeys(
+        ["a"],
+        [
+          ["a", 1],
+          ["other", 2],
+        ],
+      ),
+    ).toEqual({ a: 1, other: 2 });
   });
 });

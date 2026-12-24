@@ -10,16 +10,6 @@ const tokens = readJson("../dist/tokens.json");
 const en = readJson("../locales/en.json");
 const ar = readJson("../locales/ar.json");
 
-// Reads the OpErrorCode union from core so a new code cannot ship without a catalog entry.
-function errorCodes() {
-  const source = read("../../core/src/errors/codes.ts");
-  const union = source.slice(
-    source.indexOf("type OpErrorCode"),
-    source.indexOf("export const OP_ERROR_TYPES"),
-  );
-  return [...union.matchAll(/\| "([a-z_]+)"/g)].map((match) => match[1]);
-}
-
 // Names of the `{arg}` placeholders; a minimal ICU reader that also rejects unbalanced braces.
 function icuArguments(message) {
   const names = new Set();
@@ -77,25 +67,27 @@ test("ar has exactly the keys of en, with the same arguments", () => {
   }
 });
 
-test("catalogs cover every error code and every string is flat text", () => {
-  for (const code of errorCodes()) assert.ok(en[`error.${code}`], code);
+test("every string is flat text under a dotted key", () => {
   for (const [key, text] of Object.entries(en)) {
     assert.match(key, /^[a-zA-Z0-9_]+(\.[a-zA-Z0-9_]+)+$/, key);
     assert.equal(typeof text, "string", key);
   }
 });
 
-test("per-locale error maps hold plain argument-free strings for every code", () => {
-  const codes = errorCodes();
+// Core checks that the catalogs' `error.*` keys are exactly its error codes (errors/codes.test.ts).
+test("per-locale error maps hold the catalog's error strings, with no arguments", () => {
   for (const [locale, catalog] of [
     ["en", en],
     ["ar", ar],
   ]) {
     const errors = readJson(`../dist/locales/${locale}.errors.json`);
-    assert.deepEqual(Object.keys(errors).sort(), [...codes].sort(), locale);
-    for (const code of codes) {
-      assert.equal(errors[code], catalog[`error.${code}`]);
-      assert.equal(icuArguments(errors[code]).size, 0, `${locale}.${code} has arguments`);
+    const expected = Object.entries(catalog)
+      .filter(([key]) => key.startsWith("error."))
+      .map(([key, text]) => [key.slice("error.".length), text]);
+    assert.ok(expected.length > 0, locale);
+    assert.deepEqual(errors, Object.fromEntries(expected), locale);
+    for (const [code, text] of Object.entries(errors)) {
+      assert.equal(icuArguments(text).size, 0, `${locale}.${code} has arguments`);
     }
   }
 });

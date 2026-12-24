@@ -78,9 +78,16 @@ const OWN = {
   ],
   "openpurchase/short-names": ["export const a = 1;"],
   "openpurchase/no-negated-names": ["export const isNotReady = 1;"],
+  "openpurchase/no-skipped-tests": [
+    'it.skip("pays", () => 1);',
+    'test.only("pays", () => 1);',
+    'test.describe.fixme("group", () => 1);',
+    'it("pays", { todo: true });',
+  ],
   "openpurchase/core-entries": [
     'import "@openpurchase/core/api/wire/payments";',
     'export * from "@openpurchase/core/next";',
+    'import "../../../core/packages/core/src/lib/base64.js";',
   ],
 };
 // Its rule reads only `workarounds/` folders, so it is linted as a `.js` file of one.
@@ -271,7 +278,7 @@ test("the spec check imports only the wire types and the endpoints", async () =>
 const LAYERS = {
   errors: ["src/errors/codes.ts", []],
   lib: ["src/lib/base64.ts", ["errors"]],
-  ports: ["src/ports/clock.ts", ["lib", "errors"]],
+  ports: ["src/ports/clock.ts", ["lib", "errors", "domain"]],
   runtime: ["src/runtime/async.ts", ["ports"]],
   domain: ["src/domain/card/brands.ts", ["errors", "lib"]],
   public: ["src/public/appearance.ts", ["errors", "domain"]],

@@ -20,7 +20,7 @@ export type OrderResult =
 
 // The order is E5 and E9 under one deadline, below the page's own request backstop (25 s). Shorter once the sandbox run
 // shows how long PayPal's loading page waits for the order.
-export const ORDER_TIMEOUT_MS = 20_000;
+const ORDER_TIMEOUT_MS = 20_000;
 
 // The order of one click: E5 against the issued charge, then E9, under one deadline. Every refusal is a value; the wallet's
 // own page learns only that there is no order, the merchant gets the error (the controller reports it).

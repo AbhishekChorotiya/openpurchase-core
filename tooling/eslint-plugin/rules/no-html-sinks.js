@@ -1,5 +1,11 @@
 // Rule: bans APIs that parse a string as HTML or code.
-import { createRule, isGlobalReference, isWindow, propertyName, staticValue } from "../utils.js";
+import {
+  createRule,
+  isGlobalReference,
+  isWindow,
+  propertyName,
+  staticValue,
+} from "../rule-support.js";
 
 const HTML_PROPERTIES = new Set(["innerHTML", "outerHTML"]);
 // Methods that parse their argument as HTML, whatever they are called on.

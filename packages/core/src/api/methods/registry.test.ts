@@ -11,8 +11,15 @@ import {
   PAYPAL_ROW,
   REDIRECT_ROWS,
   type RedirectRow,
-  WALLET_ROWS,
+  type WalletRow,
 } from "./registry.js";
+
+// Keyed by the row's type, so a wallet added to `WalletRow` does not compile until it is checked here.
+const WALLET_ROWS = Object.values({
+  google_pay: GOOGLE_PAY_ROW,
+  apple_pay: APPLE_PAY_ROW,
+  paypal: PAYPAL_ROW,
+} satisfies Record<WalletRow["type"], WalletRow>);
 
 type Data = NonNullable<PaymentsConfirmRequestWire["payment_method_data"]>;
 type VariantKeys<C extends RedirectRow["category"]> =

@@ -47,7 +47,7 @@ function engineConfig(
   const sdkConfigRequests: HttpRequest[] = [];
   const config: SessionEngineConfig = {
     publishableKey: "pk_snd_123",
-    credential: { clientSecret: "pay_123_secret_abc" }, // gitleaks:allow
+    credential: { clientSecret: "pay_123_secret_aaa" },
     apiBaseUrl: "https://api.example.test",
     locale: "en",
     client: { version: "0.0.0", source: "hyperswitch-web", platform: "web" },
@@ -125,7 +125,7 @@ describe("createSessionEngine", () => {
     const request = requests[0];
     expect(request?.method).toBe("GET");
     expect(request?.url).toBe(
-      "https://api.example.test/payments/pay_123/client?client_secret=pay_123_secret_abc", // gitleaks:allow
+      "https://api.example.test/payments/pay_123/client?client_secret=pay_123_secret_aaa",
     );
     expect(request?.headers["api-key"]).toBe("pk_snd_123");
     expect(request?.headers["X-Request-Id"]).toBe("req-1");
@@ -406,7 +406,7 @@ describe("createSessionEngine", () => {
 
   describe("confirm with a next action", () => {
     const card = markSensitive<CardParts>({
-      cardNumber: "4242424242424242", // gitleaks:allow
+      cardNumber: "4242424242424242",
       cardExpiry: { month: "12", year: "30" },
       cardCvc: "123",
     });
@@ -498,7 +498,7 @@ describe("createSessionEngine", () => {
 
 describe("what the engine hands on to its parts", () => {
   const card = markSensitive<CardParts>({
-    cardNumber: "4242424242424242", // gitleaks:allow
+    cardNumber: "4242424242424242",
     cardExpiry: { month: "12", year: "30" },
     cardCvc: "123",
   });
@@ -523,7 +523,7 @@ describe("what the engine hands on to its parts", () => {
     const token = sdkAuthorization({
       profile_id: "pro_1",
       publishable_key: "pk_snd_own",
-      client_secret: "pay_123_secret_abc", // gitleaks:allow
+      client_secret: "pay_123_secret_aaa",
     });
     const engine = await loaded(() => json(200, listBody()), {
       publishableKey: "pk_snd_own",
@@ -535,7 +535,7 @@ describe("what the engine hands on to its parts", () => {
 
   it("names the credential's payment in the snapshot of a session that was already expired", async () => {
     const engine = await loaded(() => json(400, { error: { code: "IR_08" } }), {
-      credential: { clientSecret: "pay_999_secret_abc" }, // gitleaks:allow
+      credential: { clientSecret: "pay_999_secret_abc" },
     });
     expect(engine.snapshot.getState()).toEqual({
       id: "pay_999",

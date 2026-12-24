@@ -5,7 +5,8 @@ import type { PaymentMethodList } from "../../api/readers/payment-method-list.js
 import { SensitiveIntentPrefill } from "../../api/readers/intent-prefill.js";
 import { ok } from "../../lib/result.js";
 import type { ClockPort } from "../../ports/clock.js";
-import { PAYMENT_LIST_SUBJECT, startSessionMachine } from "./session-machine.js";
+import { startSessionMachine } from "./session-machine.js";
+import { PAYMENT_LIST_SUBJECT } from "./session-table.js";
 
 const rethrow = (error: unknown): never => {
   throw error;

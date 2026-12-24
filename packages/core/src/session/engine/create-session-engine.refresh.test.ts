@@ -82,7 +82,7 @@ async function start(
   };
   const config: SessionEngineConfig = {
     ...BASE_ENGINE,
-    credential: { clientSecret: "pay_123_secret_abc" }, // gitleaks:allow
+    credential: { clientSecret: "pay_123_secret_aaa" },
     locale: "en",
     client: { version: "0.0.0", source: "hyperswitch-web", platform: "web" },
     ports: {
@@ -495,7 +495,7 @@ describe("refresh", () => {
         Promise.resolve(
           ok(
             markSensitive<CardParts>({
-              cardNumber: "4242424242424242", // gitleaks:allow
+              cardNumber: "4242424242424242",
               cardExpiry: { month: "12", year: "30" },
               cardCvc: "123",
             }),

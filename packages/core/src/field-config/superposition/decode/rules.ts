@@ -1,5 +1,5 @@
 import { isSafeRegex } from "../../../forms/regex-guard.js";
-import type { RuleRef } from "../../../forms/types.js";
+import type { RuleRef } from "../../../forms/form-contracts.js";
 
 export interface DecodedRules {
   readonly rules: readonly RuleRef[];

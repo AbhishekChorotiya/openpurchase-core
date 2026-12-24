@@ -8,25 +8,25 @@ import { detectBrand } from "./detect-brand.js";
 
 // Test PANs that pass Luhn. Cartes Bancaires, Interac and eftpos AU have no prefix of their own.
 const PANS: readonly (readonly [CardBrand, string])[] = [
-  ["visa", "4111000000000008"], // gitleaks:allow
-  ["visa", "4111000000000000001"], // gitleaks:allow
-  ["mastercard", "5555000000000008"], // gitleaks:allow
-  ["mastercard", "2221000000000009"], // gitleaks:allow
-  ["amex", "378200000000000"], // gitleaks:allow
-  ["discover", "6011000000000004"], // gitleaks:allow
-  ["discover", "6011000000000000001"], // gitleaks:allow
-  ["diners", "30560000000007"], // gitleaks:allow
-  ["diners", "3600000000000008"], // gitleaks:allow
-  ["jcb", "3530000000000003"], // gitleaks:allow
-  ["unionpay", "6212000000000001"], // gitleaks:allow
-  ["unionpay", "6212000000000000005"], // gitleaks:allow
-  ["maestro", "5018000000000009"], // gitleaks:allow
-  ["maestro", "6759000000000000005"], // gitleaks:allow
-  ["maestro", "501800000009"], // gitleaks:allow
-  ["rupay", "6522000000000006"], // gitleaks:allow
-  ["elo", "4011780000000006"], // gitleaks:allow
-  ["elo", "6363680000000007"], // gitleaks:allow
-  ["mir", "2200000000000004"], // gitleaks:allow
+  ["visa", "4111000000000008"],
+  ["visa", "4111000000000000001"],
+  ["mastercard", "5555000000000008"],
+  ["mastercard", "2221000000000009"],
+  ["amex", "378200000000000"],
+  ["discover", "6011000000000004"],
+  ["discover", "6011000000000000001"],
+  ["diners", "30560000000007"],
+  ["diners", "3600000000000008"],
+  ["jcb", "3530000000000003"],
+  ["unionpay", "6212000000000001"],
+  ["unionpay", "6212000000000000005"],
+  ["maestro", "5018000000000009"],
+  ["maestro", "6759000000000000005"],
+  ["maestro", "501800000009"],
+  ["rupay", "6522000000000006"],
+  ["elo", "4011780000000006"],
+  ["elo", "6363680000000007"],
+  ["mir", "2200000000000004"],
 ];
 
 describe("brand table", () => {
@@ -66,14 +66,14 @@ describe("validateCardNumber", () => {
   });
 
   it("accepts spaces and dashes", () => {
-    const result = validateCardNumber("4111 0000-0000 0008"); // gitleaks:allow
-    expect(result.ok && result.value.digits).toBe("4111000000000008"); // gitleaks:allow
+    const result = validateCardNumber("4111 0000-0000 0008");
+    expect(result.ok && result.value.digits).toBe("4111000000000008");
   });
 
   it("accepts 19-digit UnionPay and Maestro, 15-digit Amex", () => {
-    expect(validateCardNumber("6212000000000000005").ok).toBe(true); // gitleaks:allow
-    expect(validateCardNumber("6759000000000000005").ok).toBe(true); // gitleaks:allow
-    expect(validateCardNumber("378200000000000").ok).toBe(true); // gitleaks:allow
+    expect(validateCardNumber("6212000000000000005").ok).toBe(true);
+    expect(validateCardNumber("6759000000000000005").ok).toBe(true);
+    expect(validateCardNumber("378200000000000").ok).toBe(true);
   });
 
   it("separates incomplete from invalid", () => {
@@ -82,7 +82,7 @@ describe("validateCardNumber", () => {
     expect(validateCardNumber("37820000000")).toEqual({
       ok: false,
       error: "card_number_incomplete",
-    }); // gitleaks:allow
+    });
     expect(validateCardNumber("4111abcd")).toEqual({ ok: false, error: "card_number_invalid" });
     expect(validateCardNumber("9999999999999999")).toEqual({
       ok: false,
@@ -92,32 +92,31 @@ describe("validateCardNumber", () => {
     expect(validateCardNumber("3782000000000000000")).toEqual({
       ok: false,
       error: "card_number_invalid",
-    }); // gitleaks:allow
+    });
   });
 
   it("rejects a Luhn failure", () => {
     expect(validateCardNumber("4111000000000009")).toEqual({
       ok: false,
       error: "card_number_invalid",
-    }); // gitleaks:allow
+    });
     expect(validateCardNumber("378200000000001")).toEqual({
       ok: false,
       error: "card_number_invalid",
-    }); // gitleaks:allow
+    });
   });
 
   it("rejects brands that are not allowed", () => {
     const options = { allowedBrands: ["visa", "mastercard"] as const };
-    expect(validateCardNumber("4111000000000008", options).ok).toBe(true); // gitleaks:allow
+    expect(validateCardNumber("4111000000000008", options).ok).toBe(true);
     expect(validateCardNumber("378200000000000", options)).toEqual({
-      // gitleaks:allow
       ok: false,
       error: "card_brand_unsupported",
     });
   });
 
   it("reports an unambiguous number as certain", () => {
-    const result = validateCardNumber("4111000000000008"); // gitleaks:allow
+    const result = validateCardNumber("4111000000000008");
     expect(result.ok && result.value.certainty).toBe("certain");
   });
 });

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { markSensitive } from "../lib/brand.js";
-import type { PlannedField, CompiledFormSchema } from "./types.js";
+import type { PlannedField, CompiledFormSchema } from "./form-contracts.js";
 import { SealedValues } from "./sealed.js";
 import { sensitiveRecord } from "./forms.fixtures.js";
 import { isBlank, normalizeValue, validateForm, validateValue } from "./validate.js";

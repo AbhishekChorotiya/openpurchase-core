@@ -1,5 +1,5 @@
 // Rule: bans double type assertions (`x as unknown as T`, also through `any`, `never`, `object`, `{}` and `satisfies`); give the right layer the type instead (ADR-043).
-import { createRule } from "../utils.js";
+import { createRule } from "../rule-support.js";
 
 // Intermediates that every type is assertable through: they erase the type instead of narrowing it.
 const KEYWORDS = {

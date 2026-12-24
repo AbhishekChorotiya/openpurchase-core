@@ -1,6 +1,6 @@
 // Regex safety guard for provider-supplied patterns (doc 24 section 8). Pure: no DOM, clock or logger.
 // A small linear scan accepts only a safe subset; everything it cannot show to be safe is refused (and counted).
-import type { RuleRef } from "./types.js";
+import type { RuleRef } from "./form-contracts.js";
 
 const MAX_PATTERN_LENGTH = 512;
 // The most ways that the optional atoms, counted quantifiers and alternations of one pattern may multiply to, when the

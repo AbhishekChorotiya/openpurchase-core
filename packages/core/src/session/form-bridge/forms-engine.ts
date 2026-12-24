@@ -15,7 +15,7 @@ import type {
   FormDiagnostics,
   FormRequest,
   MethodDimensions,
-} from "../../forms/types.js";
+} from "../../forms/form-contracts.js";
 import { isBlank, lookupValue } from "../../forms/validate.js";
 import { planForm } from "../../forms/plan.js";
 import { mandateType } from "../../field-config/superposition/dimensions.js";
@@ -135,7 +135,6 @@ export function createFormsEngine(dependencies: FormsEngineDependencies): FormsE
       countryChangesResult: result.isCountrySensitive,
       intentHasEmail: current.hasEmail,
       diagnostics: result.diagnostics,
-      shouldForceBillingAddress: request.shouldForceBillingAddress,
     });
     if (!result.isCached) {
       for (const id of compiled.rejectedIds)

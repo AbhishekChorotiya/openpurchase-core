@@ -107,7 +107,7 @@ async function start(
   const clock = fakeClock(1_700_000_000_000);
   const created = await createSessionEngine({
     publishableKey: over.publishableKey ?? "pk_snd_123",
-    credential: { clientSecret: "pay_123_secret_abc" }, // gitleaks:allow
+    credential: { clientSecret: "pay_123_secret_aaa" },
     apiBaseUrl: API,
     locale: "en",
     client: {

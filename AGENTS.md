@@ -7,12 +7,13 @@ AI assistants: load the `pragmatic-implementation` skill before any coding work.
 
 ## Commands
 
-| Command         | What it does                                                    |
-| --------------- | --------------------------------------------------------------- |
-| `pnpm install`  | Install (Node 26, pnpm 12; both pinned in `package.json`)       |
-| `pnpm check`    | What CI runs: format, lint, types, tests, knip, contract        |
-| `pnpm format`   | Prettier                                                        |
-| `pnpm contract` | Regenerate `packages/wire/src/generated/contract-manifest.json` |
+| Command                | What it does                                                      |
+| ---------------------- | ----------------------------------------------------------------- |
+| `pnpm install`         | Install (Node 26, pnpm 12; both pinned in `package.json`)         |
+| `pnpm check`           | What CI runs: format, folders, lint, types, tests, knip, contract |
+| `pnpm check:structure` | The folder rules and folder cycles alone (web repo doc 03 §1)     |
+| `pnpm format`          | Prettier                                                          |
+| `pnpm contract`        | Regenerate `packages/wire/src/generated/contract-manifest.json`   |
 
 There is no build: core is TypeScript source that each SDK compiles (doc 29 §3.2).
 
@@ -23,6 +24,8 @@ There is no build: core is TypeScript source that each SDK compiles (doc 29 §3.
 - **Expected failures are values** (`Result`, `OpError`); integration mistakes throw `IntegrationError` (doc 14).
 - **Imports:** another top-level folder of `src` through the module that defines the symbol (`../lib/result.js`), never through an `index.ts`; `index.ts` exists only as a package entry (`package.json` `exports`) and code never imports its own package's entry (ADR-042). Lint enforces it (doc 03 §5).
 - **Names** follow doc 04: kebab-case files, named exports only, no enums (string-literal unions), `is/has/can…` booleans, `camelCase` in the SDK and `snake_case` only in wire types.
+- **Folders** (`pnpm check:structure`): every folder under a `src/` has a line in `folders.txt`; no `utils`/`helpers`/`common`/`misc` folders or `types.ts`/`constants.ts`/`utils.ts`/`helpers.ts` files; at most 20 shipped files per folder and 5 levels; sibling folders import each other in no cycle. After a change to `folders.txt`, regenerate the block in the web repo's doc 03.
+- **Tests** sit beside their module and take its name, or their folder's. No `skip`, `only`, `todo`, `fixme`, `skipIf`, `runIf` or `fails` (lint).
 - **Normal flow first.** Browser, connector or backend quirks go in a `with<Workaround>` wrapper in a `workarounds/` folder, with a JSDoc that says when to remove it (doc 04 §10).
 - **Backend fields** are hand-written in `api/wire` (only what the SDK uses). A field the pinned spec does not have yet is optional and listed in the type's `…NotInSpec` list; `pnpm check` tells you when to add or remove entries (doc 28 §3.1).
 - **Security** (doc 09): no card data, secrets or PII in logs, errors or storage. Mark security reasoning with `// SECURITY:`.
@@ -48,7 +51,8 @@ packages/assets/              design tokens, locales (+ catalog tests), subdivis
 packages/wire/                private: checks api/wire against the pinned backend spec (doc 28 §3.1); src/generated/ holds generated files
   scripts/                    generate.js (spec types), contract-manifest.js (`pnpm contract`)
 packages/core/scripts/        trim-sdk-config-fixture.js: trims a recorded E2 capture (you pass its path) into a `*.fixtures.json` file
-tooling/                      shared tsconfig, ESLint (config and plugin) and Vite presets; the web repo uses them too
+tooling/                      shared tsconfig, ESLint (config and plugin) and Vite presets and the structure check; the web repo uses them too
+folders.txt                   every folder under each src/, one line each
 ```
 
 Entries (`package.json` `exports`, each an `index.ts`): `@openpurchase/core/{public,domain,ports,lib,runtime,api,session,forms,telemetry}`, plus `@openpurchase/core/api/wire/*` for `@openpurchase/hyperswitch-wire`. Each symbol is exported from one entry only (`public` re-exports `domain` types).

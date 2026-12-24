@@ -4,7 +4,7 @@
 import { markSensitive, revealSensitive, type Sensitive } from "../lib/brand.js";
 import { SealedValue, type SealedValues } from "./sealed.js";
 import { isAllowedWritePath } from "./write-path.js";
-import type { CompiledForm, PlannedFieldId, FormWrite } from "./types.js";
+import type { CompiledForm, PlannedFieldId, FormWrite } from "./form-contracts.js";
 import { isBlank } from "./validate.js";
 
 export interface FormWrites {

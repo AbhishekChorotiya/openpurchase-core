@@ -6,7 +6,7 @@ import {
   isGlobalReference,
   isWindow,
   propertyName,
-} from "../utils.js";
+} from "../rule-support.js";
 
 const NAVIGATING_METHODS = new Set(["assign", "replace"]);
 const WINDOW_IDENTIFIERS = new Set(["window", "self", "globalThis", "top", "parent", "document"]);

@@ -18,7 +18,7 @@ describe("redactString", () => {
   });
 
   it("replaces client secrets and v2 tokens", () => {
-    expect(redactString("pay_123_secret_abc")).toBe("[SECRET]");
+    expect(redactString("pay_123_secret_aaa")).toBe("[SECRET]");
     expect(redactString("token cs_live_xyz")).toBe("token [SECRET]");
   });
 
@@ -149,9 +149,9 @@ describe("saved payment method data", () => {
     expect(
       redactAttributes({
         method: {
-          payment_token: "7ebf443f-a050-4067-84e5-e6f6d4800aef", // gitleaks:allow
+          payment_token: "00000000-0000-4000-8000-000000000001",
           paymentToken: "tok_1",
-          savedPaymentMethodId: "7ebf443f-a050-4067-84e5-e6f6d4800aef", // gitleaks:allow
+          savedPaymentMethodId: "00000000-0000-4000-8000-000000000001",
           saved_payment_method_id: "x",
           last4: "4242",
           last4_digits: "4242",

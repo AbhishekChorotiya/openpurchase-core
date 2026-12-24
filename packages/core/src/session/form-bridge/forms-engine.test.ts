@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 
 // The recorded fixture is test data of the forms layer, not part of its public surface.
 import fixture from "../../field-config/superposition/sdk-config-card.fixtures.json" with { type: "json" };
-import type { FieldConfigProvider } from "../../forms/types.js";
+import type { FieldConfigProvider } from "../../forms/form-contracts.js";
 import type { PaymentMethodList } from "../../api/readers/payment-method-list.js";
 import { readSdkConfig } from "../../api/readers/sdk-config.js";
 import { SensitiveIntentPrefill } from "../../api/readers/intent-prefill.js";
@@ -11,8 +11,14 @@ import { markSensitive } from "../../lib/brand.js";
 import { anyNumber } from "../../lib/matchers.fixtures.js";
 import type { Logger } from "../../telemetry/logger.js";
 import { createFormsEngine, mandateOf } from "./forms-engine.js";
-import { createE2FieldConfig, E2_WAIT_MS, SCHEMA_WAIT_MS } from "./field-config-source.js";
-import type { SdkConfigState } from "../state/sdk-config-slot.js";
+import { createE2FieldConfig } from "./field-config-source.js";
+import type { SdkConfigSlot } from "../state/sdk-config-slot.js";
+
+// How long a confirm and a schema wait for E2.
+const E2_WAIT_MS = 1500;
+const SCHEMA_WAIT_MS = 11_000;
+
+type SdkConfigState = ReturnType<SdkConfigSlot["state"]>;
 
 const ALL = [
   "Visa",

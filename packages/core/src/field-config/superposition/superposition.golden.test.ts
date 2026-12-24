@@ -10,7 +10,7 @@ import { mergeFieldSpecs } from "./merge.js";
 import { planForm } from "../../forms/plan.js";
 import { toFormWrites } from "../../forms/patch.js";
 import { prefillOf, sensitiveRecord, ZERO_DIAGNOSTICS } from "../../forms/forms.fixtures.js";
-import type { ConnectorPair, ConnectorRules, RawCacConfig } from "./types.js";
+import type { ConnectorPair, ConnectorRules, RawCacConfig } from "./provider-inputs.js";
 
 const raw: RawCacConfig = {
   contexts: fixture.raw_configs.contexts,

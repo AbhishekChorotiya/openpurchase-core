@@ -1,26 +1,13 @@
 // The port through which the engine collects card data from secure input elements it cannot see.
 import type { OpError } from "../errors/op-error.js";
-import type { OpErrorCode } from "../errors/codes.js";
+import type { CARD_VALIDATION_CODES } from "../domain/card/validation-codes.js";
 import type { Result } from "../lib/result.js";
 import type { SecureFieldRef, Sensitive } from "../lib/brand.js";
 
 export type CardPart = "cardNumber" | "cardExpiry" | "cardCvc" | "cardholderName";
 
 // Problems a card field reports about its own value.
-export type ValidationCode = Extract<
-  OpErrorCode,
-  | "card_number_incomplete"
-  | "card_number_invalid"
-  | "card_brand_unsupported"
-  | "expiry_incomplete"
-  | "expiry_invalid"
-  | "expiry_in_past"
-  | "cvc_incomplete"
-  | "cvc_invalid"
-  | "cvc_required"
-  | "field_required"
-  | "field_invalid"
->;
+export type ValidationCode = (typeof CARD_VALIDATION_CODES)[number];
 
 export interface CardParts {
   readonly cardNumber?: string;

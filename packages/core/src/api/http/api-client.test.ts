@@ -1,14 +1,15 @@
 // Tests for createApiClient: headers, secret placement, retry rules and transport errors.
 import { describe, expect, it } from "vitest";
 
+import { encodeBase64Utf8 } from "../../lib/base64.js";
 import type { HttpRequest, HttpResponse } from "../../ports/http.js";
 import { parseCredential } from "../credential.js";
 import { ApiTransportError, createApiClient } from "./api-client.js";
 
-// base64 of: publishable_key=pk_snd_123,profile_id=pro_1,client_secret=pay_123_secret_abc,payment_id=pay_123
-const SDK_TOKEN =
-  "cHVibGlzaGFibGVfa2V5PXBrX3NuZF8xMjMscHJvZmlsZV9pZD1wcm9fMSxjbGllbnRfc2VjcmV0PXBheV8xMjNfc2VjcmV0X2FiYyxwYXltZW50X2lkPXBheV8xMjM=";
-const CLIENT_SECRET = "pay_123_secret_abc"; // gitleaks:allow
+const SDK_TOKEN = encodeBase64Utf8(
+  "publishable_key=pk_snd_123,profile_id=pro_1,client_secret=pay_123_secret_aaa,payment_id=pay_123",
+);
+const CLIENT_SECRET = "pay_123_secret_aaa";
 
 function clientFor(
   respond: (request: HttpRequest, attempt: number) => HttpResponse | Error,

@@ -15,7 +15,7 @@ import {
   type ListSubject,
   PAYMENT_LIST_SUBJECT,
   sessionTable,
-} from "./session-machine.js";
+} from "./session-table.js";
 
 type EventType = SessionTableEvent["type"];
 

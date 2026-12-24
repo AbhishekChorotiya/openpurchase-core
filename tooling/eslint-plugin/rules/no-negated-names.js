@@ -1,5 +1,5 @@
 // Rule: a boolean or a predicate says what is true, not what is not (doc 04 §2).
-import { createRule, declaredBindings } from "../utils.js";
+import { createRule, declaredBindings } from "../rule-support.js";
 
 // `isNotice` and `hasNode` are words.
 const NEGATED_NAME = /^(?:isNot|hasNo)(?![a-z])/;

@@ -66,11 +66,10 @@ export type {
   FormErrors,
   FormField,
   FormFieldError,
-  FormFieldKind,
-  FormFieldRule,
   FormSchema,
   FormValues,
 } from "./form-schema.js";
+export type { FormFieldKind, FormFieldRule } from "../domain/form-field.js";
 export type { OpenPurchase, OpFactory, OpOptions, RetrievePaymentResult } from "./open-purchase.js";
 export type {
   ConfirmParams,

@@ -5,7 +5,7 @@ import { toOpError } from "../../api/failures/map-api-failure.js";
 import type { OpErrorCode } from "../../errors/codes.js";
 import type { OpError } from "../../errors/op-error.js";
 import { toFormWrites } from "../../forms/patch.js";
-import type { FormError, FormRequest, PlannedFieldId } from "../../forms/types.js";
+import type { FormError, FormRequest, PlannedFieldId } from "../../forms/form-contracts.js";
 import { validateForm } from "../../forms/validate.js";
 import { markSensitive, type Sensitive } from "../../lib/brand.js";
 import type { SavedPaymentMethod } from "../../public/saved-payment-method.js";

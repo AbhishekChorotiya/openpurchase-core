@@ -16,7 +16,7 @@ import type {
 import type { PaymentSummary } from "../../domain/payment.js";
 import type { OpErrorCode } from "../../errors/codes.js";
 import { IntegrationError } from "../../errors/integration-error.js";
-import type { PlannedFieldId } from "../../forms/types.js";
+import type { PlannedFieldId } from "../../forms/form-contracts.js";
 import type { toFormWrites } from "../../forms/patch.js";
 import { type Backoff, retry } from "../../runtime/async.js";
 import { checkReturnUrl } from "../../lib/url-policy.js";
@@ -41,7 +41,7 @@ import type { FormsEngine } from "../form-bridge/forms-engine.js";
 import { isOutcomeOpen } from "../../api/failures/failure-outcome.js";
 import type { SecureInputProvider } from "../../ports/secure-input.js";
 import { type Flow, runFlow } from "./run-flow.js";
-import type { SessionFlowEvent } from "../state/session-machine.js";
+import type { SessionFlowEvent } from "../state/session-table.js";
 import { failureResult, settleUpdate } from "./settle-update.js";
 import type { StartGate, StartRefusal } from "../state/start-gate.js";
 import type { ReadableStore } from "../state/snapshot-store.js";

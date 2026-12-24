@@ -3,9 +3,13 @@ import { describe, expect, it } from "vitest";
 
 import { markSensitive } from "../../../lib/brand.js";
 import type { ConfirmResult } from "../../../public/payment-session.js";
-import { MAX_SHEET_HOLD_MS } from "../sheet/sheet-machine.js";
-import { createWalletSheets, type IssuedSheet, type OrderAttempt } from "./wallet-sheets.js";
+import { createWalletSheets, type IssuedSheet, type WalletSheets } from "./wallet-sheets.js";
 import { fakeClock, flush } from "./wallets.fixtures.js";
+
+// The sheet lock's cap.
+const MAX_SHEET_HOLD_MS = 10 * 60_000;
+
+type OrderAttempt = Exclude<ReturnType<WalletSheets["beginOrder"]>, string>;
 
 const sheetOf = (id: string): IssuedSheet => ({
   id,

@@ -1,0 +1,51 @@
+# Every folder under the source roots of openpurchase-core, one line each: <folder>  <what it holds>.
+packages/core/src                                        @openpurchase/core: no DOM, no React, one folder per layer
+packages/core/src/api                                    The only code that knows the backend wire format
+packages/core/src/api/endpoints                          Every v1 endpoint the SDK calls
+packages/core/src/api/endpoints/v2                       Every v2 endpoint the SDK calls
+packages/core/src/api/failures                           API failure to OpError
+packages/core/src/api/failures/v2                        The v2 failure table
+packages/core/src/api/gateway                            The payments and tokenization gateways
+packages/core/src/api/http                               API client over the HTTP port
+packages/core/src/api/methods                            One typed table of payment methods
+packages/core/src/api/readers                            Tolerant schema and wire to domain, one file per endpoint
+packages/core/src/api/readers/session-tokens             Readers of the wallet session tokens
+packages/core/src/api/readers/v2                         The v2 readers
+packages/core/src/api/requests                           Request bodies
+packages/core/src/api/requests/confirm                   The strict confirm body writer
+packages/core/src/api/requests/confirm/__golden__        Golden confirm bodies
+packages/core/src/api/requests/confirm/contributors      One body rule per file
+packages/core/src/api/requests/v2                        The v2 tokenize body
+packages/core/src/api/wire                               Hand-written wire types
+packages/core/src/domain                                 Pure payment rules
+packages/core/src/domain/card                            Card brands, validation and masks
+packages/core/src/errors                                 OpError, IntegrationError, codes and messages
+packages/core/src/field-config                           Field-config providers, never imported by forms
+packages/core/src/field-config/superposition             The Superposition provider
+packages/core/src/field-config/superposition/__snapshots__  Vitest snapshots
+packages/core/src/field-config/superposition/cac         The condition and override evaluator
+packages/core/src/field-config/superposition/decode      Decoders of the recorded config
+packages/core/src/forms                                  The provider-neutral form builder
+packages/core/src/lib                                    Pure helpers: result, guards, brands, URL policy, base64
+packages/core/src/ports                                  Platform interfaces
+packages/core/src/public                                 Merchant-facing types
+packages/core/src/runtime                                Timeouts, retries, ids and state machines on the ports
+packages/core/src/session                                The session engine
+packages/core/src/session/confirm                        Confirm, next-action handling and result mapping
+packages/core/src/session/engine                         Creates and refreshes the session engines
+packages/core/src/session/engine/__snapshots__           Vitest snapshots
+packages/core/src/session/form-bridge                    Adapts E1 and the field config to the form builder
+packages/core/src/session/gateway                        Creates the gateways the engines share
+packages/core/src/session/next-action                    Runs next actions: redirect, 3DS, poll, reconcile
+packages/core/src/session/state                          Session table, snapshot store and events
+packages/core/src/session/wallets                        Wallet flows
+packages/core/src/session/wallets/adapters               One declared entry per wallet
+packages/core/src/session/wallets/apple-pay              Apple Pay request, authorization and completion
+packages/core/src/session/wallets/flow                   The wallet flow from sheet to result
+packages/core/src/session/wallets/google-pay             Google Pay request, authorization and completion
+packages/core/src/session/wallets/paypal                 PayPal authorization and completion
+packages/core/src/session/wallets/sheet                  The sheet machine, options, charge total and contacts
+packages/core/src/telemetry                              Telemetry catalog, redaction, batching and logger
+packages/wire/src                                        @openpurchase/hyperswitch-wire: the spec check
+packages/wire/src/checks                                 One check per wire type and one for the endpoints
+packages/wire/src/generated                              Generated spec types and contract manifest

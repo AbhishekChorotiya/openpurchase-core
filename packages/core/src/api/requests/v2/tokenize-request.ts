@@ -1,7 +1,7 @@
 // Builds the body of a tokenize (the v2 payment-method session confirm). It reuses the confirm builder's card and form
 // contributors, so the card and the billing details are written, normalised and policed in one place (ADR-046).
 import type { CardDetails } from "../../../domain/card/card-details.js";
-import type { FormWrite } from "../../../forms/types.js";
+import type { FormWrite } from "../../../forms/form-contracts.js";
 import type { Sensitive } from "../../../lib/brand.js";
 import type { PaymentMethodSessionConfirmRequestWire } from "../../wire/v2-payment-method-sessions.js";
 import type { CardFormContext, WriteDrops } from "../confirm/contributors/contributor.js";

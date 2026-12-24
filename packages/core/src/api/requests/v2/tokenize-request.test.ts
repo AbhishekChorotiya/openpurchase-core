@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 
 import { SealedValue } from "../../../forms/sealed.js";
-import type { FormWrite } from "../../../forms/types.js";
+import type { FormWrite } from "../../../forms/form-contracts.js";
 import { markSensitive } from "../../../lib/brand.js";
 import type { WriteDrops } from "../confirm/contributors/contributor.js";
 import { buildTokenizeRequest } from "./tokenize-request.js";

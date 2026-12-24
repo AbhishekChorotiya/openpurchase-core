@@ -9,7 +9,7 @@ import type { Logger } from "../../telemetry/logger.js";
 import { safe } from "../../telemetry/safe-string.js";
 import { failureToOpError } from "../../api/failures/failure-outcome.js";
 import { messagesEn } from "../gateway/create-gateway.js";
-import type { SessionMachineState } from "../state/session-machine.js";
+import type { SessionMachineState } from "../state/session-table.js";
 
 // A listener that throws is a bug of ours: logged by class name, never allowed to stop the flow that triggered it.
 export function listenerErrorReporter(logger: Logger): (error: unknown) => void {

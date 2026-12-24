@@ -1,7 +1,7 @@
 // The contacts a wallet sheet hands back, in one neutral shape, and how they become form values. Each wallet's adapter
 // reads its own sheet's contacts into `WalletContacts`; the sheet can only fill the ids in CONTACT_FIELDS, so a required
 // field outside the table makes the wallet unavailable before the sheet opens instead of failing after the customer paid.
-import type { PlannedFieldId } from "../../../forms/types.js";
+import type { PlannedFieldId } from "../../../forms/form-contracts.js";
 import { markSensitive, revealSensitive, type Sensitive } from "../../../lib/brand.js";
 
 // What the sheet has to ask for so that a field can be filled.

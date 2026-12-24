@@ -2,8 +2,6 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-// Pure data module of the engine: the one list of regions the backend accepts (Node strips the types).
-import { COUNTRY_ALPHA2 } from "../../core/src/field-config/superposition/decode/country-alpha2.ts";
 
 const readJson = (path) => JSON.parse(readFileSync(new URL(path, import.meta.url), "utf8"));
 const en = readJson("../locales/en.address.json");
@@ -19,10 +17,6 @@ test("address strings are non-empty plain text without ICU arguments", () => {
       assert.ok(text.length > 0 && !/[{}<>]/.test(text), key);
     }
   }
-});
-
-test("dial codes have exactly one entry per region the form engine offers", () => {
-  assert.deepEqual(Object.keys(readJson("../dial-codes.json")).sort(), [...COUNTRY_ALPHA2].sort());
 });
 
 test("dial codes are keyed by upper-case alpha-2 and look like +digits", () => {

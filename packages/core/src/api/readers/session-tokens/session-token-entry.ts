@@ -8,7 +8,7 @@ import { type ContractReporter, readEnum } from "../../tolerant.js";
 
 export const ENTRIES_PATH = "session_token[].";
 
-// The wallets of the SDK: the one roster of core. Every other list of wallets (the adapters, the method rows, the public type) is keyed by it or checked against it in `wallet-roster.test.ts`.
+// The wallets of the SDK: the one roster of core. Every other list of wallets (the adapters, the method rows, the public type) is keyed by it or checked against it in `wallet-adapters.roster.test.ts`.
 export const SESSION_TOKEN_WALLETS = ["apple_pay", "google_pay", "paypal"] as const;
 export type SessionTokenWallet = (typeof SESSION_TOKEN_WALLETS)[number];
 

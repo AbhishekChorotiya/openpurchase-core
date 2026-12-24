@@ -1,5 +1,5 @@
 // Rule: bans every type assertion (`x as T`, `<T>x`) except `as const`; parse the value, narrow it with a guard, or type it where it is created (ADR-043, ADR-053).
-import { createRule } from "../utils.js";
+import { createRule } from "../rule-support.js";
 
 export const noTypeAssertion = createRule({
   name: "no-type-assertion",

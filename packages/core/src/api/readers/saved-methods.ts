@@ -12,7 +12,7 @@ import { readTimestamp } from "../timestamp.js";
 import { type ContractReporter, readEnum, reportSchemaMismatch } from "../tolerant.js";
 
 // Doc 07 §5.1; the snapshot schema of the web SDK repeats these caps.
-export const MAX_SAVED_METHODS = 200;
+const MAX_SAVED_METHODS = 200;
 const MAX_NAME_LENGTH = 128;
 const LAST4_PATTERN = /^\d{4}$/;
 const EXPIRY_MONTH_PATTERN = /^\d{1,2}$/;

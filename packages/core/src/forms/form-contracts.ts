@@ -1,6 +1,7 @@
 // Shared contracts of the form engine (docs 24 and 28). Types only: no runtime code, no DOM, no wire imports.
 // The builder must not import `api` or a provider; `session/form-bridge/forms-engine.ts` adapts E1 and the provider to it.
 import type { CardFunding } from "../domain/card/card-funding.js";
+import type { FormFieldKind, FormFieldRule } from "../domain/form-field.js";
 import type { ListedKind, MethodKind } from "../domain/payment.js";
 import type { Sensitive } from "../lib/brand.js";
 import type { SealedValue, SealedValues } from "./sealed.js";
@@ -8,28 +9,10 @@ import type { SealedValue, SealedValues } from "./sealed.js";
 /** Stable field id: the write path without `dynamic_fields.` and without a `payment_method_data.` card prefix, e.g. `billing.address.line1`. `email` is the canonical fan-out input. */
 export type PlannedFieldId = string;
 
-/** Kinds step 1 uses. Card, expiry, cvc and network kinds are excluded and never appear in a schema. */
-export type FieldKind =
-  | "name"
-  | "text"
-  | "email"
-  | "phone"
-  | "phone_country_code"
-  | "country"
-  | "state"
-  | "select"
-  | "date_of_birth"
-  | "bank";
+export type FieldKind = FormFieldKind;
 
 /** Validation rule reference. Serializable; carries no values. */
-export type RuleRef =
-  | { readonly rule: "required" }
-  | { readonly rule: "max_length"; readonly value: number }
-  | { readonly rule: "regex"; readonly pattern: string }
-  | { readonly rule: "email" }
-  | { readonly rule: "phone" }
-  | { readonly rule: "name" }
-  | { readonly rule: "date_of_birth" };
+export type RuleRef = FormFieldRule;
 
 /** Atomic groups: any visible member shows the whole group (doc 24 §6). */
 export type FieldGroup = "name" | "address" | "phone" | "shipping_address" | "shipping_phone";
@@ -141,8 +124,6 @@ export interface FormRequest {
   /** `mandate` for setup and payment-and-save, else `non_mandate`. */
   readonly mandateType: "mandate" | "non_mandate";
   readonly values?: Sensitive<Readonly<Record<PlannedFieldId, string>>> | undefined;
-  /** Later: force the billing address block. Internal, no public API yet. */
-  readonly shouldForceBillingAddress?: boolean | undefined;
 }
 
 export interface FormError {

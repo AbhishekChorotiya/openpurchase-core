@@ -7,13 +7,15 @@ import { markSensitive } from "../../../lib/brand.js";
 import {
   isCurrentClick,
   isOccupied,
-  MAX_ORDERS_PER_SHEET,
-  MAX_SHEET_HOLD_MS,
   type SheetMachineEvent,
   type SheetMachineState,
   sheetTimers,
   sheetTransition,
 } from "./sheet-machine.js";
+
+// The sheet's limits: orders per sheet, and the cap of a click.
+const MAX_ORDERS_PER_SHEET = 3;
+const MAX_SHEET_HOLD_MS = 10 * 60_000;
 
 type StateType = SheetMachineState["type"];
 type EventType = SheetMachineEvent["type"];

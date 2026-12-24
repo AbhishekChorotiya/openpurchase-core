@@ -3,7 +3,7 @@
 import { describe, expect, it } from "vitest";
 
 import { SealedValue } from "../../../forms/sealed.js";
-import type { FieldKind, FormWrite } from "../../../forms/types.js";
+import type { FieldKind, FormWrite } from "../../../forms/form-contracts.js";
 import { markSensitive } from "../../../lib/brand.js";
 import { buildConfirmRequest } from "./build-confirm-request.js";
 import { APPLE_PAY_ROW, GOOGLE_PAY_ROW, PAYPAL_ROW } from "../../methods/registry.js";
@@ -26,7 +26,7 @@ const BROWSER_INFO = {
 };
 
 const CARD = {
-  number: "4242424242424242", // gitleaks:allow
+  number: "4242424242424242",
   expiryMonth: "12",
   expiryYear: "2030",
   cvc: "123",

@@ -30,7 +30,7 @@ import { type ConfirmDependencies, type ConfirmOptions, runConfirm } from "./con
 import { runHandleNextAction } from "./handle-next-action.js";
 import type { CardParts } from "../../ports/secure-input.js";
 import { fakeStartGate } from "../state/start-gate.fixtures.js";
-import type { SessionFlowEvent, SessionMachineState } from "../state/session-machine.js";
+import type { SessionFlowEvent, SessionMachineState } from "../state/session-table.js";
 import type { SessionSnapshot } from "../state/snapshot.js";
 
 export const RETURN_URL = "https://merchant.test/return";
@@ -47,7 +47,7 @@ export const PAYMENT: PaymentSummary = {
 };
 
 const CARD = markSensitive<CardParts>({
-  cardNumber: "4242424242424242", // gitleaks:allow
+  cardNumber: "4242424242424242",
   cardExpiry: { month: "12", year: "30" },
   cardCvc: "123",
 });

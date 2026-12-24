@@ -1,6 +1,6 @@
 // Write-path policy of the builder (docs 24 and 10): which confirm-body paths a collected value may reach.
 // The config decides where a value goes (denylist); the builder only refuses paths that could harm the payment.
-import type { PlannedFieldId, FieldTarget } from "./types.js";
+import type { PlannedFieldId, FieldTarget } from "./form-contracts.js";
 
 const FORBIDDEN_SEGMENTS = new Set(["__proto__", "constructor", "prototype"]);
 

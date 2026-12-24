@@ -49,6 +49,8 @@ test("reports every directive form", () => {
     "// v8 ignore next\nwork();",
     "/* v8 ignore start */\nwork();",
     "/* istanbul ignore else */\nwork();",
+    "work(); // gitleaks:allow",
+    "/* a fake key, gitleaks:allow */\nwork();",
   ]) {
     assert.deepEqual(reports(code), ["directive"], code);
   }

@@ -6,6 +6,11 @@ const banned = (source, allowed) => [
   { messageId: "entry", data: { source: `@openpurchase/core${source}`, entries: allowed } },
 ];
 const narrow = entries("lib", "public");
+const byPath = (code, source) => ({
+  code,
+  options: narrow,
+  errors: [{ messageId: "path", data: { source } }],
+});
 
 ruleTester.run("core-entries", coreEntries, {
   valid: [
@@ -75,5 +80,17 @@ ruleTester.run("core-entries", coreEntries, {
       options: entries("api"),
       errors: banned("/api/wire/payments", "api"),
     },
+    byPath(
+      'import { a } from "../../../core/packages/core/src/lib/base64.js";',
+      "../../../core/packages/core/src/lib/base64.js",
+    ),
+    byPath(
+      'export * from "../core/tooling/vite-config/index.js";',
+      "../core/tooling/vite-config/index.js",
+    ),
+    byPath(
+      'type A = import("./core/packages/core/src/public/index.js").A;',
+      "./core/packages/core/src/public/index.js",
+    ),
   ],
 });

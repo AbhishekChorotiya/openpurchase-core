@@ -1,13 +1,13 @@
 // One wallet sheet as a transition table. A sheet is issued for one payment-data version and used again after every payment
 // attempt (`idle`). The state says what is going on with it, so "is a sheet occupied" has one answer (`isOccupied`). Effects
 // (aborting an order request, logging, the merchant's resume promise) live in `wallet-sheets.ts`, which observes the state.
-import type { PlannedFieldId } from "../../../forms/types.js";
+import type { PlannedFieldId } from "../../../forms/form-contracts.js";
 import type { Moved, Timer } from "../../../runtime/machine.js";
 import type { Sensitive } from "../../../lib/brand.js";
 
 // Orders a sheet may create in its life, and how long a click may go unanswered (the customer closed the tab, a lost link).
-export const MAX_ORDERS_PER_SHEET = 3;
-export const MAX_SHEET_HOLD_MS = 10 * 60_000;
+const MAX_ORDERS_PER_SHEET = 3;
+const MAX_SHEET_HOLD_MS = 10 * 60_000;
 
 // What the merchant's confirm adds when it resumes the hold.
 export interface ResumeInput {

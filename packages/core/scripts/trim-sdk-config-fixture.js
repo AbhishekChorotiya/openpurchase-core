@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Trims a recorded E2 (Superposition SDK config) response to the card slice the form engine tests use.
 // Usage: node packages/core/scripts/trim-sdk-config-fixture.js <input.json> [output.json]
-// Input (required): a recorded `{ status, body }` capture; the web SDK repo keeps them in apps/playground/server/fixtures.
+// Input (required): a recorded `{ status, body }` capture; the web SDK repo keeps them in packages/recorded-responses/src.
 // Default output: src/field-config/superposition/sdk-config-card.fixtures.json
 // Keeps: contexts whose payment method is absent or `Card` (type absent, Credit or Debit); `dynamic_fields.*` defaults for
 // billing, shipping, email, customer, description and card; the overrides those contexts reference (keys trimmed to the

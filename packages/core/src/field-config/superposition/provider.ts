@@ -10,7 +10,7 @@ import type {
   FieldConfigRequest,
   FieldConfigResult,
   FieldSpec,
-} from "../../forms/types.js";
+} from "../../forms/form-contracts.js";
 import { isRecord } from "../../lib/narrow.js";
 import { type CacCompileInput, type CompiledCac, compileCac } from "./cac/compile.js";
 import { evaluateCac } from "./cac/evaluate.js";
@@ -20,7 +20,7 @@ import type { CardFunding } from "../../domain/card/card-funding.js";
 import { buildEvaluationContext, cardWireType, normalizeCountry } from "./dimensions.js";
 import { mergeFieldSpecs } from "./merge.js";
 
-import type { ConnectorPair, ConnectorRules, RawCacIds } from "./types.js";
+import type { ConnectorPair, ConnectorRules, RawCacIds } from "./provider-inputs.js";
 
 /** Provider id; stable, never contains merchant data. */
 const SUPERPOSITION_PROVIDER_ID = "superposition";

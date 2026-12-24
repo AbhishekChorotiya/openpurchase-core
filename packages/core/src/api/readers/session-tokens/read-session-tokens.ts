@@ -20,7 +20,7 @@ import {
 } from "./session-token-entry.js";
 
 // A profile has a handful of connectors; the cap bounds a hostile or broken response.
-export const MAX_SESSION_TOKEN_ENTRIES = 32;
+const MAX_SESSION_TOKEN_ENTRIES = 32;
 
 // Wallet names the backend defines but this SDK does not support: dropped without a report, since they are not drift.
 const KNOWN_UNSUPPORTED_WALLETS: readonly string[] = [
