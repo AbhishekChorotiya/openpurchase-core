@@ -61,6 +61,7 @@ export type {
   WalletType,
 } from "./elements.js";
 export type {
+  FetchFormSchemaOptions,
   FieldId,
   FormErrors,
   FormField,
@@ -69,7 +70,6 @@ export type {
   FormFieldRule,
   FormSchema,
   FormValues,
-  GetFormSchemaOptions,
 } from "./form-schema.js";
 export type { OpenPurchase, OpFactory, OpOptions, RetrievePaymentResult } from "./open-purchase.js";
 export type {

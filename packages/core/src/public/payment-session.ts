@@ -4,7 +4,7 @@ import type { PaymentStatus } from "../domain/payment-status.js";
 import type { OpError } from "../errors/op-error.js";
 import type { ElementsOptions } from "./appearance.js";
 import type { CardFieldElement, Elements } from "./elements.js";
-import type { FormErrors, FormSchema, FormValues, GetFormSchemaOptions } from "./form-schema.js";
+import type { FormErrors, FormSchema, FormValues, FetchFormSchemaOptions } from "./form-schema.js";
 import type { PaymentMethodType, SavedPaymentMethod } from "./saved-payment-method.js";
 
 /** Lifecycle state of a session. */
@@ -207,7 +207,7 @@ export interface PaymentSession {
    */
   fetchFormSchema(
     paymentMethodType: PaymentMethodType,
-    options?: GetFormSchemaOptions,
+    options?: FetchFormSchemaOptions,
   ): Promise<FormSchema>;
   /**
    * Checks `values` against the fields of `fetchFormSchema()` and returns every error by field id; empty means valid.
@@ -223,7 +223,7 @@ export interface PaymentSession {
   validateForm(
     paymentMethodType: PaymentMethodType,
     values: FormValues,
-    options?: Pick<GetFormSchemaOptions, "savedPaymentMethodId">,
+    options?: Pick<FetchFormSchemaOptions, "savedPaymentMethodId">,
   ): Promise<FormErrors>;
   /**
    * Fetches the payment's methods again, after the merchant changed the payment on its server.

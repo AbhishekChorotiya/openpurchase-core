@@ -96,7 +96,7 @@ export interface FormSchema {
  * Options of `session.fetchFormSchema()`.
  * @since 0.1.0
  */
-export interface GetFormSchemaOptions {
+export interface FetchFormSchemaOptions {
   /**
    * ISO 3166-1 alpha-2. Builds the schema as if `fields['billing.address.country']` had this value; ignored when the
    * schema has no visible country field. Also pass the country in `fields` of `validateForm` and `confirm`.

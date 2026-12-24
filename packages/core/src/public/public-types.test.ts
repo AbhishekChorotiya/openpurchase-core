@@ -24,7 +24,7 @@ import type {
   FormFieldRule,
   FormSchema,
   FormValues,
-  GetFormSchemaOptions,
+  FetchFormSchemaOptions,
   NewPaymentMethodInput,
   OpenPurchase,
   PaymentElement,
@@ -182,7 +182,7 @@ describe("public form types", () => {
       readonly message: string;
     }>();
     expectTypeOf<FormSchema["complete"]>().toEqualTypeOf<boolean>();
-    expectTypeOf<GetFormSchemaOptions>().toEqualTypeOf<{
+    expectTypeOf<FetchFormSchemaOptions>().toEqualTypeOf<{
       readonly billingCountry?: string;
       readonly savedPaymentMethodId?: string;
     }>();
