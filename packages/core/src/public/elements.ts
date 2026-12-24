@@ -316,8 +316,9 @@ export interface PaymentElement extends OpElement<
    */
   on(type: "walletapprove", listener: (event: WalletApproveEvent) => void): () => void;
   /**
-   * The strip's `ready`: fires once per mount, after every wallet answered or ran out of its 5 second limit, with
-   * the wallets that can pay. It does not fire when no strip is shown. Returns a function that removes the listener.
+   * The strip's `ready`: fires once per mount (and again if the strip's frame reloads), after every wallet answered or
+   * ran out of its 5 second limit, with the wallets that can pay. It does not fire when no strip is shown. Returns a
+   * function that removes the listener.
    * @since 0.1.0
    */
   on(type: "walletsready", listener: (event: WalletReadyEvent) => void): () => void;
@@ -456,8 +457,9 @@ export interface ExpressCheckoutElement {
   /** Removes focus from the element. */
   blur(): void;
   /**
-   * Fires once per mount, after every wallet answered or ran out of its 5 second limit, with the ones that can pay; later changes
-   * of availability do not fire it again. Returns a function that removes the listener.
+   * Fires once per mount (and again if the frame reloads), after every wallet answered or ran out of its 5 second limit,
+   * with the ones that can pay; later changes of availability do not fire it again. Returns a function that removes the
+   * listener.
    * A listener that throws does not stop the others or the payment.
    */
   on(type: "ready", listener: (event: WalletReadyEvent) => void): () => void;
