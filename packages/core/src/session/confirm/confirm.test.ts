@@ -31,7 +31,7 @@ import type {
   SecureInputProvider,
   CardParts,
 } from "../../ports/secure-input.js";
-import type { SessionFlowEvent } from "../state/session-machine.js";
+import type { SessionFlowEvent } from "../state/session-table.js";
 import { fakeStartGate } from "../state/start-gate.fixtures.js";
 import type { ReadableStore } from "../state/snapshot-store.js";
 import type { SessionSnapshot } from "../state/snapshot.js";
@@ -39,7 +39,7 @@ import type { SessionSnapshot } from "../state/snapshot.js";
 const messages = (code: string): string => `msg:${code}`;
 
 const CARD: Sensitive<CardParts> = markSensitive({
-  cardNumber: "4242424242424242", // gitleaks:allow
+  cardNumber: "4242424242424242",
   cardExpiry: { month: "12", year: "30" },
   cardCvc: "123",
 });
@@ -581,7 +581,7 @@ describe("runConfirm", () => {
           method: {
             kind: "newCard",
             card: markSensitive({
-              number: "4242424242424242", // gitleaks:allow
+              number: "4242424242424242",
               expiryMonth: "12",
               expiryYear: "30",
               cvc: "123",
@@ -1163,7 +1163,7 @@ describe("runConfirm", () => {
       const { provider } = recordingInput(
         ok(
           markSensitive<CardParts>({
-            cardNumber: "4242424242424242", // gitleaks:allow
+            cardNumber: "4242424242424242",
             cardExpiry: { month: "12", year: "30" },
             cardCvc: "123",
             cardholderName: "Jane Doe",

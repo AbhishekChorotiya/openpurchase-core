@@ -1,5 +1,5 @@
 // Rule: a comment that leaves work for later names its issue (doc 04 §11).
-import { createRule } from "../utils.js";
+import { createRule } from "../rule-support.js";
 
 // Whole upper-case words only, so `IR_XXX` and prose about a hack are not markers.
 const BARE_MARKER = /\b(?:TODO(?!\(#\d+\):)|FIXME|XXX|HACK)\b/;

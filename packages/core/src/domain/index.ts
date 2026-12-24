@@ -19,6 +19,7 @@ export { maskExpiry } from "./card/mask-expiry.js";
 export { type MaskResult } from "./card/input-mask.js";
 export { validateCardholderName } from "./card/cardholder-name.js";
 export { validateCvc } from "./card/card-cvc.js";
+export { CARD_VALIDATION_CODES } from "./card/validation-codes.js";
 export {
   acceptanceToSend,
   consentFor,

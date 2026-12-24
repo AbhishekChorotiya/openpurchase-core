@@ -17,11 +17,8 @@ import type { CollectOptions, Confirmation } from "../sheet/sheet-options.js";
 import type { ResumeInput } from "../sheet/sheet-machine.js";
 import type { WalletAuthorization, WalletCompletion } from "../adapters/wallet-adapters.js";
 import {
-  HOLD_MS,
   RECHECK_TIMEOUT_MS,
   runWalletFlow,
-  SHEET_BUDGET_MS,
-  SHEET_DEADLINE_MS,
   type WalletFlowOutcome,
   type WalletFlowPort,
 } from "./run-wallet-flow.js";
@@ -35,6 +32,11 @@ import {
 import { appleEntry, googleEntry, paymentUpdate } from "../sheet/wallet-entries.fixtures.js";
 
 // Customer data the flow must never log or hand to the sheet's reply.
+// The flow's limits: the deadline of a sheet in its callback, a held popup sheet and Apple's one budget.
+const SHEET_DEADLINE_MS = 20_000;
+const HOLD_MS = 60_000;
+const SHEET_BUDGET_MS = 25_000;
+
 const SENTINELS = ["tok_SENTINEL", "sentinel.jane@example.test", "1 Sentinel Way", "Sentinel Jane"];
 
 const AUTHORIZATION: GooglePayAuthorization = {

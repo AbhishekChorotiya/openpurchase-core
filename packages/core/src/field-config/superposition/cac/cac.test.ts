@@ -1,7 +1,7 @@
 // Tests for CAC compile and evaluate: strict match, priority order, replace, unsupported conditions.
 import { describe, expect, it } from "vitest";
 
-import type { RawCacConfig } from "../types.js";
+import type { RawCacConfig } from "../provider-inputs.js";
 import { compileCac } from "./compile.js";
 import { type CacContext, evaluateCac } from "./evaluate.js";
 

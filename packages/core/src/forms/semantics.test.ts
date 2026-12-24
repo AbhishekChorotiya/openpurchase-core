@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { defaultRules, groupOf, inputIdOf, scopeOf, toInputSpecs } from "./semantics.js";
+import { defaultRules, groupOf, scopeOf, toInputSpecs } from "./semantics.js";
 import { spec } from "./forms.fixtures.js";
+
+// The input a lone spec of this id becomes.
+const inputIdOf = (id: string) => toInputSpecs([spec(id)])[0]?.id;
 
 describe("groupOf", () => {
   it.each([
@@ -11,6 +14,11 @@ describe("groupOf", () => {
     ["billing.phone.number", "phone"],
     ["shipping.address.line1", "shipping_address"],
     ["shipping.phone.number", "shipping_phone"],
+    // A part the backend adds stays in its block.
+    ["billing.address.county", "address"],
+    ["billing.phone.extension", "phone"],
+    ["shipping.address.county", "shipping_address"],
+    ["shipping.phone.extension", "shipping_phone"],
     ["billing.email", undefined],
     ["email", undefined],
     ["shipping.email", undefined],
@@ -28,6 +36,11 @@ describe("scopeOf", () => {
     ["shipping.address.line1", "shipping"],
     ["shipping.phone.number", "shipping"],
     ["shipping.email", "shipping"],
+    ["billing.address.county", "billing"],
+    ["billing.phone.extension", "billing"],
+    ["shipping.address.county", "shipping"],
+    ["shipping.phone.extension", "shipping"],
+    ["billing.email", "other"],
     ["customer.date_of_birth", "other"],
     ["description", "other"],
   ])("%s -> %s", (id, scope) => {

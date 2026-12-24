@@ -3,7 +3,13 @@
 import { markSensitive, revealSensitive, type Sensitive } from "../lib/brand.js";
 import { compileSafeRegex } from "./regex-guard.js";
 import type { SealedValues } from "./sealed.js";
-import type { PlannedFieldId, FieldKind, FormError, PlannedField, RuleRef } from "./types.js";
+import type {
+  PlannedFieldId,
+  FieldKind,
+  FormError,
+  PlannedField,
+  RuleRef,
+} from "./form-contracts.js";
 
 export type { FormError };
 

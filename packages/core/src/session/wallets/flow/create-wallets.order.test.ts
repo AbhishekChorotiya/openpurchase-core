@@ -10,8 +10,6 @@ import { err, ok } from "../../../lib/result.js";
 import { markSensitive, revealSensitive } from "../../../lib/brand.js";
 import { createWallets, type Wallets } from "./create-wallets.js";
 import { RECHECK_TIMEOUT_MS } from "./run-wallet-flow.js";
-import { ORDER_TIMEOUT_MS } from "./wallet-create-order.js";
-import { MAX_ORDERS_PER_SHEET } from "../sheet/sheet-machine.js";
 import type { SheetOptions } from "./wallet-sheet.js";
 import {
   createConfirmFixture,
@@ -26,6 +24,10 @@ import {
   postedOrder,
   tokensOf,
 } from "../sheet/wallet-entries.fixtures.js";
+
+// How long an order may take, and how many one sheet may make.
+const ORDER_TIMEOUT_MS = 20_000;
+const MAX_ORDERS_PER_SHEET = 3;
 
 const LABELS = { total: "Total", subtotal: "Subtotal", shipping: "Shipping", tax: "Tax" };
 const OPTIONS: SheetOptions = { labels: LABELS };

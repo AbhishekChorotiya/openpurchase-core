@@ -11,6 +11,7 @@ import { noFixtureImport } from "./rules/no-fixture-import.js";
 import { noHtmlSinks } from "./rules/no-html-sinks.js";
 import { noNegatedNames } from "./rules/no-negated-names.js";
 import { noRelativeIndexImport } from "./rules/no-relative-index-import.js";
+import { noSkippedTests } from "./rules/no-skipped-tests.js";
 import { noTypeAssertion } from "./rules/no-type-assertion.js";
 import { noWildcardTargetOrigin } from "./rules/no-wildcard-target-origin.js";
 import { noWireTypeLeak } from "./rules/no-wire-type-leak.js";
@@ -37,6 +38,7 @@ export const rules = {
   "type-naming": typeNaming,
   "short-names": shortNames,
   "no-negated-names": noNegatedNames,
+  "no-skipped-tests": noSkippedTests,
 };
 
 export const plugin = {
@@ -67,6 +69,7 @@ export const configs = {
       "openpurchase/type-naming": "error",
       "openpurchase/short-names": "error",
       "openpurchase/no-negated-names": "error",
+      "openpurchase/no-skipped-tests": "error",
     },
   },
 };

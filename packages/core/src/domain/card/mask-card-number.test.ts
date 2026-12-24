@@ -5,12 +5,12 @@ import { maskCardNumber } from "./mask-card-number.js";
 
 describe("maskCardNumber", () => {
   it("groups by brand", () => {
-    expect(maskCardNumber("4111000000000008", 16, "visa").value).toBe("4111 0000 0000 0008"); // gitleaks:allow
-    expect(maskCardNumber("378200000000000", 15, "amex").value).toBe("3782 000000 00000"); // gitleaks:allow
-    expect(maskCardNumber("30560000000007", 14, "diners").value).toBe("3056 000000 0007"); // gitleaks:allow
+    expect(maskCardNumber("4111000000000008", 16, "visa").value).toBe("4111 0000 0000 0008");
+    expect(maskCardNumber("378200000000000", 15, "amex").value).toBe("3782 000000 00000");
+    expect(maskCardNumber("30560000000007", 14, "diners").value).toBe("3056 000000 0007");
     expect(maskCardNumber("6212000000000000005", 19, "unionpay").value).toBe(
       "6212 0000 0000 0000 005",
-    ); // gitleaks:allow
+    );
   });
 
   it("uses 4-4-4-4 for an unknown brand and caps at 19 digits", () => {
@@ -41,8 +41,8 @@ describe("maskCardNumber", () => {
   });
 
   it("cleans pasted spaces and dashes", () => {
-    const result = maskCardNumber("4111-0000 0000-0008", 19, "visa"); // gitleaks:allow
-    expect(result).toEqual({ value: "4111 0000 0000 0008", caret: 19 }); // gitleaks:allow
+    const result = maskCardNumber("4111-0000 0000-0008", 19, "visa");
+    expect(result).toEqual({ value: "4111 0000 0000 0008", caret: 19 });
   });
 
   it("clamps an out-of-range caret and handles empty input", () => {

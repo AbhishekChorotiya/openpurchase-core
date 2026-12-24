@@ -1,5 +1,5 @@
 // Rule: workaround wrappers need a JSDoc @remarks saying when to remove them.
-import { createRule, isFileAllowed } from "../utils.js";
+import { createRule, isFileAllowed } from "../rule-support.js";
 
 export const workaroundRequiresDocs = createRule({
   name: "workaround-requires-docs",

@@ -2,6 +2,7 @@
 import * as z from "zod/mini";
 
 import { type AppleMerchantSession, mintMerchantSession } from "../../../lib/brand.js";
+import { isRecord } from "../../../lib/narrow.js";
 import type {
   ApplePayPaymentRequestWire,
   ApplePaySessionTokenWire,
@@ -64,9 +65,6 @@ const applePaySchema: z.ZodMiniType<ApplePaySessionTokenWire> = z.object({
   delayed_session_token: z.boolean(),
   sdk_next_action: sdkNextActionSchema,
 });
-
-const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
 
 export function readApplePay(
   raw: unknown,

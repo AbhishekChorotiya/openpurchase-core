@@ -8,10 +8,8 @@ import type { GooglePayAuthorization } from "../google-pay/google-authorization.
 import { runConfirm } from "../../confirm/confirm.js";
 import { createWallets, type Wallets } from "./create-wallets.js";
 import type { ApplePayAuthorization } from "../apple-pay/apple-authorization.js";
-import { MERCHANT_SESSION_TIMEOUT_MS } from "./wallet-merchant-session.js";
 import type { SheetOptions } from "./wallet-sheet.js";
-import { HOLD_MS, SHEET_BUDGET_MS } from "./run-wallet-flow.js";
-import { MAX_SHEET_HOLD_MS } from "../sheet/sheet-machine.js";
+import { sheetTimers } from "../sheet/sheet-machine.js";
 import type { FormsEngine } from "../../form-bridge/forms-engine.js";
 import {
   createConfirmFixture,
@@ -27,6 +25,14 @@ import {
   paypalEntryBody,
   tokensOf,
 } from "../sheet/wallet-entries.fixtures.js";
+
+// The flow's limits: the merchant session, a held sheet and Apple's one budget.
+const MERCHANT_SESSION_TIMEOUT_MS = 15_000;
+const HOLD_MS = 60_000;
+const SHEET_BUDGET_MS = 25_000;
+// The sheet lock's cap, as an open sheet arms it.
+const MAX_SHEET_HOLD_MS =
+  sheetTimers({ type: "open", orders: 0, clicks: 1, orderId: undefined })[0]?.after ?? 0;
 
 const AUTHORIZATION: GooglePayAuthorization = {
   paymentMethodData: {

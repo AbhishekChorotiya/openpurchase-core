@@ -1,6 +1,6 @@
 // Confirm request contributor: the billing, shipping, email and document values collected by the form engine, and the
 // sheet's contacts the merchant's `collect` asked for.
-import type { FormWrite } from "../../../../forms/types.js";
+import type { FormWrite } from "../../../../forms/form-contracts.js";
 import { isAllowedWritePath } from "../../../../forms/write-path.js";
 import { markSensitive, revealSensitive } from "../../../../lib/brand.js";
 import { normalizeValue } from "../../../../forms/validate.js";
@@ -61,13 +61,13 @@ function isOutsideSelectedMethod(path: Path, method: ConfirmMethodInput): boolea
 const kindOf = (write: FormWrite): FormWrite["kind"] =>
   write.path[write.path.length - 1] === "country" ? "country" : write.kind;
 
-export interface FormPatchResult {
+interface FormPatchResult {
   readonly body: Record<string, unknown>;
   readonly drops: WriteDrops;
 }
 
 // The one place the values are normalised, by the field's kind, and written into the body.
-export function patchBody(
+function patchBody(
   writes: readonly FormWrite[],
   method: ConfirmMethodInput,
   hasEmail: boolean,

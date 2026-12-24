@@ -8,7 +8,7 @@ import type { Logger } from "../../telemetry/logger.js";
 import { safe } from "../../telemetry/safe-string.js";
 import { messagesEn } from "../gateway/create-gateway.js";
 import { type FlowOptions, runFlow } from "./run-flow.js";
-import type { SessionFlowEvent, SessionMachineState } from "../state/session-machine.js";
+import type { SessionFlowEvent, SessionMachineState } from "../state/session-table.js";
 import { fakeStartGate } from "../state/start-gate.fixtures.js";
 
 const EXPIRED = toOpError("session_expired", messagesEn);

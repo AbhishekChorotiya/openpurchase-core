@@ -15,7 +15,7 @@ const json = (status: number, body: unknown): HttpResponse => ({
 
 function configFor(
   respond: (request: HttpRequest) => HttpResponse,
-  credential: RetrievePaymentConfig["credential"] = { clientSecret: "pay_123_secret_abc" }, // gitleaks:allow
+  credential: RetrievePaymentConfig["credential"] = { clientSecret: "pay_123_secret_aaa" },
 ): { config: RetrievePaymentConfig; requests: HttpRequest[] } {
   const requests: HttpRequest[] = [];
   return {
@@ -79,7 +79,7 @@ describe("retrievePayment", () => {
     expect(requests).toHaveLength(1);
     expect(requests[0]?.method).toBe("GET");
     expect(requests[0]?.url).toBe(
-      "https://api.example.test/payments/pay_123?force_sync=true&client_secret=pay_123_secret_abc", // gitleaks:allow
+      "https://api.example.test/payments/pay_123?force_sync=true&client_secret=pay_123_secret_aaa",
     );
   });
 

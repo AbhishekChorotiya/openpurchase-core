@@ -1,5 +1,5 @@
 // Merge of decoded field specs across eligible connectors (doc 24 section 4). Pure: no DOM, clock or logger.
-import type { PlannedFieldId, FieldSpec, RuleRef } from "../../forms/types.js";
+import type { PlannedFieldId, FieldSpec, RuleRef } from "../../forms/form-contracts.js";
 
 type Mutable<T> = { -readonly [K in keyof T]: T[K] };
 

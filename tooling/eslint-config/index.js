@@ -30,6 +30,8 @@ const coreEntries = [
   "api",
   "session",
   "forms",
+  // The pinned public field ids, for the check of a refreshed backend recording (ADR-061).
+  "forms/recorded-write-paths.fixtures.json",
   "telemetry",
 ];
 

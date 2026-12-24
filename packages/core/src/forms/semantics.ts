@@ -8,31 +8,94 @@ import type {
   FieldKind,
   FieldTarget,
   RuleRef,
-} from "./types.js";
+} from "./form-contracts.js";
 
 /** Canonical input id of the billing-contact email fan-out. */
 export const EMAIL_INPUT_ID: PlannedFieldId = "email";
 const BILLING_EMAIL_ID: PlannedFieldId = "billing.email";
-const SHIPPING_EMAIL_ID: PlannedFieldId = "shipping.email";
+
+/** One contact field: whose it is, the block it shows in and, when the merchant's `collect` can take it, where it goes. */
+export interface ContactField {
+  readonly scope: Exclude<FieldScope, "other">;
+  readonly group?: FieldGroup;
+  // Absent for a phone and the shipping email: a wallet sheet's contact is never written there (m3 decision 3).
+  readonly collected?: {
+    readonly key: "email" | "billingAddress" | "shippingAddress";
+    // In the confirm body.
+    readonly path: readonly string[];
+    readonly kind: FieldKind;
+  };
+}
+
+interface ContactRow {
+  // A whole id, or, ending in a dot, the start of one: the backend may add a part under it.
+  readonly id: string;
+  readonly scope: ContactField["scope"];
+  readonly group?: FieldGroup;
+  // The `collect` option that takes it, and what comes before the id's own segments in the confirm body.
+  readonly collect?: {
+    readonly key: NonNullable<ContactField["collected"]>["key"];
+    readonly root: readonly string[];
+  };
+}
+
+// Billing details sit with the payment method's data, the email and the shipping address at the root.
+const BILLING_ADDRESS = { key: "billingAddress", root: ["payment_method_data"] } as const;
+const billing = { scope: "billing", collect: BILLING_ADDRESS } as const;
+
+// The first row that matches: the name parts stand before the rest of the billing address.
+const CONTACT_ROWS: readonly ContactRow[] = [
+  { id: "billing.address.first_name", group: "name", ...billing },
+  { id: "billing.address.last_name", group: "name", ...billing },
+  { id: "billing.address.", group: "address", ...billing },
+  { id: "billing.phone.", scope: "billing", group: "phone" },
+  { id: EMAIL_INPUT_ID, scope: "billing", collect: { key: "email", root: [] } },
+  {
+    id: "shipping.address.",
+    scope: "shipping",
+    group: "shipping_address",
+    collect: { key: "shippingAddress", root: [] },
+  },
+  { id: "shipping.phone.", scope: "shipping", group: "shipping_phone" },
+  { id: "shipping.email", scope: "shipping" },
+];
+
+// Only an email and a country are normalised differently from plain text.
+function collectedKind(id: PlannedFieldId): FieldKind {
+  if (id === EMAIL_INPUT_ID) return "email";
+  return id.endsWith(".address.country") ? "country" : "text";
+}
+
+/** The contact field with this id; none for any other field (customer fields, the description, a method's own). */
+export function contactFieldOf(id: PlannedFieldId): ContactField | undefined {
+  const row = CONTACT_ROWS.find((entry) =>
+    entry.id.endsWith(".") ? id.startsWith(entry.id) : id === entry.id,
+  );
+  if (row === undefined) return undefined;
+  const { scope, group, collect } = row;
+  return {
+    scope,
+    ...(group !== undefined ? { group } : {}),
+    ...(collect !== undefined
+      ? {
+          collected: {
+            key: collect.key,
+            path: [...collect.root, ...id.split(".")],
+            kind: collectedKind(id),
+          },
+        }
+      : {}),
+  };
+}
 
 /** Atomic group of a field id: any visible member shows the whole group. Name stays two fields. */
 export function groupOf(id: PlannedFieldId): FieldGroup | undefined {
-  if (id === "billing.address.first_name" || id === "billing.address.last_name") return "name";
-  if (id.startsWith("billing.address.")) return "address";
-  if (id.startsWith("billing.phone.")) return "phone";
-  if (id.startsWith("shipping.address.")) return "shipping_address";
-  if (id.startsWith("shipping.phone.")) return "shipping_phone";
-  return undefined;
+  return contactFieldOf(id)?.group;
 }
 
-/** Whose data an input collects, from the group table plus the two email inputs; everything else is `other` (customer fields, description). */
+/** Whose data an input collects; `other` for all but the contact fields. */
 export function scopeOf(id: PlannedFieldId): FieldScope {
-  const group = groupOf(id);
-  if (group === "shipping_address" || group === "shipping_phone" || id === SHIPPING_EMAIL_ID) {
-    return "shipping";
-  }
-  if (group !== undefined || id === EMAIL_INPUT_ID) return "billing";
-  return "other";
+  return contactFieldOf(id)?.scope ?? "other";
 }
 
 /** Rules every kind carries even when the config names none, so implicit values are checked too. */
@@ -57,7 +120,7 @@ export type InputSpec = Omit<FieldSpec, "target" | "prefillFrom" | "id"> & {
 };
 
 /** Root `email` and `billing.email` share the one input `email`; `shipping.email` stays separate (C13). */
-export function inputIdOf(id: PlannedFieldId): PlannedFieldId {
+function inputIdOf(id: PlannedFieldId): PlannedFieldId {
   return id === BILLING_EMAIL_ID ? EMAIL_INPUT_ID : id;
 }
 

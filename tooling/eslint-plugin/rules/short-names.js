@@ -1,5 +1,5 @@
 // Rule: a one-letter name is read at a glance only where its whole scope is, never at module scope (doc 04 §1).
-import { createRule, declaredBindings } from "../utils.js";
+import { createRule, declaredBindings } from "../rule-support.js";
 
 const MAX_SCOPE_LINES = 10;
 

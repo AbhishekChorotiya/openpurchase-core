@@ -7,7 +7,7 @@ import {
   mandateType,
   normalizeCountry,
 } from "./dimensions.js";
-import type { ConnectorRules } from "./types.js";
+import type { ConnectorRules } from "./provider-inputs.js";
 
 const rules: ConnectorRules = {
   raw: { contexts: [], overrides: {}, default_configs: {}, dimensionEnums: {} },

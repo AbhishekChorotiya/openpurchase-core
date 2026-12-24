@@ -3,11 +3,11 @@ import { boundaries, createConfig, platformNeutral } from "@repo/eslint-config";
 
 // The lower layers and what each may import (itself always). No cycle between layers: `errors` imports nothing, `domain` and
 // `public` sit above `lib` and `errors`, and `public` re-exports `domain` types, never the other way round.
-// `ports` types its interfaces with `lib` (results, sensitive values); `runtime` holds what runs on a port (time, ids, transition tables).
+// `ports` types its interfaces with `lib` (results, sensitive values) and `domain` (card validation codes); `runtime` holds what runs on a port (time, ids, transition tables).
 const lowerEdges = {
   errors: [],
   lib: ["errors"],
-  ports: ["lib", "errors"],
+  ports: ["lib", "errors", "domain"],
   runtime: ["ports"],
   domain: ["errors", "lib"],
   public: ["errors", "domain"],

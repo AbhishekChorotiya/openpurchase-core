@@ -2,11 +2,11 @@
 import { describe, expect, it } from "vitest";
 
 import { SealedValue } from "../../../../forms/sealed.js";
-import type { FieldKind, FormWrite } from "../../../../forms/types.js";
+import type { FieldKind, FormWrite } from "../../../../forms/form-contracts.js";
 import type { ConfirmMethodInput } from "../confirm-request-input.js";
 import { markSensitive } from "../../../../lib/brand.js";
-import type { CardFormContext } from "./contributor.js";
-import { formPatchContributor, patchBody } from "./form-patch.js";
+import type { CardFormContext, WriteDrops } from "./contributor.js";
+import { formPatchContributor } from "./form-patch.js";
 import { newCardContributor } from "./new-card.js";
 
 const formWrite = (
@@ -29,7 +29,19 @@ const SAVED: ConfirmMethodInput = {
 
 const BILLING = ["payment_method_data", "billing", "address"] as const;
 
-describe("patchBody", () => {
+// The contributor over these writes alone: its body and what it reports as left out.
+function patchBody(writes: readonly FormWrite[], method: ConfirmMethodInput, hasEmail: boolean) {
+  let drops: WriteDrops | undefined;
+  const body = formPatchContributor.build({
+    input: { method, form: writes, intent: { hasEmail } },
+    onDrops: (counts) => {
+      drops = counts;
+    },
+  });
+  return { body, drops };
+}
+
+describe("formPatchContributor", () => {
   it("trims every value and uppercases a country by its kind or by its target name", () => {
     const { body } = patchBody(
       [
@@ -86,7 +98,7 @@ describe("the card and form contributors", () => {
       method: {
         kind: "newCard",
         card: markSensitive({
-          number: "4242424242424242", // gitleaks:allow
+          number: "4242424242424242",
           expiryMonth: "12",
           expiryYear: "30",
           cvc: "123",
@@ -100,7 +112,7 @@ describe("the card and form contributors", () => {
     expect(newCardContributor.build(context)).toEqual({
       payment_method_data: {
         card: {
-          card_number: "4242424242424242", // gitleaks:allow
+          card_number: "4242424242424242",
           card_exp_month: "12",
           card_exp_year: "30",
           card_cvc: "123",

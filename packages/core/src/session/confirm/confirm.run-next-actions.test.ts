@@ -403,7 +403,7 @@ describe("returnUrl", () => {
 
 describe("telemetry", () => {
   it("never puts a URL, query string or secret into a log attribute", async () => {
-    const target = `${RETURN_URL}?payment_intent_client_secret=pay_123_secret_zzz`; // gitleaks:allow
+    const target = `${RETURN_URL}?payment_intent_client_secret=pay_123_secret_sss`;
     const scenarios = [
       start({ confirm: redirect() }),
       start({ confirm: redirect("http://bank.test/?token=top-secret-token") }),
@@ -429,7 +429,7 @@ describe("telemetry", () => {
     }
     const text = JSON.stringify(scenarios.flatMap((harness) => harness.logs));
     expect(text).not.toMatch(
-      /top-secret-token|bank\.test|ddc\.test|evil\.test|merchant\.test|secret_zzz|https?:/,
+      /top-secret-token|bank\.test|ddc\.test|evil\.test|merchant\.test|secret_sss|https?:/,
     );
   });
 });

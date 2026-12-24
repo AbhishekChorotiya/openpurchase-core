@@ -8,11 +8,8 @@ import { SensitiveIntentPrefill } from "../../api/readers/intent-prefill.js";
 import type { PaymentMethodList } from "../../api/readers/payment-method-list.js";
 import { ok, type Result } from "../../lib/result.js";
 import type { ClockPort } from "../../ports/clock.js";
-import {
-  PAYMENT_LIST_SUBJECT,
-  startSessionMachine,
-  type SessionMachineState,
-} from "./session-machine.js";
+import { startSessionMachine } from "./session-machine.js";
+import { PAYMENT_LIST_SUBJECT, type SessionMachineState } from "./session-table.js";
 import { createStartGate, type StartKind, type StartRefusal } from "./start-gate.js";
 
 const KINDS = {

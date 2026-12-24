@@ -15,7 +15,7 @@ function gatewayWithLog(): { confirm: (form: boolean) => Promise<unknown>; logge
   const gateway = createGateway({
     publishableKey: "pk_snd_123",
     credential: parseCredential(
-      { clientSecret: "pay_123_secret_abc" }, // gitleaks:allow
+      { clientSecret: "pay_123_secret_aaa" },
       { publishableKey: "pk_snd_123" },
     ),
     apiBaseUrl: "https://api.example.test",

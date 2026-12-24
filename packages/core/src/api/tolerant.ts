@@ -26,7 +26,7 @@ export function readEnum<Value extends string, Fallback>(
 }
 
 // SECURITY: path only (e.g. intent_data.amount), never the value.
-export function issuePath(error: z.core.$ZodError): string {
+function issuePath(error: z.core.$ZodError): string {
   return error.issues[0]?.path.join(".") ?? "";
 }
 

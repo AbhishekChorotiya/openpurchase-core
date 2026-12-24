@@ -1,7 +1,7 @@
 // Compiles the Superposition `raw_configs` (E2) into an indexed, immutable structure (doc 24 §5).
 // Pure: no DOM, clock, random or logger. Problems come back as counts in `diagnostics`, never as values.
 import { isRecord } from "../../../lib/narrow.js";
-import type { ConditionScalar, RawCacConfig } from "../types.js";
+import type { ConditionScalar, RawCacConfig } from "../provider-inputs.js";
 
 const KEY_PREFIX = "dynamic_fields.";
 const ATTRIBUTE_SEPARATOR = "._";

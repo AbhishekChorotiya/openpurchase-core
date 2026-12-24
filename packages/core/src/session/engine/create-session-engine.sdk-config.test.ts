@@ -1,6 +1,7 @@
 // Tests for E2 in the session engine: started with E1, never awaited, never an error for the merchant.
 import { describe, expect, it, vi } from "vitest";
 
+import { encodeBase64Utf8 } from "../../lib/base64.js";
 import { markSensitive } from "../../lib/brand.js";
 import { ok } from "../../lib/result.js";
 import type { ClockPort } from "../../ports/clock.js";
@@ -14,12 +15,13 @@ import {
   SDK_CONFIG_BODY,
 } from "../../api/readers/sdk-config.fixtures.js";
 
-const CLIENT_SECRET = "pay_123_secret_abc"; // gitleaks:allow
-// Same payment id as CLIENT_SECRET; the token carries `payment_id`, `client_secret`, `profile_id`, `publishable_key`.
-const TOKEN_WITH_PAYMENT_ID =
-  "cGF5bWVudF9pZD1wYXlfMSxjbGllbnRfc2VjcmV0PXBheV8xX3NlY3JldF9hYmMscHJvZmlsZV9pZD1wcl8xLHB1Ymxpc2hhYmxlX2tleT1wa19zbmRfMTIz"; // gitleaks:allow
-const TOKEN_WITHOUT_PAYMENT_ID =
-  "Y2xpZW50X3NlY3JldD1wYXlfNzdfc2VjcmV0X2FiYyxwcm9maWxlX2lkPXByXzEscHVibGlzaGFibGVfa2V5PXBrX3NuZF8xMjM="; // gitleaks:allow
+const CLIENT_SECRET = "pay_123_secret_aaa";
+const TOKEN_WITH_PAYMENT_ID = encodeBase64Utf8(
+  "payment_id=pay_1,client_secret=pay_1_secret_aaa,profile_id=pr_1,publishable_key=pk_snd_123",
+);
+const TOKEN_WITHOUT_PAYMENT_ID = encodeBase64Utf8(
+  "client_secret=pay_77_secret_aaa,profile_id=pr_1,publishable_key=pk_snd_123",
+);
 
 const json = (status: number, body: unknown): HttpResponse => ({
   status,
@@ -132,7 +134,9 @@ function setup(options: Options = {}) {
     logger,
   };
   const names = (): string[] => records.map((record) => record.name);
-  return { config, requests, e2Requests, records, names };
+  // What became of E2; empty while it is pending.
+  const configLogs = (): string[] => names().filter((name) => name.startsWith("forms.config_"));
+  return { config, requests, e2Requests, records, names, configLogs };
 }
 
 // Lets E2 and its retries settle.
@@ -176,17 +180,15 @@ describe("E2 in the session engine", () => {
   });
 
   it("resolves ready while E2 never settles", async () => {
-    const { engine } = await start({ e2: new Promise(() => undefined) });
+    const { engine, configLogs } = await start({ e2: new Promise(() => undefined) });
     expect(engine.snapshot.getState().state).toBe("ready");
-    expect(engine.sdkConfig()).toEqual({ status: "pending" });
+    expect(configLogs()).toEqual([]);
     engine.destroy();
   });
 
   it("keeps the config when E2 answers and logs counts only", async () => {
     const { engine, records } = await start();
     await settle();
-    const state = engine.sdkConfig();
-    expect(state.status).toBe("ready");
     const loaded = records.filter((record) => record.name === "forms.config_loaded");
     expect(loaded).toEqual([
       {
@@ -239,7 +241,6 @@ describe("E2 in the session engine", () => {
       const { engine, records } = await start({ e2 });
       await settle();
       expect(engine.snapshot.getState().state).toBe("ready");
-      expect(engine.sdkConfig()).toEqual({ status: "unavailable", reason: type });
       expect(records).toContainEqual({
         name: "forms.config_unavailable",
         attributes: { "error.type": type },
@@ -260,7 +261,7 @@ describe("E2 in the session engine", () => {
 
   it("does not block confirm for longer than the E2 wait while E2 is pending", async () => {
     const card = markSensitive<CardParts>({
-      cardNumber: "4242424242424242", // gitleaks:allow
+      cardNumber: "4242424242424242",
       cardExpiry: { month: "12", year: "30" },
       cardCvc: "123",
     });
@@ -282,7 +283,7 @@ describe("E2 in the session engine", () => {
     });
     if (!result.ok) throw new Error("expected the engine to load");
     await expect(result.value.confirm()).resolves.toMatchObject({ status: "succeeded" });
-    expect(result.value.sdkConfig()).toEqual({ status: "pending" });
+    expect(harness.configLogs()).toEqual([]);
     result.value.destroy();
   });
 
@@ -306,7 +307,6 @@ describe("E2 in the session engine", () => {
       await settle();
       expect(e2Requests).toHaveLength(0);
       expect(engine.snapshot.getState().state).toBe("ready");
-      expect(engine.sdkConfig()).toEqual({ status: "unavailable", reason: "no_payment_id" });
       expect(records).toContainEqual({
         name: "forms.config_unavailable",
         attributes: { "error.type": "no_payment_id" },
@@ -324,7 +324,6 @@ describe("E2 in the session engine", () => {
       e2.resolve(json(200, SDK_CONFIG_BODY));
       await settle();
       expect(names()).toEqual(before);
-      expect(engine.sdkConfig().status).toBe("unavailable");
     });
 
     it("ignores a late failure after destroy()", async () => {
@@ -358,7 +357,6 @@ describe("E2 in the session engine", () => {
       e2.resolve(json(200, SDK_CONFIG_BODY));
       await settle();
       expect(names()).toEqual(before);
-      expect(engine.sdkConfig().status).toBe("unavailable");
       engine.destroy();
     });
   });

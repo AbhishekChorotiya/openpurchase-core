@@ -5,7 +5,7 @@ import { CARD_ROW } from "../../api/methods/registry.js";
 import type { PaymentMethodList } from "../../api/readers/payment-method-list.js";
 import { IntegrationError } from "../../errors/integration-error.js";
 import { projectDefaults } from "../../forms/patch.js";
-import type { CompiledForm, PlannedFieldId, FieldScope } from "../../forms/types.js";
+import type { CompiledForm, PlannedFieldId, FieldScope } from "../../forms/form-contracts.js";
 import { validateForm } from "../../forms/validate.js";
 import type { CardFunding } from "../../domain/card/card-funding.js";
 import type { ListedKind } from "../../domain/payment.js";

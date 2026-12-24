@@ -1,7 +1,7 @@
 // Shared builders for the merge, semantics, plan, patch and validate tests.
 import { markSensitive, type Sensitive } from "../lib/brand.js";
 import type { SealedValues } from "./sealed.js";
-import type { FieldSpec, FormDiagnostics, PrefillSource } from "./types.js";
+import type { FieldSpec, FormDiagnostics, PrefillSource } from "./form-contracts.js";
 
 export function spec(id: string, patch: Partial<FieldSpec> = {}): FieldSpec {
   const path =

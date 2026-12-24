@@ -7,7 +7,7 @@ import type { ClockPort } from "../../ports/clock.js";
 import type { Logger } from "../../telemetry/logger.js";
 import { safe } from "../../telemetry/safe-string.js";
 
-export type SdkConfigState =
+type SdkConfigState =
   | { readonly status: "pending" }
   | { readonly status: "ready"; readonly config: SdkConfig }
   // `reason` is an error code, "reconcile", "no_payment_id" or "unexpected_error".

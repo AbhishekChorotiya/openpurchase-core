@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { compileSafeRegex, guardRegexRules, isSafeRegex } from "./regex-guard.js";
-import type { RuleRef } from "./types.js";
+import type { RuleRef } from "./form-contracts.js";
 
 describe("isSafeRegex", () => {
   it.each([

@@ -1,5 +1,5 @@
 // Rule: a type is named for what it is, not what kind it is (doc 04 §1). Type parameters are free.
-import { createRule } from "../utils.js";
+import { createRule } from "../rule-support.js";
 
 export const typeNaming = createRule({
   name: "type-naming",

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { planForm, type PlanInput } from "./plan.js";
 import { prefillOf, revealAll, sensitiveRecord, spec, ZERO_DIAGNOSTICS } from "./forms.fixtures.js";
-import type { FieldSpec } from "./types.js";
+import type { FieldSpec } from "./form-contracts.js";
 
 const SENTINEL = "SENTINEL-VALUE-123";
 

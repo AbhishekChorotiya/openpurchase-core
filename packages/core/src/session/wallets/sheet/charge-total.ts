@@ -35,7 +35,7 @@ export interface ChargeTotal {
 const PRICE = /^(\d+)(?:\.(\d+))?$/;
 
 // Minor units of `price` read with `exponent` decimals, or none when it does not have exactly that many.
-export function parseMinor(price: string, exponent: number): number | undefined {
+function parseMinor(price: string, exponent: number): number | undefined {
   const match = PRICE.exec(price);
   if (match === null || (match[2]?.length ?? 0) !== exponent) return undefined;
   const minor = Number(`${match[1]}${match[2] ?? ""}`);
@@ -43,7 +43,7 @@ export function parseMinor(price: string, exponent: number): number | undefined 
 }
 
 // Major-unit string of a minor amount, by string arithmetic (no floats).
-export function formatMajor(minor: number, exponent: 0 | 2): string {
+function formatMajor(minor: number, exponent: 0 | 2): string {
   if (exponent === 0) return String(minor);
   const digits = String(minor).padStart(3, "0");
   return `${digits.slice(0, -2)}.${digits.slice(-2)}`;

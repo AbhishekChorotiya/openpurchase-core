@@ -1,7 +1,7 @@
 // Turns the engine's schema into the public one: resolved label strings, country names, options in the reader's order.
 // Pure and shared with the other platforms: the caller supplies the catalog and the locale rules in `FormLabels`.
 // SECURITY: reads the schema only, which holds no value of the customer or the payment.
-import type { FieldLayout, PlannedField } from "../../forms/types.js";
+import type { FieldLayout, PlannedField } from "../../forms/form-contracts.js";
 import type { FormField, FormSchema } from "../../public/form-schema.js";
 import type { FormApiSchema } from "./form-api.js";
 

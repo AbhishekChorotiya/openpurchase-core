@@ -4,7 +4,7 @@ import { planForm } from "./plan.js";
 import { revealSensitive } from "../lib/brand.js";
 import { prefillOf, sensitiveRecord, spec, ZERO_DIAGNOSTICS } from "./forms.fixtures.js";
 
-import type { CompiledForm, FieldSpec } from "./types.js";
+import type { CompiledForm, FieldSpec } from "./form-contracts.js";
 
 function compile(specs: FieldSpec[], prefill: Record<string, string> = {}): CompiledForm {
   return planForm({

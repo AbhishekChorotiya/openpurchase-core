@@ -2,13 +2,16 @@
 import { describe, expect, it } from "vitest";
 
 import type { PaymentUpdate } from "../../../api/readers/payment.js";
-import { type ChargeTotal, chargeTotal, formatMajor, parseMinor, priceOf } from "./charge-total.js";
+import { type ChargeTotal, chargeTotal, priceOf } from "./charge-total.js";
 import { googleEntry, INTENT_AMOUNT, paymentUpdate } from "./wallet-entries.fixtures.js";
 
 const transaction = (over: { currencyCode?: string; totalPrice?: string } = {}) => {
   const { totalPrice, currencyCode } = googleEntry().sheet;
   return { totalPrice, currencyCode, ...over };
 };
+
+const formatMajor = (minor: number, exponent: 0 | 2) =>
+  priceOf({ minor, amount: minor, shipping: 0, tax: 0, exponent }, minor);
 
 describe("formatMajor", () => {
   it.each([
@@ -23,14 +26,21 @@ describe("formatMajor", () => {
   });
 });
 
-describe("parseMinor", () => {
+describe("the quoted price", () => {
+  // The minor units charged, or why not, for a quote of `price` on an intent of `amount`.
+  const outcome = (price: string, amount: number) => {
+    const update = paymentUpdate({ amount, netAmount: amount });
+    const total = chargeTotal(update, transaction({ totalPrice: price }), amount);
+    return total.ok ? total.value.minor : total.error;
+  };
+
   it("reads the string back only with exactly the decimals asked", () => {
-    expect(parseMinor("65.40", 2)).toBe(6540);
-    expect(parseMinor("6540", 0)).toBe(6540);
-    expect(parseMinor("6540.00", 0)).toBeUndefined();
-    expect(parseMinor("65.4", 2)).toBeUndefined();
-    expect(parseMinor("-1.00", 2)).toBeUndefined();
-    expect(parseMinor("99999999999999999.00", 2)).toBeUndefined();
+    expect(outcome("65.40", 6540)).toBe(6540);
+    expect(outcome("6540", 6540)).toBe(6540);
+    expect(outcome("6540.00", 6540)).toBe("currency_mismatch");
+    expect(outcome("65.4", 6540)).toBe("currency_unsupported");
+    expect(outcome("-1.00", -100)).toBe("currency_mismatch");
+    expect(outcome("99999999999999999.00", 1e19)).toBe("currency_mismatch");
   });
 });
 

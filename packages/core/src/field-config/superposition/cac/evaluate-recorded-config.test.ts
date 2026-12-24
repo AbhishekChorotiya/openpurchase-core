@@ -5,7 +5,7 @@ import fixture from "../sdk-config-card.fixtures.json" with { type: "json" };
 import { selectCardPairs } from "../connectors.js";
 import { buildEvaluationContext, mandateType, normalizeCountry } from "../dimensions.js";
 import { markSensitive } from "../../../lib/brand.js";
-import type { ConnectorPair, ConnectorRules, RawCacConfig } from "../types.js";
+import type { ConnectorPair, ConnectorRules, RawCacConfig } from "../provider-inputs.js";
 import { type CompiledCac, compileCac } from "./compile.js";
 import { evaluateCac } from "./evaluate.js";
 

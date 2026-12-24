@@ -1,7 +1,6 @@
 // Tests for the E3 envelope reader and the table that picks each entry's wallet reader, over a recorded sandbox response (placeholder values) and hand-built variants.
 import { describe, expect, it } from "vitest";
 
-import { MAX_SESSION_TOKEN_ENTRIES } from "./read-session-tokens.js";
 import {
   envelope,
   read,
@@ -13,6 +12,9 @@ import {
   withNextAction,
   without,
 } from "./session-tokens.fixtures.js";
+
+// The most entries of an E3 answer that are read.
+const MAX_SESSION_TOKEN_ENTRIES = 32;
 
 describe("readSessionTokens on the recorded response", () => {
   it("reads the three wallets, sorted by connector then wallet", () => {

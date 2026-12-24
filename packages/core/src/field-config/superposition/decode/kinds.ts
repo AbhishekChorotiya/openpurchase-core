@@ -1,4 +1,4 @@
-import type { FieldKind } from "../../../forms/types.js";
+import type { FieldKind } from "../../../forms/form-contracts.js";
 
 // Render types of the card fields the card elements own. They never appear in a schema.
 const EXCLUDED = new Set([

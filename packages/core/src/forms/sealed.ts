@@ -1,7 +1,7 @@
 // Opaque redacting holders for values the form engine keeps (docs 24 and 28): prefilled, hidden or default values and
 // the values of a confirm write. The data sits in a private field, so logging, JSON, snapshots and string conversion
 // can never print it. SECURITY: call `reveal` only where the value is written to the confirm body or validated.
-import type { PlannedFieldId } from "./types.js";
+import type { PlannedFieldId } from "./form-contracts.js";
 
 const REDACTED = "[redacted]";
 

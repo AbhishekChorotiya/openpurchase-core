@@ -35,7 +35,7 @@ export interface IssuedSheet {
 }
 
 // One request for an order. Exactly one of `issue` and `fail` ends it.
-export interface OrderAttempt {
+interface OrderAttempt {
   // Aborts when the page's link closes, the order is cancelled or the sheet is left.
   readonly signal: AbortSignal;
   // The backend's answer; kept unless the attempt was aborted or replaced meanwhile (then it is ignored).

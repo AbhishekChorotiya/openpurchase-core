@@ -2,12 +2,13 @@
 import { describe, expect, it } from "vitest";
 
 import type { CardFunding } from "../../../domain/card/card-funding.js";
-import type { FieldKind, FormWrite } from "../../../forms/types.js";
+import type { FieldKind, FormWrite } from "../../../forms/form-contracts.js";
 import { SealedValue } from "../../../forms/sealed.js";
 import { objectMatching } from "../../../lib/matchers.fixtures.js";
 import { markSensitive, type Sensitive } from "../../../lib/brand.js";
 import { APPLE_PAY_ROW, GOOGLE_PAY_ROW, REDIRECT_ROWS } from "../../methods/registry.js";
-import { buildConfirmRequest, CONFIRM_CONTRIBUTORS } from "./build-confirm-request.js";
+import { buildConfirmRequest } from "./build-confirm-request.js";
+import { CONFIRM_CONTRIBUTORS } from "./confirm-contributors.js";
 import type { ConfirmContributor, WriteDrops } from "./contributors/contributor.js";
 import type {
   ConfirmIntentInput,
@@ -30,7 +31,7 @@ const BROWSER_INFO = {
 const NEW_CARD: ConfirmMethodInput = {
   kind: "newCard",
   card: markSensitive({
-    number: "4242424242424242", // gitleaks:allow
+    number: "4242424242424242",
     expiryMonth: "12",
     expiryYear: "2030",
     cvc: "123",
@@ -142,7 +143,7 @@ describe("buildConfirmRequest", () => {
       payment_method: "card",
       payment_method_data: {
         card: {
-          card_number: "4242424242424242", // gitleaks:allow
+          card_number: "4242424242424242",
           card_exp_month: "12",
           card_exp_year: "2030",
           card_cvc: "123",
@@ -170,7 +171,7 @@ describe("buildConfirmRequest", () => {
       method: {
         kind: "newCard",
         card: markSensitive({
-          number: "4242424242424242", // gitleaks:allow
+          number: "4242424242424242",
           expiryMonth: "12",
           expiryYear: "2030",
           cvc: "123",

@@ -1,5 +1,5 @@
 // Rule: a local handler is `handle*`, a function that returns a promise is not `get*`, and no function is `*Async` (doc 04 §3).
-import { createRule } from "../utils.js";
+import { createRule } from "../rule-support.js";
 
 const HANDLER_NAME = /^on[A-Z]/;
 const GETTER_NAME = /^get[A-Z]/;

@@ -1,6 +1,6 @@
 // Rule: a brand type (`declare const x: unique symbol`) is declared, and a type is claimed by overload minting (an implementation
 // signature that returns `unknown`), only in the one brand module, `lib/brand.ts` (doc 30, ADR-053).
-import { createRule } from "../utils.js";
+import { createRule } from "../rule-support.js";
 
 const BRAND_MODULE = /(?:^|\/)lib\/brand\.ts$/;
 

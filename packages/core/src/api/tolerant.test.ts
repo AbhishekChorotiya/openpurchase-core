@@ -1,8 +1,8 @@
-// Tests for readEnum and issuePath.
+// Tests for readEnum and reportSchemaMismatch.
 import { describe, expect, it } from "vitest";
 import * as z from "zod";
 
-import { type ContractIssue, issuePath, readEnum, reportSchemaMismatch } from "./tolerant.js";
+import { type ContractIssue, readEnum, reportSchemaMismatch } from "./tolerant.js";
 
 describe("readEnum", () => {
   it("returns a known value without reporting", () => {
@@ -30,17 +30,27 @@ describe("readEnum", () => {
   });
 });
 
-describe("issuePath", () => {
+describe("the reported path", () => {
+  const reported = (error: z.core.$ZodError): ContractIssue[] => {
+    const issues: ContractIssue[] = [];
+    reportSchemaMismatch((issue) => issues.push(issue), "pollStatus", error);
+    return issues;
+  };
+
   it("joins the first issue path with dots", () => {
     const parsed = z.object({ a: z.object({ b: z.string() }) }).safeParse({ a: { b: 1 } });
     if (parsed.success) throw new Error("expected a parse failure");
-    expect(issuePath(parsed.error)).toBe("a.b");
+    expect(reported(parsed.error)).toEqual([
+      { kind: "schema_mismatch", endpoint: "pollStatus", path: "a.b" },
+    ]);
   });
 
   it("is empty for a top-level issue", () => {
     const parsed = z.string().safeParse(1);
     if (parsed.success) throw new Error("expected a parse failure");
-    expect(issuePath(parsed.error)).toBe("");
+    expect(reported(parsed.error)).toEqual([
+      { kind: "schema_mismatch", endpoint: "pollStatus", path: "" },
+    ]);
   });
 });
 

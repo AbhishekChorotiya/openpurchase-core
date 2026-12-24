@@ -1,5 +1,5 @@
 // Rule: only tests, stories and other fixture files may import a `*.fixtures.*` module.
-import { createRule } from "../utils.js";
+import { createRule } from "../rule-support.js";
 
 // `sdk-config.fixtures.ts`, `./x.fixtures.js`, `../y.fixtures.json`: the file name ends in `.fixtures.<ext>`.
 const FIXTURE_SOURCE = /\.fixtures\.[^./]+$/;

@@ -1,5 +1,5 @@
 // Rule: bans postMessage with a wildcard target origin.
-import { createRule, propertyName, staticValue } from "../utils.js";
+import { createRule, propertyName, staticValue } from "../rule-support.js";
 
 // SECURITY: a wildcard targetOrigin sends the message to whatever document now occupies the window.
 export const noWildcardTargetOrigin = createRule({

@@ -2,34 +2,13 @@
 import { isRecord } from "../../../lib/narrow.js";
 import { CARD_ROW, REDIRECT_ROWS } from "../../methods/registry.js";
 import type { PaymentMethodWire, PaymentsConfirmRequestWire } from "../../wire/payments.js";
+import { CONFIRM_CONTRIBUTORS } from "./confirm-contributors.js";
 import {
   type ConfirmMethodInput,
   type ConfirmRequestInput,
   rowOf,
 } from "./confirm-request-input.js";
-import { baseContributor } from "./contributors/base.js";
 import type { ConfirmContributor, WriteDrops } from "./contributors/contributor.js";
-import { customerAcceptanceContributor } from "./contributors/customer-acceptance.js";
-import { mandateConsentContributor } from "./contributors/mandate-consent.js";
-import { formPatchContributor } from "./contributors/form-patch.js";
-import { methodBodyContributor } from "./contributors/method-body.js";
-import { newCardContributor } from "./contributors/new-card.js";
-import { paymentExperienceContributor } from "./contributors/payment-experience.js";
-import { savedCardContributor } from "./contributors/saved-card.js";
-import { walletBodyContributor } from "./contributors/wallet-body.js";
-
-// Server-owned fields (amount, currency, customer, setup_future_usage, …) are never sent (ADR-006).
-export const CONFIRM_CONTRIBUTORS: readonly ConfirmContributor[] = [
-  baseContributor,
-  newCardContributor,
-  savedCardContributor,
-  methodBodyContributor,
-  formPatchContributor,
-  paymentExperienceContributor,
-  walletBodyContributor,
-  customerAcceptanceContributor,
-  mandateConsentContributor,
-];
 
 // Two plain objects merge key by key, all the way down; anything else on one path (two leaves, two arrays, an object
 // against a leaf) is a second writer of the same field and throws with the path.

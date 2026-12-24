@@ -1,0 +1,17 @@
+{
+  "name": "@repo/structure-check",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "license": "Apache-2.0",
+  "exports": {
+    "./check-folder-cycles": "./check-folder-cycles.js",
+    "./check-structure": "./check-structure.js"
+  },
+  "scripts": {
+    "test": "node --test"
+  },
+  "peerDependencies": {
+    "typescript": "catalog:"
+  }
+}

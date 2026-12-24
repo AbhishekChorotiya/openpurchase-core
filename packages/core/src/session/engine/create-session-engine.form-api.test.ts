@@ -4,22 +4,31 @@ import { describe, expect, it } from "vitest";
 // The recorded fixture is test data of the forms layer, not part of its public surface.
 import fixture from "../../field-config/superposition/sdk-config-card.fixtures.json" with { type: "json" };
 import {
+  APPLE_PAY_ROW,
+  GOOGLE_PAY_ROW,
+  PAYPAL_ROW,
   REDIRECT_ROWS,
   type RedirectRow,
   type WalletRow,
-  WALLET_ROWS,
 } from "../../api/methods/registry.js";
 import type { CardFunding } from "../../domain/card/card-funding.js";
 import { revealSensitive } from "../../lib/brand.js";
 import { readPaymentMethodList } from "../../api/readers/payment-method-list.js";
 import { spec, ZERO_DIAGNOSTICS } from "../../forms/forms.fixtures.js";
 import { planForm } from "../../forms/plan.js";
-import type { CompiledForm, FieldScope } from "../../forms/types.js";
+import type { CompiledForm, FieldScope } from "../../forms/form-contracts.js";
 import type { SessionState } from "../../public/payment-session.js";
 import { createFormApi, type FormApi } from "../form-bridge/form-api.js";
 import type { FormsEngine } from "../form-bridge/forms-engine.js";
 import { e1Body, e2Body, json } from "../form-bridge/e1-e2-bodies.fixtures.js";
 import { startEngine } from "./create-session-engine.fixtures.js";
+
+// Keyed by the row's type, so a wallet added to `WalletRow` does not compile until it has a case here.
+const WALLET_ROWS = Object.values({
+  google_pay: GOOGLE_PAY_ROW,
+  apple_pay: APPLE_PAY_ROW,
+  paypal: PAYPAL_ROW,
+} satisfies Record<WalletRow["type"], WalletRow>);
 
 const SENTINEL = "SENTINEL_PREFILL_7f3a";
 const saved = {

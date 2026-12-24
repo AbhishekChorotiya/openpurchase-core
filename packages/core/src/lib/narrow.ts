@@ -23,7 +23,7 @@ export function typedKeys<Shape extends object>(object: Shape): (keyof Shape & s
   return Object.keys(object).filter((key): key is keyof Shape & string => key in object);
 }
 
-export function assertKeys<Key extends string, Value>(
+function assertKeys<Key extends string, Value>(
   record: Record<string, Value>,
   keys: readonly Key[],
 ): asserts record is Record<Key, Value> {

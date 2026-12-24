@@ -15,7 +15,7 @@ export type MerchantSessionResult =
   | { readonly kind: "refused"; readonly error: OpError };
 
 // The merchant validation is one E3 call, answered while Apple's sheet is open (it waits about 30 s).
-export const MERCHANT_SESSION_TIMEOUT_MS = 15_000;
+const MERCHANT_SESSION_TIMEOUT_MS = 15_000;
 
 export function createMerchantSession({
   confirm,

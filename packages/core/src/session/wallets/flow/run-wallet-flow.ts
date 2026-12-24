@@ -39,18 +39,18 @@ import { walletStartError } from "./wallet-start-refusal.js";
 import type { IssuedSheet, WalletSheets } from "./wallet-sheets.js";
 
 // Below the host's own 25 s timer and Google's 30 s limit, measured from the authorization's arrival.
-export const SHEET_DEADLINE_MS = 20_000;
+const SHEET_DEADLINE_MS = 20_000;
 // The payment is read again right before the request is sent: one attempt, no retries, and a short wait.
 export const RECHECK_TIMEOUT_MS = 5_000;
 // How long a manual-confirmation authorization waits for the merchant. Ours, unrelated to Google's 30 s (the sheet is
 // closed); it stays below the sheet's cap (`MAX_SHEET_HOLD_MS`) so the cap never outlives the hold. Google and PayPal wait
 // this long; Apple's sheet is open, so its hold is the shared budget below.
-export const HOLD_MS = 60_000;
+const HOLD_MS = 60_000;
 // The precision of the hold's duration in the telemetry.
 const HOLD_TICK_MS = 1_000;
 // A sheet that stays open (Apple's ends within about 30 s of the authorization) gets one budget from the authorization for the
 // hold, the recheck and the confirm. The page's backstop sits above it and this is the controller's deadline, below.
-export const SHEET_BUDGET_MS = 25_000;
+const SHEET_BUDGET_MS = 25_000;
 
 // The sheet this authorization answers, and the link that built it; only a sheet of that link, built for the current payment
 // data, is accepted.

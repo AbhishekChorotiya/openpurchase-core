@@ -1,6 +1,7 @@
 // Tests for the 3DS gateway calls: E6, E7 and E8 endpoints, bodies, secrets and retry rules.
 import { describe, expect, it } from "vitest";
 
+import { encodeBase64Utf8 } from "../../lib/base64.js";
 import type { HttpRequest, HttpResponse } from "../../ports/http.js";
 import { SealedValue } from "../../forms/sealed.js";
 import { parseCredential } from "../credential.js";
@@ -9,7 +10,7 @@ import sessionTokensSample from "../readers/session-tokens/session-tokens.fixtur
 import type { WriteDrops } from "../requests/confirm/contributors/contributor.js";
 import type { ContractIssue } from "../tolerant.js";
 
-const CLIENT_SECRET = "pay_123_secret_abc"; // gitleaks:allow
+const CLIENT_SECRET = "pay_123_secret_aaa";
 
 const json = (status: number, body: unknown): HttpResponse => ({
   status,
@@ -359,9 +360,9 @@ describe("abort signal", () => {
   });
 });
 
-// base64 of: publishable_key=pk_snd_123,profile_id=pro_1,client_secret=pay_123_secret_abc,payment_id=pay_123
-const SDK_TOKEN =
-  "cHVibGlzaGFibGVfa2V5PXBrX3NuZF8xMjMscHJvZmlsZV9pZD1wcm9fMSxjbGllbnRfc2VjcmV0PXBheV8xMjNfc2VjcmV0X2FiYyxwYXltZW50X2lkPXBheV8xMjM=";
+const SDK_TOKEN = encodeBase64Utf8(
+  "publishable_key=pk_snd_123,profile_id=pro_1,client_secret=pay_123_secret_aaa,payment_id=pay_123",
+);
 
 describe("loadSessionTokens (E3)", () => {
   it("posts the payment id and wallets with the client secret and the merchant domain", async () => {

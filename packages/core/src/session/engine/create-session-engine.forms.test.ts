@@ -3,7 +3,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { SensitiveIntentPrefill } from "../../api/readers/intent-prefill.js";
 import type { HttpResponse } from "../../ports/http.js";
-import type { FormError } from "../../forms/types.js";
+import type { FormError } from "../../forms/form-contracts.js";
+import { encodeBase64Utf8 } from "../../lib/base64.js";
 import { markSensitive } from "../../lib/brand.js";
 import { confirmBodies, e1Body, e2Body, json } from "../form-bridge/e1-e2-bodies.fixtures.js";
 import { startEngine } from "./create-session-engine.fixtures.js";
@@ -24,7 +25,7 @@ const withoutEmail = Object.fromEntries(
 const values = (extra: Record<string, string> = {}) => markSensitive({ ...US_ADDRESS, ...extra });
 
 const CARD_BODY = {
-  card_number: "4242424242424242", // gitleaks:allow
+  card_number: "4242424242424242",
   card_exp_month: "12",
   card_exp_year: "30",
   card_cvc: "123",
@@ -436,8 +437,9 @@ describe("E2 and prefill lifecycle", () => {
   it("makes no E2 request on refresh for a token without a payment id", async () => {
     const { engine, e2Requests } = await startEngine({
       credential: {
-        sdkAuthorization:
-          "Y2xpZW50X3NlY3JldD1wYXlfNzdfc2VjcmV0X2FiYyxwcm9maWxlX2lkPXByXzEscHVibGlzaGFibGVfa2V5PXBrX3NuZF8xMjM=", // gitleaks:allow
+        sdkAuthorization: encodeBase64Utf8(
+          "client_secret=pay_77_secret_aaa,profile_id=pr_1,publishable_key=pk_snd_123",
+        ),
       },
     });
     await engine.refresh();

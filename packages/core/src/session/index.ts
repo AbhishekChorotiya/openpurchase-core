@@ -19,7 +19,7 @@ export type {
   FormProjection,
   FormProjectionRequest,
 } from "./form-bridge/form-api.js";
-export type { PlannedField } from "../forms/types.js";
+export type { PlannedField } from "../forms/form-contracts.js";
 export {
   type FormLabels,
   localizeFormSchema,
@@ -27,7 +27,6 @@ export {
   type ProjectedField,
   type ProjectedSchema,
 } from "./form-bridge/localize-form.js";
-export type { SdkConfigState } from "./state/sdk-config-slot.js";
 export type { ReadableStore } from "./state/snapshot-store.js";
 export type { SessionSnapshot } from "./state/snapshot.js";
 export {
