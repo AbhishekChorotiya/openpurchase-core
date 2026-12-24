@@ -14,6 +14,15 @@ export interface Holder<State, Event, Refusal> {
   subscribe(listener: (state: State, previous: State, event: Event) => void): () => void;
 }
 
+// The reporter is a listener's last resort: if it fails too, the others must still hear.
+function reportSafely(onError: (error: unknown) => void, error: unknown): void {
+  try {
+    onError(error);
+  } catch {
+    // Nothing left to tell.
+  }
+}
+
 /**
  * Holds the state of one machine. The state changes at once, so a refusal is answered at once. Listeners are told in
  * order, also for an event dispatched from a listener (the notifications queue, the transitions do not). A listener that
@@ -45,11 +54,7 @@ export function createHolder<State, Event, Refusal>(
             try {
               listener(...next);
             } catch (error) {
-              try {
-                onError(error);
-              } catch {
-                // The reporter is a listener's last resort: if it fails too, the others must still hear.
-              }
+              reportSafely(onError, error);
             }
           }
         }

@@ -1,4 +1,4 @@
-// Type tests for the shape of telemetry names (doc 04 §8). `typecheck` enforces them; Vitest only runs the file.
+// Type tests for the shape of telemetry names (doc 04 §8). `typecheck` enforces them; vitest does not run them.
 import { describe, expectTypeOf, it } from "vitest";
 
 import type { TelemetryCatalog, TelemetryEventName } from "./catalog.js";

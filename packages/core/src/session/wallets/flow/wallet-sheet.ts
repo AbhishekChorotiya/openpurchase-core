@@ -3,6 +3,7 @@ import type {
   SessionTokenUnavailableReason,
   SessionTokenWallet,
 } from "../../../api/readers/session-tokens/session-token-entry.js";
+import type { PaymentUpdate } from "../../../api/readers/payment.js";
 import { safe } from "../../../telemetry/safe-string.js";
 import type { ConfirmDependencies } from "../../confirm/confirm.js";
 import { mandateOf } from "../../form-bridge/forms-engine.js";
@@ -18,6 +19,7 @@ import {
   type GateReason,
   type SheetPayload,
   WALLET_ADAPTERS,
+  type WalletAdapter,
 } from "../adapters/wallet-adapters.js";
 import { contactNeeds } from "../sheet/wallet-contacts.js";
 import type { WalletSheets } from "./wallet-sheets.js";
@@ -83,22 +85,17 @@ export function createSheetBuilder({
   };
   return async (wallet, options, owner) => {
     const state = slot.state();
-    if (state.status === "idle" || state.status === "pending") return { status: "pending" };
-    if (state.status === "unavailable") return unavailable(wallet, "request_failed");
-    // Only this wallet's own E3 call decides: another wallet's answer or failure never changes it.
-    if (state.waiting.includes(wallet)) return { status: "pending" };
-    if (state.failed.includes(wallet)) return unavailable(wallet, "request_failed");
+    const found = findEntryPlan(state, wallet);
+    if (found.status === "pending") return { status: "pending" };
+    if (found.status === "unavailable") return unavailable(wallet, found.reason);
+    const { plan, payment } = found;
     const adapter = WALLET_ADAPTERS[wallet];
-    const selection = selectEntry(state.tokens, wallet, adapter.entryFlow);
-    if (!("entry" in selection)) return unavailable(wallet, selection.reason);
-    const plan = adapter.plan(selection.entry);
-    if (plan === undefined) return unavailable(wallet, "no_entry");
     logger.log("wallet.entry.selected", {
       "openpurchase.wallet.type": safe(wallet),
-      candidates: selection.candidates,
+      candidates: found.candidates,
     });
     const { quote } = plan;
-    const total = chargeTotal(state.payment, quote, snapshot.getState().payment.amount);
+    const total = chargeTotal(payment, quote, snapshot.getState().payment.amount);
     if (!total.ok) return unavailable(wallet, total.error);
     const build = { build: walletEnvironment, publishableKey };
     const refusal = plan.gate(build);
@@ -127,7 +124,7 @@ export function createSheetBuilder({
     const built = plan.sheet({
       build,
       charge: total.value,
-      currency: state.payment.currency,
+      currency: payment.currency,
       needs,
       collect,
       labels: options.labels,
@@ -138,7 +135,7 @@ export function createSheetBuilder({
       {
         id,
         wallet,
-        connector: selection.entry.connector,
+        connector: found.connector,
         quote,
         charge: total.value,
         confirmation,
@@ -154,5 +151,42 @@ export function createSheetBuilder({
       available: true,
     });
     return { status: "ready", sheet: { ...built.payload, id, contacts: built.contacts } };
+  };
+}
+
+// What E3 and E5 say about one wallet: not answered yet, no sheet and why, or the plan of its own entry with the payment to
+// charge.
+type EntryAnswer =
+  | { readonly status: "pending" }
+  | { readonly status: "unavailable"; readonly reason: WalletUnavailableReason }
+  | {
+      readonly status: "planned";
+      readonly plan: NonNullable<ReturnType<WalletAdapter["plan"]>>;
+      readonly connector: string;
+      // How many entries the wallet could have run with.
+      readonly candidates: number;
+      readonly payment: PaymentUpdate;
+    };
+
+function findEntryPlan(
+  state: ReturnType<WalletTokensSlot["state"]>,
+  wallet: SessionTokenWallet,
+): EntryAnswer {
+  if (state.status === "idle" || state.status === "pending") return { status: "pending" };
+  if (state.status === "unavailable") return { status: "unavailable", reason: "request_failed" };
+  // Only this wallet's own E3 call decides: another wallet's answer or failure never changes it.
+  if (state.waiting.includes(wallet)) return { status: "pending" };
+  if (state.failed.includes(wallet)) return { status: "unavailable", reason: "request_failed" };
+  const adapter = WALLET_ADAPTERS[wallet];
+  const selection = selectEntry(state.tokens, wallet, adapter.entryFlow);
+  if (!("entry" in selection)) return { status: "unavailable", reason: selection.reason };
+  const plan = adapter.plan(selection.entry);
+  if (plan === undefined) return { status: "unavailable", reason: "no_entry" };
+  return {
+    status: "planned",
+    plan,
+    connector: selection.entry.connector,
+    candidates: selection.candidates,
+    payment: state.payment,
   };
 }

@@ -9,17 +9,19 @@ import {
   type RedirectRow,
   type WalletRow,
 } from "../../api/methods/registry.js";
-import type { WalletToken } from "../../api/requests/confirm/confirm-request-input.js";
+import type {
+  ConfirmMethodInput,
+  WalletToken,
+} from "../../api/requests/confirm/confirm-request-input.js";
 import type { PaymentSummary } from "../../domain/payment.js";
 import type { OpErrorCode } from "../../errors/codes.js";
 import { IntegrationError } from "../../errors/integration-error.js";
-import type { PlannedFieldId, FormError } from "../../forms/types.js";
-import { toFormWrites } from "../../forms/patch.js";
-import { validateForm } from "../../forms/validate.js";
+import type { PlannedFieldId } from "../../forms/types.js";
+import type { toFormWrites } from "../../forms/patch.js";
 import { type Backoff, retry } from "../../runtime/async.js";
 import { checkReturnUrl } from "../../lib/url-policy.js";
 import { err, type Result } from "../../lib/result.js";
-import { markSensitive, type SecureFieldRef, type Sensitive } from "../../lib/brand.js";
+import type { SecureFieldRef, Sensitive } from "../../lib/brand.js";
 import type { ClockPort } from "../../ports/clock.js";
 import type { DevicePort } from "../../ports/device.js";
 import type { NextActionHost } from "../../ports/next-action-host.js";
@@ -34,7 +36,8 @@ import {
   collectSavedCard,
   collectWalletMethod,
 } from "./collect-method.js";
-import { type FormsEngine, mandateOf } from "../form-bridge/forms-engine.js";
+import { compileConfirmForm, type ConfirmFormValues } from "./confirm-form.js";
+import type { FormsEngine } from "../form-bridge/forms-engine.js";
 import { isOutcomeOpen } from "../../api/failures/failure-outcome.js";
 import type { SecureInputProvider } from "../../ports/secure-input.js";
 import { type Flow, runFlow } from "./run-flow.js";
@@ -63,16 +66,7 @@ export interface ConfirmOptions {
   // The "save for later" tick of the selected method; the method's `saveSupport` comes from the payment methods list.
   readonly saveConsent?: { readonly isChecked: boolean };
   // Engine-internal (no public type or protocol message yet): values for the extra fields the form engine compiles.
-  readonly forms?: {
-    // SECURITY: customer data; revealed only by the form engine's patch and validate steps.
-    readonly values?: Sensitive<Readonly<Record<PlannedFieldId, string>>> | undefined;
-    // Visible ids the customer emptied on purpose (ids only): the engine does not refill them from a default.
-    readonly cleared?: readonly PlannedFieldId[] | undefined;
-    // Called once, before the refusal returns, with every field error in schema order (ids, codes and rule ids; never
-    // values) when a new card's form check refuses. Not called for a saved card, a success or a card-field failure.
-    // Synchronous: the caller collects the errors and shows them after `confirm` resolves.
-    readonly onRefused?: ((errors: readonly FormError[]) => void) | undefined;
-  };
+  readonly forms?: ConfirmFormValues;
 }
 
 // Engine-internal: what a wallet sheet adds to a confirm (the express flow, not a merchant call).
@@ -138,7 +132,7 @@ export async function runConfirm(
   options: ConfirmOptions = {},
   wallet?: WalletConfirm,
 ): Promise<ConfirmResult> {
-  const { snapshot, gateway, secureInput, device, clock, messages, logger, host } = dependencies;
+  const { snapshot, secureInput, messages, logger } = dependencies;
   const { payment, paymentMethods, savedPaymentMethods } = snapshot.getState();
   const kind = wallet === undefined ? "confirm" : "wallet-confirm";
   const earlyRefusal = dependencies.gate.check(kind);
@@ -164,13 +158,7 @@ export async function runConfirm(
     return unavailable;
   }
   const cvcRef = saved?.requiresCvc ? selection?.cvc : undefined;
-  if (
-    (chosen.kind === "newCard" || chosen.kind === "savedCard") &&
-    secureInput === undefined &&
-    (saved === undefined || cvcRef !== undefined)
-  ) {
-    throw new IntegrationError("unknown_payment_method", "confirm(): mount the card fields first.");
-  }
+  validateCardFields({ chosen, saved, cvcRef, secureInput });
   const returnUrl = options.returnUrl ?? payment.returnUrl;
   // Checked before `flow.start` so a missing URL never costs a form collect or a card read (doc 07 §7.3).
   if (chosen.kind === "method" && returnUrl === undefined) {
@@ -179,6 +167,17 @@ export async function runConfirm(
       "confirm(): this payment method redirects, so pass returnUrl or set it on the payment.",
     );
   }
+
+  const submission: Submission = {
+    dependencies,
+    options,
+    wallet,
+    payment,
+    chosen,
+    saved,
+    cvcRef,
+    returnUrl,
+  };
 
   return runFlow(
     dependencies,
@@ -192,179 +191,172 @@ export async function runConfirm(
       refused: (refusal) =>
         refusedConfirm(refusal, payment, messages, dependencies.lastConfirm.category),
     },
-    submitConfirm,
+    (flow) => submitConfirm(submission, flow),
   );
+}
 
-  async function submitConfirm(flow: Flow): Promise<ConfirmResult> {
-    const { deadline } = flow;
-    const hasEnded = (): boolean => deadline.signal.aborted;
-    const list = dependencies.getList();
-    // SECURITY: the form is checked before the card fields are read, so a refusal never costs a card collect.
-    const form = await compileForm(list);
-    if (form.error !== undefined) {
-      return { status: "requires_payment_method", payment, error: form.error };
-    }
-    const collected = await collectMethod(list);
-    if (!collected.ok)
-      return { status: "requires_payment_method", payment, error: collected.error };
+// What `runConfirm` read and checked before the flow started.
+interface Submission {
+  readonly dependencies: ConfirmDependencies;
+  readonly options: ConfirmOptions;
+  readonly wallet: WalletConfirm | undefined;
+  readonly payment: PaymentSummary;
+  readonly chosen: ChosenMethod;
+  readonly saved: SavedPaymentMethod | undefined;
+  // The security code element of a saved card that needs one.
+  readonly cvcRef: SecureFieldRef | undefined;
+  readonly returnUrl: string | undefined;
+}
 
-    if (returnUrl !== undefined) validateReturnUrl(returnUrl, logger);
-
-    const refusal = await wallet?.beforeSend();
-    if (refusal !== undefined) return refusal;
-    // Recorded only now that the request goes out: a refused or stopped-before-send confirm keeps the previous one.
-    dependencies.lastConfirm.category = chosen.category;
-    let response = await gateway.confirmPayment(
-      {
-        method: collected.value,
-        returnUrl,
-        browserInfo: device.browserInfo(),
-        intent: {
-          ...(list?.intent ?? DEFAULT_INTENT),
-          hasEmail: list?.hasEmail ?? false,
-        },
-        ...(form.writes.length > 0 && { form: form.writes }),
-        ...(wallet !== undefined && { collected: wallet.collected }),
-        // Without the tick (the headless default) a saved card is only requested through mandate terms (doc 10 §4.3).
-        saveConsent: {
-          isChecked: options.saveConsent?.isChecked ?? false,
-          saveSupport: saveSupportFor(list, chosen.type),
-        },
-      },
-      { signal: deadline.signal },
-    );
-    if (!response.ok && isOutcomeOpen(response.error)) {
-      // The flow already ended (destroyed or past its deadline): nothing left to ask.
-      if (hasEnded()) return outcomeUnknown();
-      response = await reconcile(deadline);
-      if (!response.ok && hasEnded()) return outcomeUnknown();
-    }
-    if (!response.ok) return failureResult(response.error, payment, messages);
-    return settleUpdate(response.value, {
-      actions: {
-        gateway,
-        host,
-        presenter: dependencies.presenter,
-        clock,
-        logger,
-        engineSignal: dependencies.signal,
-        apiOrigin: dependencies.apiOrigin,
-        urlPolicy: {
-          canUseLocalHttp: dependencies.canUseLocalHttp,
-          sdkOrigin: dependencies.sdkOrigin,
-        },
-      },
-      flow,
-      payment,
-      messages,
+async function submitConfirm(submission: Submission, flow: Flow): Promise<ConfirmResult> {
+  const { dependencies, options, wallet, payment, chosen, saved, returnUrl } = submission;
+  const { gateway, messages, logger } = dependencies;
+  const { deadline } = flow;
+  const hasEnded = (): boolean => deadline.signal.aborted;
+  const list = dependencies.getList();
+  // SECURITY: the form is checked before the card fields are read, so a refusal never costs a card collect.
+  const form = await compileConfirmForm(dependencies, {
+    list,
+    method: {
+      paymentMethod: chosen.type,
       category: chosen.category,
-      returnUrl,
-      onActionRequired: wallet?.onActionRequired,
-    });
+      kind: chosen.kind === "method" || chosen.kind === "wallet" ? chosen.row.kind : CARD_ROW.kind,
+    },
+    saved,
+    entered: options.forms,
+  });
+  if (form.error !== undefined) {
+    return { status: "requires_payment_method", payment, error: form.error };
   }
+  const collected = await collectMethod(submission, list);
+  if (!collected.ok) return { status: "requires_payment_method", payment, error: collected.error };
 
-  // Compiles the form and applies the values. A refusal (enforcement on) is an error; otherwise the writes to send.
-  async function compileForm(list: PaymentMethodList | undefined): Promise<{
-    readonly error?: ConfirmResult["error"];
-    readonly writes: ReturnType<typeof toFormWrites>["writes"];
-  }> {
-    const values = options.forms?.values;
-    const cleared = new Set(options.forms?.cleared);
-    // Nothing is known about the session's methods or intent without a list.
-    if (list === undefined) return { writes: [] };
-    const compiled = await dependencies.forms.compile(
-      {
-        paymentMethod: chosen.type,
-        category: chosen.category,
-        kind:
-          chosen.kind === "method" || chosen.kind === "wallet" ? chosen.row.kind : CARD_ROW.kind,
-        mandateType: mandateOf(list),
-        values,
+  if (returnUrl !== undefined) validateReturnUrl(returnUrl, logger);
+
+  const refusal = await wallet?.beforeSend();
+  if (refusal !== undefined) return refusal;
+  // Recorded only now that the request goes out: a refused or stopped-before-send confirm keeps the previous one.
+  dependencies.lastConfirm.category = chosen.category;
+  let response = await gateway.confirmPayment(
+    toConfirmInput(submission, { list, method: collected.value, writes: form.writes }),
+    { signal: deadline.signal },
+  );
+  if (!response.ok && isOutcomeOpen(response.error)) {
+    // The flow already ended (destroyed or past its deadline): nothing left to ask.
+    if (hasEnded()) return outcomeUnknown(payment, messages);
+    response = await reconcile(dependencies, deadline);
+    if (!response.ok && hasEnded()) return outcomeUnknown(payment, messages);
+  }
+  if (!response.ok) return failureResult(response.error, payment, messages);
+  return settleUpdate(response.value, {
+    actions: {
+      gateway,
+      host: dependencies.host,
+      presenter: dependencies.presenter,
+      clock: dependencies.clock,
+      logger,
+      engineSignal: dependencies.signal,
+      apiOrigin: dependencies.apiOrigin,
+      urlPolicy: {
+        canUseLocalHttp: dependencies.canUseLocalHttp,
+        sdkOrigin: dependencies.sdkOrigin,
       },
-      { cardType: saved === undefined ? undefined : list.savedFunding.get(saved.id) },
+    },
+    flow,
+    payment,
+    messages,
+    category: chosen.category,
+    returnUrl,
+    onActionRequired: wallet?.onActionRequired,
+  });
+}
+
+// The confirm request of the chosen method: what the list says about the payment, the form's writes and the customer's tick.
+function toConfirmInput(
+  { dependencies, options, wallet, chosen, returnUrl }: Submission,
+  {
+    list,
+    method,
+    writes,
+  }: {
+    readonly list: PaymentMethodList | undefined;
+    readonly method: ConfirmMethodInput;
+    readonly writes: ReturnType<typeof toFormWrites>["writes"];
+  },
+): Parameters<PaymentsGateway["confirmPayment"]>[0] {
+  return {
+    method,
+    returnUrl,
+    browserInfo: dependencies.device.browserInfo(),
+    intent: {
+      ...(list?.intent ?? DEFAULT_INTENT),
+      hasEmail: list?.hasEmail ?? false,
+    },
+    ...(writes.length > 0 && { form: writes }),
+    ...(wallet !== undefined && { collected: wallet.collected }),
+    // Without the tick (the headless default) a saved card is only requested through mandate terms (doc 10 §4.3).
+    saveConsent: {
+      isChecked: options.saveConsent?.isChecked ?? false,
+      saveSupport: saveSupportFor(list, chosen.type),
+    },
+  };
+}
+
+function collectMethod(
+  { dependencies, wallet, chosen, saved, cvcRef }: Submission,
+  list: PaymentMethodList | undefined,
+): ReturnType<typeof collectNewCard> {
+  // SECURITY: a registry method and a wallet have no card input, so no frame is asked for anything.
+  if (chosen.kind === "method") return Promise.resolve(collectRegistryMethod(chosen.row));
+  if (wallet !== undefined) return Promise.resolve(collectWalletMethod(wallet));
+  const flowId = dependencies.nextId();
+  const context = { secureInput: dependencies.secureInput, messages: dependencies.messages };
+  if (saved === undefined) return collectNewCard(flowId, context);
+  return collectSavedCard(flowId, { saved, cvcRef, list }, context);
+}
+
+// SECURITY: once the confirm request was sent, a destroy or the deadline cannot tell whether the payment went
+// through, so the answer is "unknown" (do not pay again), never "failed" (doc 14).
+function outcomeUnknown(
+  payment: PaymentSummary,
+  messages: ConfirmDependencies["messages"],
+): ConfirmResult {
+  return { status: "unknown", payment, error: toOpError("payment_outcome_unknown", messages) };
+}
+
+// Only the payment itself settles an open outcome; any other answer leaves it unknown.
+async function reconcile(
+  { gateway, clock, messages }: ConfirmDependencies,
+  deadline: Flow["deadline"],
+): Promise<Result<PaymentUpdate, ApiFailure>> {
+  const unknown = err({
+    kind: "error" as const,
+    error: toOpError("payment_outcome_unknown", messages),
+  });
+  try {
+    const retrieved = await retry(
+      async () => {
+        // Without force_sync a `processing` payment returns the stored status, not the connector's.
+        const attempt = await gateway.retrievePayment(
+          { forceSync: true },
+          { signal: deadline.signal },
+        );
+        if (!attempt.ok && isOutcomeOpen(attempt.error)) throw OUTCOME_OPEN;
+        return attempt;
+      },
+      {
+        clock,
+        signal: deadline.signal,
+        backoff: RECONCILE_BACKOFF,
+        shouldRetry: (error) => error === OUTCOME_OPEN,
+      },
     );
-    // A new method (a new card or a registry method) with a missing or invalid required field ends with
-    // `requires_payment_method` and a `field_required` or `field_invalid` error before any request. A saved card is never refused (its vaulted billing may complete
-    // the payment): the unmet count is logged only.
-    const isEnforced = saved === undefined;
-    if (compiled.missing.length > 0) {
-      logger.log("forms.required_unmet", {
-        count: compiled.missing.length,
-        enforced: isEnforced,
-        ...(saved !== undefined && { saved: true }),
-      });
-    }
-    if (isEnforced) {
-      const errors = validateForm(
-        compiled.schema,
-        values ?? markSensitive({}),
-        compiled.defaults,
-        cleared,
-      );
-      const [first] = errors;
-      if (first !== undefined) {
-        options.forms?.onRefused?.(errors);
-        const error = toOpError(first.code, messages);
-        return {
-          error: {
-            ...error,
-            message: dependencies.formMessages?.(first.code) ?? error.message,
-            field: first.field,
-          },
-          writes: [],
-        };
-      }
-    }
-    return { writes: toFormWrites(compiled, values, { cleared }).writes };
-  }
-
-  function collectMethod(list: PaymentMethodList | undefined): ReturnType<typeof collectNewCard> {
-    // SECURITY: a registry method and a wallet have no card input, so no frame is asked for anything.
-    if (chosen.kind === "method") return Promise.resolve(collectRegistryMethod(chosen.row));
-    if (wallet !== undefined) return Promise.resolve(collectWalletMethod(wallet));
-    const flowId = dependencies.nextId();
-    const context = { secureInput, messages };
-    if (saved === undefined || selection === undefined) return collectNewCard(flowId, context);
-    return collectSavedCard(flowId, saved, cvcRef, list, context);
-  }
-
-  // SECURITY: once the confirm request was sent, a destroy or the deadline cannot tell whether the payment went
-  // through, so the answer is "unknown" (do not pay again), never "failed" (doc 14).
-  function outcomeUnknown(): ConfirmResult {
-    return { status: "unknown", payment, error: toOpError("payment_outcome_unknown", messages) };
-  }
-
-  // Only the payment itself settles an open outcome; any other answer leaves it unknown.
-  async function reconcile(deadline: Flow["deadline"]): Promise<Result<PaymentUpdate, ApiFailure>> {
-    const unknown = err({
-      kind: "error" as const,
-      error: toOpError("payment_outcome_unknown", messages),
-    });
-    try {
-      const retrieved = await retry(
-        async () => {
-          // Without force_sync a `processing` payment returns the stored status, not the connector's.
-          const attempt = await gateway.retrievePayment(
-            { forceSync: true },
-            { signal: deadline.signal },
-          );
-          if (!attempt.ok && isOutcomeOpen(attempt.error)) throw OUTCOME_OPEN;
-          return attempt;
-        },
-        {
-          clock,
-          signal: deadline.signal,
-          backoff: RECONCILE_BACKOFF,
-          shouldRetry: (error) => error === OUTCOME_OPEN,
-        },
-      );
-      return retrieved.ok ? retrieved : unknown;
-    } catch (error) {
-      // An abort rejects the sleep with its reason.
-      if (deadline.signal.aborted) return unknown;
-      if (error !== OUTCOME_OPEN) throw error;
-      return unknown;
-    }
+    return retrieved.ok ? retrieved : unknown;
+  } catch (error) {
+    // An abort rejects the sleep with its reason.
+    if (deadline.signal.aborted) return unknown;
+    if (error !== OUTCOME_OPEN) throw error;
+    return unknown;
   }
 }
 
@@ -458,6 +450,27 @@ function validateListed(
     // Retryable: the customer picks another method.
     error: toOpError("payment_method_unavailable", messages, { isRetryable: true }),
   };
+}
+
+// Throws for a card choice with nothing to read the card from. A saved card that needs no security code reads nothing.
+function validateCardFields({
+  chosen,
+  saved,
+  cvcRef,
+  secureInput,
+}: {
+  readonly chosen: ChosenMethod;
+  readonly saved: SavedPaymentMethod | undefined;
+  readonly cvcRef: SecureFieldRef | undefined;
+  readonly secureInput: SecureInputProvider | undefined;
+}): void {
+  if (
+    (chosen.kind === "newCard" || chosen.kind === "savedCard") &&
+    secureInput === undefined &&
+    (saved === undefined || cvcRef !== undefined)
+  ) {
+    throw new IntegrationError("unknown_payment_method", "confirm(): mount the card fields first.");
+  }
 }
 
 // Throws for a choice that cannot be paid with, and returns the result for a card that is no longer usable.

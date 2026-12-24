@@ -6,9 +6,11 @@ import type { ApiFailure } from "../../../api/failures/map-api-failure.js";
 import type { PaymentsGateway } from "../../../api/gateway/payments.js";
 import type { PaymentUpdate } from "../../../api/readers/payment.js";
 import { collectedWrites } from "../../../api/requests/confirm/collected-writes.js";
-import { ok, type Result } from "../../../lib/result.js";
+import { err, ok, type Result } from "../../../lib/result.js";
 import { spec } from "../../../forms/forms.fixtures.js";
 import { markSensitive, revealSensitive } from "../../../lib/brand.js";
+import type { ClockPort } from "../../../ports/clock.js";
+import type { Logger } from "../../../telemetry/logger.js";
 import type { ApplePayAuthorization } from "../apple-pay/apple-authorization.js";
 import type { GooglePayAuthorization } from "../google-pay/google-authorization.js";
 import type { CollectOptions, Confirmation } from "../sheet/sheet-options.js";
@@ -21,6 +23,7 @@ import {
   SHEET_BUDGET_MS,
   SHEET_DEADLINE_MS,
   type WalletFlowOutcome,
+  type WalletFlowPort,
 } from "./run-wallet-flow.js";
 import {
   createConfirmFixture,
@@ -904,6 +907,471 @@ describe("runWalletFlow with a sheet that stays open (Apple Pay)", () => {
       expect(outcome).toMatchObject({ kind: "refused", error: { code: "wallet_amount_mismatch" } });
       expect(confirmCalls).toHaveLength(0);
     });
+  });
+});
+
+const googleInput = {
+  wallet: "google_pay",
+  sheetId: "sheet-1",
+  owner: "link-1",
+  authorization: markSensitive(AUTHORIZATION),
+} as const;
+
+// A port that records, for a test that needs its own `confirm`, `held` or `flow`.
+function recordingPort(over: Partial<WalletFlowPort> = {}) {
+  const replies: WalletCompletion[] = [];
+  const port: WalletFlowPort = {
+    reply: (completion) => replies.push(completion),
+    signal: new AbortController().signal,
+    flow: () => undefined,
+    held: () => undefined,
+    ...over,
+  };
+  return { port, replies };
+}
+
+// The flow's own timers on the injected clock: what is still armed (the sheet registry keeps the fixture's clock).
+function countedClock(clock: ClockPort) {
+  const armed = new Set<unknown>();
+  const counted: ClockPort = {
+    now: () => clock.now(),
+    setTimeout: (callback, ms) => {
+      const handle: unknown = clock.setTimeout(() => {
+        armed.delete(handle);
+        callback();
+      }, ms);
+      armed.add(handle);
+      return handle;
+    },
+    clearTimeout: (handle) => {
+      armed.delete(handle);
+      clock.clearTimeout(handle);
+    },
+  };
+  return { clock: counted, armed: () => armed.size };
+}
+
+describe("what a refusal tells the sheet and the merchant", () => {
+  it.each([
+    ["expired", "session_expired"],
+    ["completed", "session_completed"],
+    ["destroyed", "wallet_unavailable"],
+  ] as const)("is not retryable for a %s session", async (state, code) => {
+    const { run, replies, logs } = setup({ state });
+    expect(await run()).toMatchObject({ kind: "refused", error: { code, isRetryable: false } });
+    expect(replies).toHaveLength(1);
+    expect(logs).toEqual([]);
+  });
+
+  it("is retryable for a sheet that is unknown or built for another wallet", async () => {
+    const unknown = setup();
+    expect(await unknown.run({ sheetId: "sheet-0" })).toMatchObject({
+      error: { code: "wallet_amount_mismatch", isRetryable: true },
+    });
+    const other = setup();
+    const outcome = await other.run({
+      authorization: { wallet: "apple_pay", authorization: markSensitive(appleAuthorization) },
+    });
+    expect(outcome).toMatchObject({ error: { isRetryable: true } });
+    expect(unknown.logs).toEqual([]);
+  });
+
+  it.each([
+    { title: "the first is paying", confirmation: "auto" },
+    { title: "the merchant's confirm is paying", confirmation: "manual" },
+  ] as const)(
+    "is unavailable, whatever it holds, while $title on the same sheet",
+    async ({ confirmation }) => {
+      const answer = deferred<Result<PaymentUpdate, ApiFailure>>();
+      const { run, resumeHold, confirmCalls, replies } = setup({
+        confirmation,
+        confirmPayment: () => answer.promise,
+      });
+      const first = run();
+      await flush();
+      if (confirmation === "manual") void resumeHold({});
+      await flush();
+      // Another wallet's data would be a mismatch on a free sheet: the running payment is told apart first.
+      expect(
+        await run({
+          authorization: { wallet: "apple_pay", authorization: markSensitive(appleAuthorization) },
+        }),
+      ).toMatchObject({
+        kind: "refused",
+        error: { code: "wallet_unavailable", isRetryable: true },
+      });
+      answer.resolve(ok(SUCCEEDED));
+      expect(await first).toMatchObject({ kind: "result", result: { status: "succeeded" } });
+      expect(confirmCalls).toHaveLength(1);
+      expect(replies).toHaveLength(2);
+    },
+  );
+
+  it("is unavailable while the sheet's order request is out, and nothing is sent", async () => {
+    const { run, sheets, confirmCalls, replies } = setup();
+    sheets.beginOrder("sheet-1", new AbortController().signal);
+    expect(await run()).toMatchObject({ kind: "refused", error: { code: "wallet_unavailable" } });
+    expect(confirmCalls).toHaveLength(0);
+    expect(replies).toHaveLength(1);
+  });
+
+  it("never pays a manual sheet that cannot be held: destroyed as the authorization is logged", async () => {
+    const { confirm, sheets, confirmCalls } = setup({ confirmation: "manual" });
+    const logger: Logger = {
+      ...confirm.logger,
+      log: (name) => {
+        if (name === "wallet.sheet.authorized") sheets.dispose();
+      },
+    };
+    let holds = 0;
+    const { port, replies } = recordingPort({ held: () => (holds += 1) });
+    expect(
+      await runWalletFlow({ confirm: { ...confirm, logger }, sheets }, googleInput, port),
+    ).toMatchObject({ kind: "refused", error: { code: "wallet_unavailable" } });
+    expect(holds).toBe(0);
+    expect(confirmCalls).toHaveLength(0);
+    expect(replies).toHaveLength(1);
+  });
+});
+
+describe("what happens in the authorization's own turn", () => {
+  it("takes the sheet, tells the link and starts the session's flow before anything is awaited", async () => {
+    const { run, flow, events, isOccupied, replies } = setup();
+    const running = run();
+    expect(isOccupied()).toBe(true);
+    expect(flow).toEqual(["started"]);
+    expect(events).toEqual([{ type: "flow.start" }]);
+    expect(replies).toEqual([]);
+    await running;
+  });
+
+  it("answers the closed sheet and announces the hold before anything is awaited", async () => {
+    const { run, held, replies, isHeld, resumeHold } = setup({ confirmation: "manual" });
+    const running = run();
+    expect(held()).toBe(1);
+    expect(isHeld()).toBe(true);
+    expect(replies).toEqual([{ transactionState: "SUCCESS" }]);
+    void resumeHold({});
+    await running;
+  });
+
+  it("keeps a resume made from inside the hold's announcement", async () => {
+    const { confirm, sheets, confirmCalls } = setup({ confirmation: "manual" });
+    const { port } = recordingPort({ held: (holdId) => void sheets.resume(holdId, {}) });
+    expect(await runWalletFlow({ confirm, sheets }, googleInput, port)).toMatchObject({
+      kind: "result",
+      isResumed: true,
+      result: { status: "succeeded" },
+    });
+    expect(confirmCalls).toHaveLength(1);
+  });
+
+  it("reports an unattended payment as not resumed", async () => {
+    const { run } = setup();
+    expect(await run()).toMatchObject({ kind: "result", isResumed: false });
+  });
+});
+
+describe("the recheck, before the request", () => {
+  const noTotal: PaymentUpdate = {
+    status: "requires_confirmation",
+    amount: 6540,
+    currency: "USD",
+  };
+
+  it.each([
+    {
+      title: "carries a surcharge",
+      changed: paymentUpdate({ surchargeAmount: 100, netAmount: 6640 }),
+    },
+    { title: "does not add up", changed: paymentUpdate({ shippingCost: 5 }) },
+    { title: "has no total", changed: noTotal },
+    { title: "changed its currency", changed: paymentUpdate({ currency: "EUR" }) },
+  ])("sends nothing when the payment $title", async ({ changed }) => {
+    const { run, confirmCalls, replies } = setup({
+      retrievePayment: () => Promise.resolve(ok(changed)),
+    });
+    expect(await run()).toMatchObject({
+      kind: "result",
+      result: {
+        status: "requires_payment_method",
+        error: { code: "wallet_amount_mismatch", isRetryable: true },
+      },
+    });
+    expect(confirmCalls).toHaveLength(0);
+    expect(replies).toHaveLength(1);
+  });
+
+  it.each([
+    {
+      title: "the backend's own code",
+      failure: {
+        kind: "error",
+        error: {
+          type: "session_error",
+          code: "session_expired",
+          message: "x",
+          isRetryable: false,
+        },
+      },
+      code: "session_expired",
+    },
+    {
+      title: "internal_error for an answer with no code",
+      failure: { kind: "reconcile", backendCode: "IR_14" },
+      code: "internal_error",
+    },
+  ] as const)("ends a failed recheck with $title", async ({ failure, code }) => {
+    const { run, confirmCalls } = setup({ retrievePayment: () => Promise.resolve(err(failure)) });
+    expect(await run()).toMatchObject({
+      result: { status: "requires_payment_method", error: { code, isRetryable: true } },
+    });
+    expect(confirmCalls).toHaveLength(0);
+  });
+
+  it("sends nothing for a link that closed before the authorization was handled", async () => {
+    const { run, link, confirmCalls } = setup();
+    link.abort();
+    expect(await run()).toMatchObject({ result: { status: "requires_payment_method" } });
+    expect(confirmCalls).toHaveLength(0);
+  });
+});
+
+describe("a flow that throws", () => {
+  const failingForms: FixtureOptions["forms"] = () => ({
+    compile: () => Promise.reject(new TypeError("boom for sentinel.jane@example.test")),
+    dispose: () => undefined,
+  });
+
+  it("before the request is an internal error, refused and not retryable", async () => {
+    const { run, replies, confirmCalls, isOccupied } = setup({ forms: failingForms });
+    expect(await run()).toMatchObject({
+      kind: "refused",
+      error: { code: "internal_error", isRetryable: false },
+    });
+    expect(replies).toMatchObject([{ error: { message: "msg:internal_error" } }]);
+    expect(confirmCalls).toHaveLength(0);
+    expect(isOccupied()).toBe(false);
+  });
+
+  it("before the request gives a resuming merchant a value to retry with", async () => {
+    const { run, resumeHold } = setup({ confirmation: "manual", forms: failingForms });
+    const running = run();
+    await flush();
+    const resumed = resumeHold({});
+    expect(await resumed).toMatchObject({
+      status: "requires_payment_method",
+      error: { code: "internal_error", isRetryable: true },
+    });
+    expect(await running).toMatchObject({ kind: "result", isResumed: true });
+  });
+
+  it.each<{ thrown: unknown; type: string }>([
+    { thrown: new TypeError("sentinel.jane@example.test"), type: "TypeError" },
+    { thrown: "sentinel.jane@example.test", type: "string" },
+  ])("logs one error with the class alone ($type)", async ({ thrown, type }) => {
+    const { confirm, sheets } = setup({
+      confirmPayment: () =>
+        new Promise(() => {
+          throw thrown;
+        }),
+    });
+    const logged: { attributes: unknown; level: unknown }[] = [];
+    const logger: Logger = {
+      ...confirm.logger,
+      log: (name, attributes, level) => {
+        if (name === "exception") logged.push({ attributes, level });
+      },
+    };
+    await runWalletFlow(
+      { confirm: { ...confirm, logger }, sheets },
+      googleInput,
+      recordingPort().port,
+    );
+    expect(logged).toEqual([{ attributes: { "exception.type": type }, level: "ERROR" }]);
+  });
+});
+
+describe("the hold's exits and the flow's telemetry", () => {
+  const walletLogs = (logs: readonly { name: string; attributes: unknown }[]) =>
+    logs.filter(({ name }) => name.startsWith("wallet."));
+  const attributes = { "openpurchase.wallet.type": "google_pay" };
+
+  it.each([
+    { end: "resumed", names: ["authorized", "started", "resumed"] },
+    { end: "expired", names: ["authorized", "started", "expired"] },
+    { end: "cancelled", names: ["authorized", "started"] },
+  ] as const)("logs a $end hold in order, with the wallet", async ({ end, names }) => {
+    const { run, resumeHold, clock, link, logs } = setup({ confirmation: "manual" });
+    const running = run();
+    await flush();
+    if (end === "resumed") void resumeHold({});
+    else if (end === "expired") clock.advance(HOLD_MS);
+    else link.abort();
+    await running;
+    const full = {
+      authorized: "wallet.sheet.authorized",
+      started: "wallet.hold.started",
+      resumed: "wallet.hold.resumed",
+      expired: "wallet.hold.expired",
+    };
+    expect(walletLogs(logs)).toMatchObject(names.map((name) => ({ name: full[name], attributes })));
+  });
+
+  it("is a cancel that cannot be retried when the link closes during the hold", async () => {
+    const { run, link } = setup({ confirmation: "manual" });
+    const running = run();
+    await flush();
+    link.abort();
+    expect(await running).toMatchObject({ error: { isRetryable: false } });
+  });
+
+  it("ends the hold at once for a link that closed before the authorization", async () => {
+    const { run, link, held, isOccupied, confirmCalls } = setup({ confirmation: "manual" });
+    link.abort();
+    const running = run();
+    expect(held()).toBe(1);
+    await flush();
+    expect(isOccupied()).toBe(false);
+    expect(await running).toMatchObject({ kind: "refused", error: { code: "wallet_cancelled" } });
+    expect(confirmCalls).toHaveLength(0);
+  });
+
+  it("stops listening to the link once the hold is over: a later close leaves the sheet alone", async () => {
+    const { run, resumeHold, link, sheets } = setup({ confirmation: "manual" });
+    const running = run();
+    await flush();
+    void resumeHold({});
+    await running;
+    link.abort();
+    expect(sheets.find("sheet-1", "link-1")?.state.type).toBe("idle");
+  });
+
+  it("does not leave the sheet open for another try when its link closed as the flow ended", async () => {
+    const invalid = paymentUpdate({ status: "requires_payment_method", declineMessage: "x" });
+    const { confirm, sheets } = setup({ confirmPayment: () => Promise.resolve(ok(invalid)) });
+    const link = new AbortController();
+    const { port } = recordingPort({
+      signal: link.signal,
+      flow: (state) => {
+        if (state === "ended") link.abort();
+      },
+    });
+    await runWalletFlow({ confirm, sheets }, googleInput, port);
+    expect(sheets.find("sheet-1", "link-1")?.state.type).toBe("idle");
+  });
+
+  it("keeps the sheet's other contacts beside the merchant's fields", async () => {
+    const { run, resumeHold, confirmCalls } = setup({
+      confirmation: "manual",
+      fieldSpecs: [spec("billing.address.line1"), spec("billing.address.first_name")],
+    });
+    const running = run();
+    await flush();
+    void resumeHold({ fields: markSensitive({ "billing.address.line1": "2 Merchant Way" }) });
+    await running;
+    expect(
+      (confirmCalls[0]?.form ?? []).map(({ path, value }) => [path.join("."), value.reveal()]),
+    ).toEqual([
+      ["payment_method_data.billing.address.line1", "2 Merchant Way"],
+      ["payment_method_data.billing.address.first_name", "Sentinel"],
+    ]);
+  });
+});
+
+describe("the flow's timers", () => {
+  const declined = paymentUpdate({ status: "failed", declineMessage: "x" });
+  type End = "resume" | "expire" | "close" | "cancel";
+
+  it.each<{ title: string; over: Parameters<typeof setup>[0]; end?: End }>([
+    { title: "a payment", over: {} },
+    { title: "a decline", over: { confirmPayment: () => Promise.resolve(ok(declined)) } },
+    {
+      title: "a failed recheck",
+      over: { retrievePayment: () => Promise.resolve(transportFailure()) },
+    },
+    { title: "a throw", over: { confirmPayment: () => Promise.reject(new Error("boom")) } },
+    { title: "an Apple payment", over: { wallet: "apple_pay" } },
+    { title: "a resumed hold", over: { confirmation: "manual" }, end: "resume" },
+    { title: "an expired hold", over: { confirmation: "manual" }, end: "expire" },
+    { title: "a dropped hold", over: { confirmation: "manual" }, end: "close" },
+    {
+      title: "a dropped Apple hold",
+      over: { confirmation: "manual", wallet: "apple_pay" },
+      end: "close",
+    },
+    {
+      title: "a closed Apple sheet",
+      over: { confirmation: "manual", wallet: "apple_pay" },
+      end: "cancel",
+    },
+  ])("are all cleared after $title, and before the link hears it ended", async ({ over, end }) => {
+    const { confirm, sheets } = setup(over);
+    const { clock, armed } = countedClock(confirm.clock);
+    const link = new AbortController();
+    const armedAtEnd: number[] = [];
+    let holdId = "";
+    const { port } = recordingPort({
+      signal: link.signal,
+      held: (id) => (holdId = id),
+      flow: (state) => {
+        if (state === "ended") armedAtEnd.push(armed());
+      },
+    });
+    const input =
+      over?.wallet === "apple_pay"
+        ? {
+            ...googleInput,
+            wallet: over.wallet,
+            authorization: markSensitive(appleAuthorization),
+          }
+        : googleInput;
+    const running = runWalletFlow({ confirm: { ...confirm, clock }, sheets }, input, port);
+    await flush();
+    if (end === "resume") void sheets.resume(holdId, {});
+    // Expiry is the sheet registry's timer, on the fixture's clock.
+    if (end === "expire") sheets.dispatch("sheet-1", { type: "hold.due" });
+    if (end === "close") link.abort();
+    if (end === "cancel") sheets.dispatch("sheet-1", { type: "cancel" });
+    await running;
+    expect(armed()).toBe(0);
+    expect(armedAtEnd.every((count) => count === 0)).toBe(true);
+  });
+});
+
+describe("a sheet that stays open and its link", () => {
+  const apple = { wallet: "apple_pay" } as const;
+
+  it("is told the outcome is unknown when the link closes after the request", async () => {
+    const answer = deferred<Result<PaymentUpdate, ApiFailure>>();
+    const { run, link, replies } = setup({ ...apple, confirmPayment: () => answer.promise });
+    const running = run();
+    await flush();
+    link.abort();
+    expect(replies).toMatchObject([{ errors: [{ message: "msg:payment_outcome_unknown" }] }]);
+    answer.resolve(ok(SUCCEEDED));
+    await running;
+  });
+
+  it("sends nothing when the link closes before the request", async () => {
+    const gate = deferred<boolean>();
+    const { run, link, confirmCalls, replies } = setup({
+      ...apple,
+      forms: (real) => ({
+        compile: async (...args) => {
+          await gate.promise;
+          return real.compile(...args);
+        },
+        dispose: () => undefined,
+      }),
+    });
+    const running = run();
+    await flush();
+    link.abort();
+    expect(replies).toMatchObject([{ errors: [{ message: "msg:network_timeout" }] }]);
+    gate.resolve(true);
+    expect(await running).toMatchObject({ result: { status: "requires_payment_method" } });
+    expect(confirmCalls).toHaveLength(0);
   });
 });
 

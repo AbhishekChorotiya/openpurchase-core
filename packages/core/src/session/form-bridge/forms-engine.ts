@@ -173,17 +173,18 @@ interface ResolvedMethod {
   readonly banks: readonly string[];
 }
 
+// The registry row of a redirect or wallet method; an unsupported one has none.
+function findRow({ kind, category, paymentMethod }: FormRequest) {
+  if (kind === "redirect") return findRedirectRow(category, paymentMethod);
+  return kind === "wallet" ? findWalletRow(category, paymentMethod) : undefined;
+}
+
 // The registry row of a method that the list offers (its banks come from the list); none for a method the SDK or the
 // session does not know, whose form is empty. The card has no row: it needs no dimensions.
 function resolveMethod(request: FormRequest, list: PaymentMethodList): ResolvedMethod | undefined {
   const { kind, category, paymentMethod } = request;
   if (kind === "card") return { kind, dimensions: undefined, experience: undefined, banks: [] };
-  const row =
-    kind === "redirect"
-      ? findRedirectRow(category, paymentMethod)
-      : kind === "wallet"
-        ? findWalletRow(category, paymentMethod)
-        : undefined;
+  const row = findRow(request);
   const listed = list.paymentMethods.find(
     (method) => method.category === category && method.type === paymentMethod,
   );

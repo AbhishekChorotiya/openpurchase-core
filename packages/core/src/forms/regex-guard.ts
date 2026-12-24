@@ -138,6 +138,121 @@ function groupOpenerLength(pattern: string, index: number): number {
   return named === null ? 0 : named[0].length;
 }
 
+// The scan reads one token at a time into the stack of open groups. Each step answers with the length of the token it
+// read, or 0 when the pattern is refused.
+
+const topFrame = (stack: readonly Frame[]): Frame => stack[stack.length - 1] ?? newFrame();
+
+/** Moves the pending atom into history; false when it forms an unsafe sequence with the previous one. */
+function flush(frame: Frame): boolean {
+  const atom = frame.pending;
+  if (atom === undefined) return true;
+  const previous = frame.previousUnbounded;
+  const isOverlapping =
+    frame.pendingIsUnbounded && previous !== undefined && atomsOverlap(previous, atom);
+  frame.previousUnbounded = frame.pendingIsUnbounded ? atom : undefined;
+  frame.atoms.push({ source: atom, isQuantified: frame.pendingIsQuantified });
+  frame.pending = undefined;
+  frame.pendingIsQuantified = false;
+  frame.pendingIsUnbounded = false;
+  return !isOverlapping;
+}
+
+/** A character, an escape or a class: it waits for a quantifier or the next token. */
+function readAtom(stack: readonly Frame[], source: string): number {
+  const frame = topFrame(stack);
+  if (!flush(frame)) return 0;
+  frame.pending = source;
+  return source.length;
+}
+
+function readEscape(stack: readonly Frame[], pattern: string, index: number): number {
+  const length = escapeLength(pattern, index);
+  return length === 0 ? 0 : readAtom(stack, pattern.slice(index, index + length));
+}
+
+function readClass(stack: readonly Frame[], pattern: string, index: number): number {
+  const end = classEnd(pattern, index);
+  return end === -1 ? 0 : readAtom(stack, pattern.slice(index, end + 1));
+}
+
+function openGroup(stack: Frame[], pattern: string, index: number): number {
+  const length = groupOpenerLength(pattern, index);
+  const parent = topFrame(stack);
+  if (length === 0 || !flush(parent)) return 0;
+  parent.isComplex = true;
+  parent.previousUnbounded = undefined;
+  stack.push(newFrame());
+  return length;
+}
+
+/** Closes the group with its quantifier, if it has one, and hands what it held on to the group around it. */
+function closeGroup(stack: Frame[], pattern: string, index: number): number {
+  if (stack.length < 2 || !flush(topFrame(stack))) return 0;
+  const frame = stack.pop() ?? newFrame();
+  const quantifier = readQuantifier(pattern, index + 1);
+  if (
+    quantifier !== undefined &&
+    (frame.hasQuantifier || frame.hasAlternation) &&
+    !isDelimiterBody(frame)
+  ) {
+    return 0;
+  }
+  const parent = topFrame(stack);
+  parent.hasQuantifier ||= frame.hasQuantifier || quantifier !== undefined;
+  parent.hasAlternation ||= frame.hasAlternation;
+  parent.previousUnbounded = undefined;
+  return 1 + (quantifier?.length ?? 0);
+}
+
+function readAlternative(stack: readonly Frame[]): number {
+  const frame = topFrame(stack);
+  if (!flush(frame)) return 0;
+  frame.hasAlternation = true;
+  frame.previousUnbounded = undefined;
+  return 1;
+}
+
+function readAnchor(stack: readonly Frame[]): number {
+  const frame = topFrame(stack);
+  if (!flush(frame)) return 0;
+  frame.isComplex = true;
+  frame.previousUnbounded = undefined;
+  return 1;
+}
+
+/** A quantifier of the pending atom (refused without one), else a plain character. */
+function readPlain(stack: readonly Frame[], pattern: string, index: number): number {
+  const quantifier = readQuantifier(pattern, index);
+  if (quantifier === undefined) return readAtom(stack, pattern.charAt(index));
+  const frame = topFrame(stack);
+  if (frame.pending === undefined) return 0;
+  frame.hasQuantifier = true;
+  frame.pendingIsUnbounded = quantifier.isUnbounded;
+  frame.pendingIsQuantified = true;
+  return quantifier.length;
+}
+
+function readToken(stack: Frame[], pattern: string, index: number): number {
+  switch (pattern.charAt(index)) {
+    case "\\":
+      return readEscape(stack, pattern, index);
+    case "[":
+      return readClass(stack, pattern, index);
+    case "(":
+      return openGroup(stack, pattern, index);
+    case ")":
+      return closeGroup(stack, pattern, index);
+    case "|":
+      return readAlternative(stack);
+    case "^":
+    case "$":
+      return readAnchor(stack);
+    default:
+      return readPlain(stack, pattern, index);
+  }
+}
+
 /**
  * Accepts a safe subset: no backreferences, no lookarounds, no `|` or quantifier inside a quantified group, and no two
  * adjacent unbounded quantifiers over overlapping characters (`a*a*`, `\d+\d+`, `.*.*`). Conservative: some safe
@@ -145,86 +260,13 @@ function groupOpenerLength(pattern: string, index: number): number {
  */
 function isSafeSubset(pattern: string): boolean {
   const stack: Frame[] = [newFrame()];
-  const top = (): Frame => stack[stack.length - 1] ?? newFrame();
-
-  // Moves the pending atom into history; false when it forms an unsafe sequence with the previous one.
-  const flush = (): boolean => {
-    const frame = top();
-    const atom = frame.pending;
-    if (atom === undefined) return true;
-    const previous = frame.previousUnbounded;
-    const isOverlapping =
-      frame.pendingIsUnbounded && previous !== undefined && atomsOverlap(previous, atom);
-    frame.previousUnbounded = frame.pendingIsUnbounded ? atom : undefined;
-    frame.atoms.push({ source: atom, isQuantified: frame.pendingIsQuantified });
-    frame.pending = undefined;
-    frame.pendingIsQuantified = false;
-    frame.pendingIsUnbounded = false;
-    return !isOverlapping;
-  };
-  const setAtom = (source: string): boolean => {
-    if (!flush()) return false;
-    top().pending = source;
-    return true;
-  };
-
-  for (let index = 0; index < pattern.length; index++) {
-    const ch = pattern.charAt(index);
-    if (ch === "\\") {
-      const length = escapeLength(pattern, index);
-      if (length === 0 || !setAtom(pattern.slice(index, index + length))) return false;
-      index += length - 1;
-    } else if (ch === "[") {
-      const end = classEnd(pattern, index);
-      if (end === -1 || !setAtom(pattern.slice(index, end + 1))) return false;
-      index = end;
-    } else if (ch === "(") {
-      const length = groupOpenerLength(pattern, index);
-      if (length === 0 || !flush()) return false;
-      const parent = top();
-      parent.isComplex = true;
-      parent.previousUnbounded = undefined;
-      stack.push(newFrame());
-      index += length - 1;
-    } else if (ch === ")") {
-      if (stack.length < 2 || !flush()) return false;
-      const frame = stack.pop() ?? newFrame();
-      const quantifier = readQuantifier(pattern, index + 1);
-      if (
-        quantifier !== undefined &&
-        (frame.hasQuantifier || frame.hasAlternation) &&
-        !isDelimiterBody(frame)
-      ) {
-        return false;
-      }
-      const parent = top();
-      parent.hasQuantifier ||= frame.hasQuantifier || quantifier !== undefined;
-      parent.hasAlternation ||= frame.hasAlternation;
-      parent.previousUnbounded = undefined;
-      if (quantifier !== undefined) index += quantifier.length;
-    } else if (ch === "|") {
-      if (!flush()) return false;
-      top().hasAlternation = true;
-      top().previousUnbounded = undefined;
-    } else if (ch === "^" || ch === "$") {
-      if (!flush()) return false;
-      top().isComplex = true;
-      top().previousUnbounded = undefined;
-    } else {
-      const quantifier = readQuantifier(pattern, index);
-      if (quantifier !== undefined) {
-        const frame = top();
-        if (frame.pending === undefined) return false;
-        frame.hasQuantifier = true;
-        frame.pendingIsUnbounded = quantifier.isUnbounded;
-        frame.pendingIsQuantified = true;
-        index += quantifier.length - 1;
-      } else if (!setAtom(ch)) {
-        return false;
-      }
-    }
+  let index = 0;
+  while (index < pattern.length) {
+    const length = readToken(stack, pattern, index);
+    if (length === 0) return false;
+    index += length;
   }
-  return stack.length === 1 && flush();
+  return stack.length === 1 && flush(topFrame(stack));
 }
 
 /**

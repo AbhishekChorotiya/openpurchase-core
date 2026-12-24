@@ -1,6 +1,9 @@
-// Vite config factory for library builds (ESM + CJS, dependencies external).
+// Vite config factory for library builds (ESM + CJS, dependencies external), and the test options every package shares.
 import { readFileSync } from "node:fs";
 import { defineConfig } from "vite";
+
+/** Vitest's `test` options: a test that runs no assertion fails. */
+export const testDefaults = { expect: { requireAssertions: true } };
 
 // Workspace packages listed in `devDependencies` (core) are inlined, not left external.
 export function defineLibraryConfig({ entry, define }) {
@@ -9,6 +12,7 @@ export function defineLibraryConfig({ entry, define }) {
 
   return defineConfig({
     define,
+    test: testDefaults,
     build: {
       target: "es2022",
       minify: false,

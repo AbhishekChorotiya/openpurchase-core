@@ -337,3 +337,75 @@ describe("the exits", () => {
     }).not.toThrow();
   });
 });
+
+describe("what a change reaches", () => {
+  it("answers no current click for a sheet that is gone, or for an earlier click", () => {
+    const { sheets } = setup();
+    sheets.dispatch("a", { type: "click" });
+    expect(sheets.isCurrentClick("a", 1)).toBe(true);
+    expect(sheets.isCurrentClick("a", 0)).toBe(false);
+    expect(sheets.isCurrentClick("nope", 1)).toBe(false);
+  });
+
+  it("tells a subscriber nothing once it unsubscribed, and one added during a change from the next on", () => {
+    const { sheets } = setup();
+    const heard: string[] = [];
+    const stop = sheets.subscribe(() => {
+      heard.push("first");
+      stop();
+      sheets.subscribe(() => heard.push("late"));
+    });
+    sheets.dispatch("a", { type: "click" });
+    expect(heard).toEqual(["first"]);
+    sheets.dispatch("a", { type: "cancel" });
+    expect(heard).toEqual(["first", "late"]);
+  });
+});
+
+describe("an order attempt and its link", () => {
+  it("aborts with the link's own reason", () => {
+    const { sheets } = setup();
+    const link = new AbortController();
+    const attempt = attemptOf(sheets.beginOrder("a", link.signal));
+    const reason = new Error("page gone");
+    link.abort(reason);
+    expect(attempt.signal.reason).toBe(reason);
+  });
+});
+
+describe("one hold among several", () => {
+  it("never gives two holds one id, so an earlier id cannot resume a later hold", () => {
+    const { sheets } = setup();
+    sheets.dispatch("a", { type: "authorize" });
+    const first = sheets.hold("a", 1_000, true);
+    sheets.dispatch("a", { type: "cancel" });
+    sheets.dispatch("a", { type: "authorize" });
+    const second = sheets.hold("a", 1_000, true);
+    expect(second).not.toBe(first);
+    expect(sheets.resume(first ?? "", {})).toBeUndefined();
+    expect(stateOf(sheets, "a", "link-1")).toBe("held");
+  });
+
+  it("answers only the finished sheet's merchant, with that flow's result", async () => {
+    const { sheets } = setup();
+    for (const id of ["a", "b"]) sheets.dispatch(id, { type: "authorize" });
+    const resumedA = sheets.resume(sheets.hold("a", 1_000, false) ?? "", {});
+    const resumedB = sheets.resume(sheets.hold("b", 1_000, false) ?? "", {});
+    const answered: string[] = [];
+    void resumedB?.then(() => answered.push("b"));
+    sheets.finish("a", false, RESULT);
+    expect(await resumedA).toBe(RESULT);
+    await flush();
+    expect(answered).toEqual([]);
+    sheets.finish("b", false);
+    expect(await resumedB).toBeUndefined();
+  });
+
+  it("says a sheet that is gone was destroyed to whoever waits for its hold", async () => {
+    const { sheets } = setup();
+    expect(await sheets.leaveHold("nope")).toEqual({
+      state: { type: "closed", reason: "destroyed" },
+      event: undefined,
+    });
+  });
+});

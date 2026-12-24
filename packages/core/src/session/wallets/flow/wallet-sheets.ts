@@ -92,6 +92,34 @@ export interface WalletSheets extends SheetOccupancy {
   dispose(): void;
 }
 
+// The sheet's next order request. The page's link closing aborts it, and so does the registry when the sheet leaves it.
+function beginAttempt(entry: Entry, link: AbortSignal): OrderAttempt | SheetMachineRefusal {
+  const refused = entry.holder.dispatch({ type: "order.begin" });
+  if (refused !== undefined) return refused;
+  const current = entry.holder.get();
+  if (current.type !== "ordering") return current.type;
+  const { attempt } = current;
+  const mine = new AbortController();
+  const handleLinkAbort = (): void => {
+    mine.abort(link.reason);
+  };
+  if (link.aborted) handleLinkAbort();
+  else link.addEventListener("abort", handleLinkAbort, { once: true });
+  entry.attempt = mine;
+  return {
+    signal: mine.signal,
+    issue(orderId) {
+      link.removeEventListener("abort", handleLinkAbort);
+      if (mine.signal.aborted) return false;
+      return entry.holder.dispatch({ type: "order.issued", attempt, orderId }) === undefined;
+    },
+    fail() {
+      link.removeEventListener("abort", handleLinkAbort);
+      return entry.holder.dispatch({ type: "order.failed", attempt }) === undefined;
+    },
+  };
+}
+
 export function createWalletSheets({
   clock,
   onError,
@@ -165,31 +193,7 @@ export function createWalletSheets({
     dispatch,
     beginOrder(id, link) {
       const entry = entries.get(id);
-      if (entry === undefined) return "unknown";
-      const refused = entry.holder.dispatch({ type: "order.begin" });
-      if (refused !== undefined) return refused;
-      const current = entry.holder.get();
-      if (current.type !== "ordering") return current.type;
-      const { attempt } = current;
-      const mine = new AbortController();
-      const handleLinkAbort = (): void => {
-        mine.abort(link.reason);
-      };
-      if (link.aborted) handleLinkAbort();
-      else link.addEventListener("abort", handleLinkAbort, { once: true });
-      entry.attempt = mine;
-      return {
-        signal: mine.signal,
-        issue(orderId) {
-          link.removeEventListener("abort", handleLinkAbort);
-          if (mine.signal.aborted) return false;
-          return entry.holder.dispatch({ type: "order.issued", attempt, orderId }) === undefined;
-        },
-        fail() {
-          link.removeEventListener("abort", handleLinkAbort);
-          return entry.holder.dispatch({ type: "order.failed", attempt }) === undefined;
-        },
-      };
+      return entry === undefined ? "unknown" : beginAttempt(entry, link);
     },
     hold(id, holdMs, isSheetOpen) {
       holdCount += 1;

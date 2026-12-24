@@ -12,6 +12,7 @@ import { MERCHANT_SESSION_TIMEOUT_MS } from "./wallet-merchant-session.js";
 import type { SheetOptions } from "./wallet-sheet.js";
 import { HOLD_MS, SHEET_BUDGET_MS } from "./run-wallet-flow.js";
 import { MAX_SHEET_HOLD_MS } from "../sheet/sheet-machine.js";
+import type { FormsEngine } from "../../form-bridge/forms-engine.js";
 import {
   createConfirmFixture,
   deferred,
@@ -23,6 +24,7 @@ import {
   appleEntryBody,
   googleEntryBody,
   paymentUpdate,
+  paypalEntryBody,
   tokensOf,
 } from "../sheet/wallet-entries.fixtures.js";
 
@@ -942,5 +944,135 @@ describe("createWallets with Apple Pay", () => {
 
   it("keeps the budget below the sheet lock's cap", () => {
     expect(SHEET_BUDGET_MS).toBeLessThan(MAX_SHEET_HOLD_MS);
+  });
+});
+
+describe("what one sheet is built from", () => {
+  it.each([
+    { title: "a delayed token", entry: { delayed_session_token: true }, reason: "delayed_session" },
+    {
+      title: "an eligibility check",
+      entry: { sdk_next_action: { next_action: "eligibility_check" } },
+      reason: "eligibility_check",
+    },
+  ])("passes on why the backend's entry cannot run: $title", async ({ entry, reason }) => {
+    const { wallets, logs } = await ready({ entry });
+    expect(await sheetOf(wallets)).toEqual({ status: "unavailable", reason });
+    expect(logs.map((log) => log.name)).not.toContain("wallet.entry.selected");
+  });
+
+  it("logs how many entries it could have chosen from", async () => {
+    const { wallets, logs } = await ready({
+      loadSessionTokens: () =>
+        Promise.resolve(ok(tokensOf(googleEntryBody, { ...googleEntryBody, connector: "adyen" }))),
+    });
+    await sheetOf(wallets);
+    expect(logs.find((log) => log.name === "wallet.entry.selected")?.attributes).toEqual({
+      "openpurchase.wallet.type": "google_pay",
+      candidates: 2,
+    });
+    expect(logs.find((log) => log.name === "wallet.availability")?.attributes).toEqual({
+      "openpurchase.wallet.type": "google_pay",
+      available: true,
+    });
+  });
+
+  it("reads the quoted price against the list's amount and shows what the payment now charges", async () => {
+    const { wallets } = await ready({
+      retrievePayment: () => Promise.resolve(ok(paymentUpdate({ amount: 7000, netAmount: 7000 }))),
+    });
+    expect(await sheetOf(wallets)).toMatchObject({
+      sheet: { request: { transactionInfo: { totalPrice: "70.00" } } },
+    });
+  });
+
+  it("opens PayPal in the currency the payment is in now", async () => {
+    const { confirm, sheets } = createConfirmFixture({
+      loadSessionTokens: () =>
+        Promise.resolve(ok(tokensOf({ ...paypalEntryBody, currency: null }))),
+      retrievePayment: () => Promise.resolve(ok(paymentUpdate({ currency: "EUR" }))),
+    });
+    const wallets = createWallets({
+      confirm,
+      sheets,
+      publishableKey: "pk_snd_123",
+      walletEnvironment: "test",
+    });
+    wallets.prepare(["paypal"]);
+    await flush();
+    expect(await wallets.sheet("paypal", OPTIONS, OWNER)).toMatchObject({
+      status: "ready",
+      sheet: { wallet: "paypal", currency: "EUR" },
+    });
+  });
+
+  it.each([
+    { kind: "payment", mandateType: "non_mandate" },
+    { kind: "setup", mandateType: "mandate" },
+  ] as const)(
+    "compiles the form of the wallet's own method for a $kind",
+    async ({ kind, mandateType }) => {
+      const compiled: Parameters<FormsEngine["compile"]>[0][] = [];
+      const fixture = createConfirmFixture({
+        forms: (real) => ({
+          compile: (request, options) => {
+            compiled.push(request);
+            return real.compile(request, options);
+          },
+          dispose: () => undefined,
+        }),
+      });
+      const list = { ...fixture.list, payment: { ...fixture.list.payment, kind } };
+      const wallets = createWallets({
+        confirm: { ...fixture.confirm, getList: () => list },
+        sheets: fixture.sheets,
+        publishableKey: "pk_snd_123",
+        walletEnvironment: "test",
+      });
+      wallets.prepare(["google_pay"]);
+      await flush();
+      await sheetOf(wallets);
+      expect(compiled).toEqual([
+        { paymentMethod: "google_pay", category: "wallet", kind: "wallet", mandateType },
+      ]);
+    },
+  );
+
+  it("builds a sheet without compiling a form when there is no list", async () => {
+    const { confirm, sheets } = createConfirmFixture({
+      forms: () => ({
+        compile: () => Promise.reject(new Error("must not compile")),
+        dispose: () => undefined,
+      }),
+    });
+    const wallets = createWallets({
+      confirm: { ...confirm, getList: () => undefined },
+      sheets,
+      publishableKey: "pk_snd_123",
+      walletEnvironment: "test",
+    });
+    wallets.prepare(["google_pay"]);
+    await flush();
+    expect(await sheetOf(wallets)).toMatchObject({ status: "ready" });
+  });
+
+  it("records on the issued sheet what the authorization will be held to", async () => {
+    const { wallets, sheets } = await ready();
+    const options: SheetOptions = {
+      ...OPTIONS,
+      collect: { email: true },
+      confirmation: "manual",
+    };
+    const result = await wallets.sheet("google_pay", options, OWNER);
+    if (result.status !== "ready") throw new Error("expected a sheet");
+    expect(sheets.find(result.sheet.id, OWNER)?.sheet).toMatchObject({
+      wallet: "google_pay",
+      connector: "stripe",
+      quote: { totalPrice: "65.40", currencyCode: "USD" },
+      charge: { minor: 6540, amount: 6540, shipping: 0, tax: 0, exponent: 2 },
+      confirmation: "manual",
+      collect: { email: true },
+      isValidationFailed: false,
+    });
   });
 });

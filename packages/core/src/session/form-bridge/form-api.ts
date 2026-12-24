@@ -104,6 +104,70 @@ interface MethodKey {
 
 const COUNTRY_CODE = /^[A-Za-z]{2}$/u;
 
+/** The list, the card type and the method one call compiles for. */
+interface FormTarget {
+  readonly list: PaymentMethodList;
+  readonly cardType: CardFunding | undefined;
+  readonly method: MethodKey;
+}
+
+// The target of a headless call on a method the list offers; a type or saved method it does not offer throws.
+function listedTarget(
+  list: PaymentMethodList,
+  request: FormApiRequest,
+  method: Method,
+): FormTarget {
+  const listed = list.paymentMethods.find((entry) => entry.type === request.paymentMethodType);
+  if (listed === undefined) {
+    throw new IntegrationError(
+      "unknown_payment_method",
+      `${method}(): the payment method type is not available for this session.`,
+    );
+  }
+  const savedId = request.savedPaymentMethodId;
+  if (savedId !== undefined && !list.savedPaymentMethods.some((saved) => saved.id === savedId)) {
+    throw new IntegrationError(
+      "unknown_payment_method",
+      `${method}(): the saved payment method is not available for this session.`,
+    );
+  }
+  // A saved card's type narrows the connectors asked; no other method has saved entries.
+  return {
+    list,
+    cardType:
+      savedId === undefined || listed.kind !== "card" ? undefined : list.savedFunding.get(savedId),
+    method: { category: listed.category, type: listed.type, kind: listed.kind },
+  };
+}
+
+// The override is a stand-in for a typed country: without a country input there is none to stand in for.
+async function compileWithCountry(
+  { forms, slot }: Pick<FormApiDependencies, "forms" | "slot">,
+  { list, cardType, method }: FormTarget,
+  billingCountry: string | undefined,
+): Promise<{ compiled: CompiledForm; isOverrideIgnored: boolean }> {
+  const compile = (country: string | undefined): Promise<CompiledForm> =>
+    forms.compile(
+      {
+        paymentMethod: method.type,
+        category: method.category,
+        kind: method.kind,
+        mandateType: mandateOf(list),
+        billingCountry: country === undefined ? undefined : markSensitive(country),
+      },
+      { cardType, forSchema: true },
+    );
+  const compiled = await compile(billingCountry);
+  if (
+    billingCountry !== undefined &&
+    slot.state().status === "ready" &&
+    !compiled.schema.fields.some((field) => field.id === COUNTRY_FIELD)
+  ) {
+    return { compiled: await compile(undefined), isOverrideIgnored: true };
+  }
+  return { compiled, isOverrideIgnored: false };
+}
+
 export function createFormApi(dependencies: FormApiDependencies): FormApi {
   const { forms, slot, getList, state, logger } = dependencies;
 
@@ -115,40 +179,12 @@ export function createFormApi(dependencies: FormApiDependencies): FormApi {
   // An ended session has nothing to fill: its prefill is cleared, so a compile would show hidden fields as empty.
   const hasEnded = (): boolean => state() === "expired" || state() === "completed";
 
-  // The list and card type to compile for, or undefined when the answer is an empty form.
-  const target = (
-    request: FormApiRequest,
-    method: Method,
-  ):
-    | { list: PaymentMethodList; cardType: CardFunding | undefined; method: MethodKey }
-    | undefined => {
+  // What to compile for, or undefined when the answer is an empty form.
+  const target = (request: FormApiRequest, method: Method): FormTarget | undefined => {
     assertAlive(method);
     if (hasEnded()) return undefined;
     const list = getList();
-    if (list === undefined) return undefined;
-    const listed = list.paymentMethods.find((entry) => entry.type === request.paymentMethodType);
-    if (listed === undefined) {
-      throw new IntegrationError(
-        "unknown_payment_method",
-        `${method}(): the payment method type is not available for this session.`,
-      );
-    }
-    const savedId = request.savedPaymentMethodId;
-    if (savedId !== undefined && !list.savedPaymentMethods.some((saved) => saved.id === savedId)) {
-      throw new IntegrationError(
-        "unknown_payment_method",
-        `${method}(): the saved payment method is not available for this session.`,
-      );
-    }
-    // A saved card's type narrows the connectors asked; no other method has saved entries.
-    return {
-      list,
-      cardType:
-        savedId === undefined || listed.kind !== "card"
-          ? undefined
-          : list.savedFunding.get(savedId),
-      method: { category: listed.category, type: listed.type, kind: listed.kind },
-    };
+    return list === undefined ? undefined : listedTarget(list, request, method);
   };
 
   const log = (attributes: {
@@ -165,34 +201,6 @@ export function createFormApi(dependencies: FormApiDependencies): FormApi {
       is_complete: attributes.isComplete,
       is_country_override_ignored: attributes.isCountryOverrideIgnored,
     });
-  };
-
-  // The override is a stand-in for a typed country: without a country input there is none to stand in for.
-  const compileWithCountry = async (
-    found: { list: PaymentMethodList; cardType: CardFunding | undefined },
-    billingCountry: string | undefined,
-    method: MethodKey,
-  ): Promise<{ compiled: CompiledForm; isOverrideIgnored: boolean }> => {
-    const compile = (country: string | undefined): Promise<CompiledForm> =>
-      forms.compile(
-        {
-          paymentMethod: method.type,
-          category: method.category,
-          kind: method.kind,
-          mandateType: mandateOf(found.list),
-          billingCountry: country === undefined ? undefined : markSensitive(country),
-        },
-        { cardType: found.cardType, forSchema: true },
-      );
-    const compiled = await compile(billingCountry);
-    if (
-      billingCountry !== undefined &&
-      slot.state().status === "ready" &&
-      !compiled.schema.fields.some((field) => field.id === COUNTRY_FIELD)
-    ) {
-      return { compiled: await compile(undefined), isOverrideIgnored: true };
-    }
-    return { compiled, isOverrideIgnored: false };
   };
 
   return {
@@ -217,9 +225,9 @@ export function createFormApi(dependencies: FormApiDependencies): FormApi {
         const method: MethodKey = { ...key, kind: listed.kind };
         const override = country !== undefined && COUNTRY_CODE.test(country) ? country : undefined;
         const { compiled, isOverrideIgnored } = await compileWithCountry(
-          { list, cardType: undefined },
+          dependencies,
+          { list, cardType: undefined, method },
           override,
-          method,
         );
         isIgnored = isOverrideIgnored;
         assertAlive("formProjection");
@@ -262,9 +270,9 @@ export function createFormApi(dependencies: FormApiDependencies): FormApi {
       let isIgnored = false;
       if (found !== undefined) {
         const { compiled, isOverrideIgnored } = await compileWithCountry(
+          dependencies,
           found,
           billingCountry,
-          found.method,
         );
         isIgnored = isOverrideIgnored;
         assertAlive("fetchFormSchema");

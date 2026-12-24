@@ -1,7 +1,9 @@
 // Tests for createSessionEngine's load and error paths.
 import { describe, expect, it, vi } from "vitest";
 
+import { SensitiveIntentPrefill } from "../../api/readers/intent-prefill.js";
 import { SDK_CONFIG_BODY } from "../../api/readers/sdk-config.fixtures.js";
+import { sdkAuthorization } from "../../api/readers/v2/session.fixtures.js";
 import { IntegrationError } from "../../errors/integration-error.js";
 import { markSensitive } from "../../lib/brand.js";
 import { ok } from "../../lib/result.js";
@@ -491,5 +493,163 @@ describe("createSessionEngine", () => {
       expect(navigated).toEqual([]);
       result.value.destroy();
     });
+  });
+});
+
+describe("what the engine hands on to its parts", () => {
+  const card = markSensitive<CardParts>({
+    cardNumber: "4242424242424242", // gitleaks:allow
+    cardExpiry: { month: "12", year: "30" },
+    cardCvc: "123",
+  });
+  const secureInput = { collect: () => Promise.resolve(ok(card)) };
+  const list = listBody({ return_url: "https://merchant.test/return" });
+  const redirected = (url: string, over: object = {}) => ({
+    payment_id: "pay_123",
+    status: "requires_customer_action",
+    amount: 1000,
+    currency: "USD",
+    next_action: { type: "redirect_to_url", redirect_to_url: url },
+    ...over,
+  });
+  const loaded = async (...args: Parameters<typeof engineConfig>) => {
+    const { config } = engineConfig(...args);
+    const result = await createSessionEngine(config);
+    if (!result.ok) throw new Error("expected the engine to load");
+    return result.value;
+  };
+
+  it("checks an SDK authorization against its own publishable key", async () => {
+    const token = sdkAuthorization({
+      profile_id: "pro_1",
+      publishable_key: "pk_snd_own",
+      client_secret: "pay_123_secret_abc", // gitleaks:allow
+    });
+    const engine = await loaded(() => json(200, listBody()), {
+      publishableKey: "pk_snd_own",
+      credential: { sdkAuthorization: token },
+    });
+    expect(engine.snapshot.getState().state).toBe("ready");
+    engine.destroy();
+  });
+
+  it("names the credential's payment in the snapshot of a session that was already expired", async () => {
+    const engine = await loaded(() => json(400, { error: { code: "IR_08" } }), {
+      credential: { clientSecret: "pay_999_secret_abc" }, // gitleaks:allow
+    });
+    expect(engine.snapshot.getState()).toEqual({
+      id: "pay_999",
+      state: "expired",
+      payment: { id: "pay_999", status: "expired", amount: 0, kind: "payment" },
+      paymentMethods: [],
+      savedPaymentMethods: [],
+    });
+    engine.destroy();
+  });
+
+  it("logs how long the load took", async () => {
+    const logs: unknown[][] = [];
+    const time = { now: 1_000 };
+    const engine = await loaded(
+      () => {
+        time.now += 250;
+        return json(200, listBody());
+      },
+      {
+        logger: { ...noopLogger, log: (...args: unknown[]) => void logs.push(args) },
+        ports: {
+          ...engineConfig(() => json(200, listBody())).config.ports,
+          http: {
+            send: (request) => {
+              if (!isSdkConfigRequest(request)) time.now += 250;
+              return Promise.resolve(
+                json(200, isSdkConfigRequest(request) ? SDK_CONFIG_BODY : listBody()),
+              );
+            },
+          },
+          clock: { now: () => time.now, setTimeout: () => 0, clearTimeout: () => undefined },
+        },
+      },
+    );
+    expect(logs.find(([name]) => name === "session.ready")?.[1]).toMatchObject({
+      duration_ms: 250,
+    });
+    engine.destroy();
+  });
+
+  it("drops the intent's prefill at once for a payment that already ended", async () => {
+    const clear = vi.spyOn(SensitiveIntentPrefill.prototype, "clear");
+    const engine = await loaded(() => json(200, listBody({ status: "succeeded" })));
+    expect(engine.snapshot.getState().state).toBe("completed");
+    expect(clear).toHaveBeenCalled();
+    clear.mockRestore();
+    engine.destroy();
+  });
+
+  it("drops the intent's prefill when a refresh finds the session expired", async () => {
+    let isExpired = false;
+    const engine = await loaded(() =>
+      isExpired ? json(400, { error: { code: "IR_08" } }) : json(200, listBody()),
+    );
+    const clear = vi.spyOn(SensitiveIntentPrefill.prototype, "clear");
+    isExpired = true;
+    await engine.refresh();
+    expect(engine.snapshot.getState().state).toBe("expired");
+    expect(clear).toHaveBeenCalled();
+    clear.mockRestore();
+    engine.destroy();
+  });
+
+  it("shows a frame redirect on the presenter, trusting messages from the API's origin only", async () => {
+    const views: unknown[] = [];
+    const framed = redirected("https://psp.test/pay", { is_iframe_redirection_enabled: true });
+    const respond = (request: HttpRequest): HttpResponse =>
+      json(200, request.method === "GET" ? list : framed);
+    const engine = await loaded(respond, {
+      secureInput,
+      ports: {
+        ...engineConfig(respond).config.ports,
+        presenter: {
+          present: (view) => {
+            views.push(view);
+            return new Promise(() => undefined);
+          },
+        },
+      },
+    });
+    const pending = engine.confirm();
+    await vi.waitFor(() => {
+      expect(views).toEqual([
+        {
+          type: "redirect",
+          url: "https://psp.test/pay",
+          target: "frame",
+          messageOrigins: ["https://api.example.test"],
+        },
+      ]);
+    });
+    engine.destroy();
+    await expect(pending).resolves.toMatchObject({
+      error: { code: "authentication_cancelled" },
+    });
+  });
+
+  it("navigates to http://localhost only when the config allows local http", async () => {
+    const navigated: string[] = [];
+    const host: NextActionHost = {
+      ...idleHost,
+      navigate: (url) => {
+        navigated.push(url);
+        return Promise.resolve({ accepted: false });
+      },
+    };
+    const respond = (request: HttpRequest): HttpResponse =>
+      json(200, request.method === "GET" ? list : redirected("http://localhost:3000/pay"));
+    for (const canUseLocalHttp of [false, true]) {
+      const engine = await loaded(respond, { secureInput, canUseLocalHttp }, host);
+      await engine.confirm();
+      engine.destroy();
+    }
+    expect(navigated).toEqual(["http://localhost:3000/pay"]);
   });
 });

@@ -93,6 +93,12 @@ function compile(
 }
 const ids = (c: ReturnType<typeof compile>) => c.schema.fields.map((f) => f.id);
 
+// What a shopper would type into a field that has no options.
+function textFor({ kind, id }: { readonly kind: string; readonly id: string }): string {
+  if (kind === "email") return "a@b.co";
+  return id.endsWith("zip") ? "94105" : "Value";
+}
+
 describe("golden schemas (recorded config)", () => {
   it("stripe only asks for the two name fields", () => {
     const form = compile(only("stripe"), "US");
@@ -145,11 +151,7 @@ describe("golden schemas (recorded config)", () => {
   it("writes a complete cybersource body from typed values", () => {
     const form = compile(only("cybersource"), "US");
     const typed: Record<string, string> = {};
-    for (const f of form.schema.fields) {
-      typed[f.id] =
-        f.options?.[0]?.value ??
-        (f.kind === "email" ? "a@b.co" : f.id.endsWith("zip") ? "94105" : "Value");
-    }
+    for (const f of form.schema.fields) typed[f.id] = f.options?.[0]?.value ?? textFor(f);
     const filled = compile(only("cybersource"), "US", {}, typed);
     expect(filled.missing).toEqual([]);
     const writes = toFormWrites(filled, sensitiveRecord(typed)).writes;

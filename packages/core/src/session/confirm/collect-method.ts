@@ -64,9 +64,17 @@ export function collectWalletMethod(
 
 export async function collectSavedCard(
   flowId: string,
-  saved: SavedPaymentMethod,
-  cvcRef: SecureFieldRef | undefined,
-  list: PaymentMethodList | undefined,
+  {
+    saved,
+    cvcRef,
+    list,
+  }: {
+    readonly saved: SavedPaymentMethod;
+    // The security code element of a card that needs one.
+    readonly cvcRef: SecureFieldRef | undefined;
+    // Says the card's funding type.
+    readonly list: PaymentMethodList | undefined;
+  },
   { secureInput, messages }: CollectContext,
 ): Promise<Result<ConfirmMethodInput>> {
   const paymentMethodType = list?.savedFunding.get(saved.id);

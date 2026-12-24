@@ -1,5 +1,5 @@
 // Tests for the engine's saved methods snapshot and refresh(): list updates, failures, expiry and overlap rules.
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import type { ClockPort } from "../../ports/clock.js";
 import type { HttpRequest, HttpResponse } from "../../ports/http.js";
@@ -9,6 +9,7 @@ import {
   type SessionEngine,
   type SessionEngineConfig,
 } from "./create-session-engine.js";
+import { SensitiveIntentPrefill } from "../../api/readers/intent-prefill.js";
 import { markSensitive } from "../../lib/brand.js";
 import { ok } from "../../lib/result.js";
 import type { CardParts } from "../../ports/secure-input.js";
@@ -444,6 +445,39 @@ describe("refresh", () => {
       expect(await caught).toMatchObject({ code: "session_destroyed" });
     });
 
+    it("never reports success for a list that destroy() overtook, whichever turn it lands in", async () => {
+      const clear = vi.spyOn(SensitiveIntentPrefill.prototype, "clear");
+      const dropped: number[] = [];
+      for (let turns = 0; turns < 30; turns += 1) {
+        let release: (response: HttpResponse) => void = () => undefined;
+        const pending = new Promise<HttpResponse>((resolve) => {
+          release = resolve;
+        });
+        const { engine } = await start((request, index) =>
+          index === 0 ? json(200, listBody([])) : pending,
+        );
+        const refreshing = engine.refresh().then(
+          (value) => ({ value }),
+          (error: unknown) => ({ error }),
+        );
+        release(json(200, listBody([], { amount: 2500 })));
+        for (let turn = 0; turn < turns; turn += 1) await Promise.resolve();
+        clear.mockClear();
+        engine.destroy();
+        const isAdopted = engine.snapshot.getState().payment.amount === 2500;
+        const settled = await refreshing;
+        if (isAdopted) {
+          expect(settled).toEqual({ value: {} });
+        } else {
+          expect(settled).toMatchObject({ error: { code: "session_destroyed" } });
+          dropped.push(clear.mock.calls.length);
+        }
+      }
+      // A list that was read but not adopted has its prefill dropped beside the old one's.
+      expect(Math.max(...dropped)).toBe(2);
+      clear.mockRestore();
+    });
+
     it("still rejects a refresh called after destroy", async () => {
       const { engine } = await start(sequence(listBody([])));
       engine.destroy();
@@ -481,6 +515,18 @@ describe("refresh", () => {
       json(200, { payment_id: "pay_123", status: "succeeded", amount: 1000, currency: "USD" }),
     );
     await confirming;
+    engine.destroy();
+  });
+
+  it("lets go of the caller's signal once it ended", async () => {
+    const { engine } = await start(sequence(listBody([])));
+    const caller = new AbortController();
+    const added = vi.spyOn(caller.signal, "addEventListener");
+    const removed = vi.spyOn(caller.signal, "removeEventListener");
+    await engine.refresh({ signal: caller.signal });
+    expect(removed.mock.calls.map(([type, listener]) => [type, listener])).toEqual(
+      added.mock.calls.map(([type, listener]) => [type, listener]),
+    );
     engine.destroy();
   });
 

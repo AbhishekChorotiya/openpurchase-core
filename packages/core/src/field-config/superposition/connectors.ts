@@ -41,10 +41,8 @@ export function selectCardPairs(
       const isByNetwork = type.payment_method_criteria === "card_network";
       for (const rule of type.criteria_rules) {
         if (isByNetwork && !allowed.has(rule.criteria_value.toLowerCase())) continue;
-        for (const name of rule.eligible_connectors) {
-          const connector = name.trim().toLowerCase();
-          if (connector)
-            pairs.set(`${wire}\u0000${connector}`, { paymentMethodType: wire, connector });
+        for (const connector of connectorsOf(rule)) {
+          pairs.set(`${wire}\u0000${connector}`, { paymentMethodType: wire, connector });
         }
       }
     }
@@ -73,14 +71,20 @@ export function selectMethodPairs(
       if (type.payment_method_type !== request.paymentMethod) continue;
       for (const rule of type.criteria_rules) {
         if (!isRuleChosen(type.payment_method_criteria, rule.criteria_value, request)) continue;
-        for (const name of rule.eligible_connectors) {
-          const connector = name.trim().toLowerCase();
-          if (connector) pairs.set(connector, { paymentMethodType, connector });
+        for (const connector of connectorsOf(rule)) {
+          pairs.set(connector, { paymentMethodType, connector });
         }
       }
     }
   }
   return sortPairs(pairs);
+}
+
+/** A rule's connector names as the pairs carry them: trimmed and lowercased, blank ones left out. */
+function connectorsOf(rule: EligibilityType["criteria_rules"][number]): readonly string[] {
+  return rule.eligible_connectors
+    .map((name) => name.trim().toLowerCase())
+    .filter((connector) => connector !== "");
 }
 
 function isRuleChosen(
@@ -105,5 +109,6 @@ function sortPairs(pairs: ReadonlyMap<string, ConnectorPair>): readonly Connecto
 
 /** UTF-16 code-unit order: locale independent, so pair order never varies by device. */
 function compareUnits(a: string, b: string): number {
-  return a < b ? -1 : a > b ? 1 : 0;
+  if (a === b) return 0;
+  return a < b ? -1 : 1;
 }

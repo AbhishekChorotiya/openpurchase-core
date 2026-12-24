@@ -216,85 +216,152 @@ describe("buildConfirmRequest", () => {
   });
 });
 
-type Case = [
-  name: string,
-  method: ConfirmMethodInput,
-  intent: ConfirmIntentInput,
-  consent: ConfirmRequestInput["saveConsent"],
-  hasAcceptance: boolean,
-  hasMandateData: boolean,
-];
+interface Case {
+  readonly method: ConfirmMethodInput;
+  readonly intent: ConfirmIntentInput;
+  readonly consent: ConfirmRequestInput["saveConsent"];
+  readonly hasAcceptance: boolean;
+  readonly hasMandateData: boolean;
+}
 
 const CONSENTED = { isChecked: true, saveSupport: "yes" } as const;
 const NOT_CONSENTED = { isChecked: false, saveSupport: "yes" } as const;
 
-const CASES: Case[] = [
-  ["new card, normal payment, no consent", NEW_CARD, PLAIN, NOT_CONSENTED, false, false],
-  ["new card, normal payment, consent", NEW_CARD, PLAIN, CONSENTED, true, false],
+const CASES: [name: string, row: Case][] = [
+  [
+    "new card, normal payment, no consent",
+    {
+      method: NEW_CARD,
+      intent: PLAIN,
+      consent: NOT_CONSENTED,
+      hasAcceptance: false,
+      hasMandateData: false,
+    },
+  ],
+  [
+    "new card, normal payment, consent",
+    {
+      method: NEW_CARD,
+      intent: PLAIN,
+      consent: CONSENTED,
+      hasAcceptance: true,
+      hasMandateData: false,
+    },
+  ],
   [
     "new card, consent but the method cannot be saved",
-    NEW_CARD,
-    PLAIN,
-    { isChecked: true, saveSupport: "no" },
-    false,
-    false,
+    {
+      method: NEW_CARD,
+      intent: PLAIN,
+      consent: { isChecked: true, saveSupport: "no" },
+      hasAcceptance: false,
+      hasMandateData: false,
+    },
   ],
-  ["new card, consent, guest", NEW_CARD, { ...PLAIN, isGuest: true }, CONSENTED, false, false],
-  ["saved card, normal payment, consent", SAVED_CARD, PLAIN, CONSENTED, false, false],
-  ["new card, setup mandate", NEW_CARD, { ...PLAIN, hasMandate: true }, NOT_CONSENTED, true, false],
-  ["new card, new mandate", NEW_CARD, { ...PLAIN, hasMandate: true }, NOT_CONSENTED, true, false],
+  [
+    "new card, consent, guest",
+    {
+      method: NEW_CARD,
+      intent: { ...PLAIN, isGuest: true },
+      consent: CONSENTED,
+      hasAcceptance: false,
+      hasMandateData: false,
+    },
+  ],
+  [
+    "saved card, normal payment, consent",
+    {
+      method: SAVED_CARD,
+      intent: PLAIN,
+      consent: CONSENTED,
+      hasAcceptance: false,
+      hasMandateData: false,
+    },
+  ],
+  [
+    "new card, setup mandate",
+    {
+      method: NEW_CARD,
+      intent: { ...PLAIN, hasMandate: true },
+      consent: NOT_CONSENTED,
+      hasAcceptance: true,
+      hasMandateData: false,
+    },
+  ],
+  [
+    "new card, new mandate",
+    {
+      method: NEW_CARD,
+      intent: { ...PLAIN, hasMandate: true },
+      consent: NOT_CONSENTED,
+      hasAcceptance: true,
+      hasMandateData: false,
+    },
+  ],
   [
     "new card, mandate terms on the payment",
-    NEW_CARD,
-    { ...PLAIN, hasMandate: true, hasMandatePayment: true },
-    NOT_CONSENTED,
-    true,
-    true,
+    {
+      method: NEW_CARD,
+      intent: { ...PLAIN, hasMandate: true, hasMandatePayment: true },
+      consent: NOT_CONSENTED,
+      hasAcceptance: true,
+      hasMandateData: true,
+    },
   ],
   [
     "saved card, setup mandate",
-    SAVED_CARD,
-    { ...PLAIN, hasMandate: true },
-    NOT_CONSENTED,
-    true,
-    false,
+    {
+      method: SAVED_CARD,
+      intent: { ...PLAIN, hasMandate: true },
+      consent: NOT_CONSENTED,
+      hasAcceptance: true,
+      hasMandateData: false,
+    },
   ],
   [
     "saved card, mandate terms on the payment",
-    SAVED_CARD,
-    { ...PLAIN, hasMandate: true, hasMandatePayment: true },
-    NOT_CONSENTED,
-    true,
-    true,
+    {
+      method: SAVED_CARD,
+      intent: { ...PLAIN, hasMandate: true, hasMandatePayment: true },
+      consent: NOT_CONSENTED,
+      hasAcceptance: true,
+      hasMandateData: true,
+    },
   ],
   [
     "guest, setup mandate",
-    NEW_CARD,
-    { ...PLAIN, hasMandate: true, isGuest: true },
-    NOT_CONSENTED,
-    true,
-    false,
+    {
+      method: NEW_CARD,
+      intent: { ...PLAIN, hasMandate: true, isGuest: true },
+      consent: NOT_CONSENTED,
+      hasAcceptance: true,
+      hasMandateData: false,
+    },
   ],
   [
     "new card, recurring mandate, no consent",
-    NEW_CARD,
-    { ...PLAIN, hasMandate: false },
-    NOT_CONSENTED,
-    false,
-    false,
+    {
+      method: NEW_CARD,
+      intent: { ...PLAIN, hasMandate: false },
+      consent: NOT_CONSENTED,
+      hasAcceptance: false,
+      hasMandateData: false,
+    },
   ],
   [
     "saved card, recurring mandate, consent",
-    SAVED_CARD,
-    { ...PLAIN, hasMandate: false },
-    CONSENTED,
-    false,
-    false,
+    {
+      method: SAVED_CARD,
+      intent: { ...PLAIN, hasMandate: false },
+      consent: CONSENTED,
+      hasAcceptance: false,
+      hasMandateData: false,
+    },
   ],
 ];
 
 describe("customer_acceptance and mandate_data", () => {
-  it.each(CASES)("%s", (name, method, intent, consent, hasAcceptance, hasMandateData) => {
+  it.each(CASES)("%s", (name, { method, intent, consent, hasAcceptance, hasMandateData }) => {
     const body = build({ method, intent, saveConsent: consent });
 
     // Only the allowlisted top-level keys, whatever the variant.
@@ -637,7 +704,7 @@ describe("mergeKeys", () => {
 describe("the key allowlist", () => {
   it("holds for every method and intent combination", () => {
     for (const method of [NEW_CARD, SAVED_CARD, ...METHODS]) {
-      for (const [, , intent] of CASES) {
+      for (const [, { intent }] of CASES) {
         const keys = Object.keys(build({ method, intent, saveConsent: CONSENTED }));
         expect(keys.filter((key) => !ALLOWED_KEYS.includes(key))).toEqual([]);
       }

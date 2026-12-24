@@ -25,6 +25,8 @@ import {
   failedLoadToError,
   listenerErrorReporter,
   publicState,
+  refreshDestroyedError,
+  refreshSignal,
 } from "./engine-common.js";
 import { FLOW_DEADLINE_MS } from "../confirm/run-flow.js";
 import {
@@ -221,20 +223,10 @@ export async function createTokenizationEngine(
       const refusal = actor.startRefusal();
       if (refusal !== undefined) return { error: refusedStart("refresh()", refusal) };
       actor.send({ type: "refresh.start" });
-      // Ends with the caller's signal or with destroy(), and takes the request with it.
-      const request = new AbortController();
-      const handleCallerAbort = (): void => {
-        request.abort(options.signal?.reason);
-      };
-      const handleDestroy = (): void => {
-        request.abort(destroyedError());
-      };
-      if (options.signal?.aborted) handleCallerAbort();
-      else options.signal?.addEventListener("abort", handleCallerAbort, { once: true });
-      lifetime.signal.addEventListener("abort", handleDestroy, { once: true });
+      const request = refreshSignal(options.signal, lifetime.signal);
       try {
         const again = await abortable(readSession(request.signal), request.signal);
-        if (lifetime.signal.aborted) throw destroyedError();
+        if (lifetime.signal.aborted) throw refreshDestroyedError();
         // The expiry timer can end the session while it is read.
         if (actor.current().state === "expired") {
           return { error: toOpError("session_expired", messages) };
@@ -247,8 +239,7 @@ export async function createTokenizationEngine(
         if (error.code === "session_expired") actor.send({ type: "flow.expired" });
         return { error };
       } finally {
-        options.signal?.removeEventListener("abort", handleCallerAbort);
-        lifetime.signal.removeEventListener("abort", handleDestroy);
+        request.release();
         // A failed or aborted refresh leaves the session as it was.
         if (actor.current().state === "refreshing") actor.send({ type: "refresh.end" });
       }
@@ -259,9 +250,6 @@ export async function createTokenizationEngine(
     },
   });
 }
-
-const destroyedError = (): IntegrationError =>
-  new IntegrationError("session_destroyed", "refresh(): the session was destroyed.");
 
 // SECURITY: the token and the card summary leave only here, in the reply of the call that made them.
 function toResult(reading: TokenizeReading): TokenizeResult {

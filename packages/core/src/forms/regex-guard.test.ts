@@ -71,6 +71,102 @@ describe("isSafeRegex", () => {
   });
 });
 
+// One row per thing the scan can read. Every pattern here is one JavaScript compiles (with or without `u`), so a refusal
+// is the guard's own answer and not a syntax error.
+const compiles = (pattern: string): boolean =>
+  ["u", ""].some((flags) => {
+    try {
+      return new RegExp(pattern, flags) instanceof RegExp;
+    } catch {
+      return false;
+    }
+  });
+
+describe("isSafeRegex, token by token", () => {
+  it.each([
+    ["plain characters", "abc"],
+    ["a lone brace is a character", "^{$"],
+    ["a brace that never closes is a character, so the group is not quantified", "^(x+){2$"],
+    ["a brace without a lower bound is a character", "^a{,3}$"],
+    ["a counted quantifier has an end, so two in a row are fine", "^\\d{1,3}\\d{1,3}$"],
+    ["a lazy quantifier", "^(a)*?$"],
+    ["a lazy quantified group of one atom", "^(a)+?$"],
+    ["two runs over different characters", "^a+b+$"],
+    ["two runs with a mandatory group between them", "^a+(-)a+$"],
+    ["two runs in different alternatives", "^a+|a+$"],
+    ["two runs with an anchor between them", "a+$a+"],
+    ["an empty class", "^[]$"],
+    ["a class with an escaped bracket", "^[\\]a]+$"],
+    ["a character class of everything", "^[^]+$"],
+    ["a hex and a unicode escape over different characters", "^\\x41+\\u0042+$"],
+    ["a braced property escape", "^\\p{L}+\\d+$"],
+    ["a named group", "^(?<word>[a-z]+)$"],
+    ["a delimiter before the class", "^(-[a-z]+)*$"],
+    ["a delimiter after the class", "^([a-z]+-)+$"],
+  ])("accepts %s: %s", (kind, pattern) => {
+    expect(compiles(pattern), kind).toBe(true);
+    expect(isSafeRegex(pattern), kind).toBe(true);
+  });
+
+  it.each([
+    // The catastrophic shapes: a repetition that can split the same text in more than one way.
+    ["a plus inside a plus", "^(a+)+$"],
+    ["a star inside a star", "^(a*)*$"],
+    ["a dot star inside a star", "^(.*)*$"],
+    ["a plus inside a non-capturing group", "^(?:a+)+$"],
+    ["a plus inside a named group", "^(?<n>a+)+$"],
+    ["a quantified class inside a plus", "^([a-z]+)+$"],
+    ["an open counted quantifier inside a plus", "^(a{1,})+$"],
+    ["a quantified group one group further in", "^((a+))+$"],
+    ["a quantified inner group under an outer plus", "^((x)*)*$"],
+    ["a quantified atom before an optional delimiter", "^(\\d+-?)+$"],
+    ["overlapping alternatives under a star", "^(a|a)*$"],
+    ["an alternative that is a prefix of another under a plus", "^(a|b|ab)+$"],
+    ["an empty alternative beside the delimiter shape", "^(-[a-z]|)+$"],
+
+    // Two unbounded runs over the same characters, however the second one ends.
+    ["two runs, then the end of the pattern", "a+a+"],
+    ["two runs, then a plain character", "^a+a+b"],
+    ["two runs, then an escape", "^a+a+\\d"],
+    ["two runs, then a class", "^a+a+[b]"],
+    ["two runs, then a group", "^a+a+(x)"],
+    ["two runs, then an alternative", "^a+a+|b"],
+    ["two runs that end a group", "^(a+a+)$"],
+    ["two open counted runs", "^a{1,}a{1,}$"],
+    ["two open counted runs of digits", "^\\d{2,}\\d+$"],
+    ["two lazy runs", "^a+?a+$"],
+    ["a run of a non-ASCII character and a dot", "^é+.+$"],
+
+    // Group bodies that look like the delimiter shape and are not.
+    ["a delimiter that is not ASCII", "^(é[a-z]+)+$"],
+    ["a delimiter that is a character type", "^(\\d[a-z]+)+$"],
+    ["a delimiter that is a bare brace", "^([a-z]+})+$"],
+    ["a delimiter beside a quantified literal and no class", "^(-a+)+$"],
+    ["a delimiter body with an anchor", "^(-$[a-z]+)*$"],
+    ["a delimiter body with a nested group", "^(-(x)[a-z]+)*$"],
+
+    // Escapes, classes and groups the scan must read to their end.
+    ["a numbered backreference past the groups", "^\\9$"],
+    ["a property escape that never closes", "^\\p{$"],
+    ["a run of non-letters before digits", "^\\P{L}+\\d+$"],
+    ["a run of letters before a letter run", "^\\p{L}+a+$"],
+    ["a braced unicode escape over the same character", "^\\u{41}+A+$"],
+    ["a group after an empty class", "[](a+)+]"],
+    ["a group hidden in a braced escape and never closed", "^(\\p{)}$"],
+    ["a group closed outside the braced escape that opened it", "\\p{(})(\\p{)}"],
+    ["inline flags", "^(?i:a)$"],
+  ])("refuses %s: %s", (kind, pattern) => {
+    // Inline flags are not in every JavaScript the tests run on; every other row compiles.
+    if (kind !== "inline flags") expect(compiles(pattern), kind).toBe(true);
+    expect(isSafeRegex(pattern), kind).toBe(false);
+  });
+
+  it("takes a pattern of 512 characters and not one more", () => {
+    expect(isSafeRegex("a".repeat(512))).toBe(true);
+    expect(isSafeRegex("a".repeat(513))).toBe(false);
+  });
+});
+
 describe("compileSafeRegex", () => {
   it("compiles with the unicode flag when valid", () => {
     expect(compileSafeRegex("^\\d+$")?.flags).toBe("u");

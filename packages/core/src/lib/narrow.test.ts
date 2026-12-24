@@ -6,16 +6,20 @@ import { assertKeys, isOneOf, isRecord, ownProperty, recordFromKeys, typedKeys }
 describe("isOneOf", () => {
   const list = ["a", "b"] as const;
 
+  // Any text, as at a boundary: a literal would already have the type the guard proves.
+  const isListed = (value: string): boolean => isOneOf(list, value);
+
   it("accepts a listed value and rejects any other", () => {
-    expect(isOneOf(list, "a")).toBe(true);
-    expect(isOneOf(list, "c")).toBe(false);
-    expect(isOneOf(list, "toString")).toBe(false);
+    expect(isListed("a")).toBe(true);
+    expect(isListed("c")).toBe(false);
+    expect(isListed("toString")).toBe(false);
   });
 });
 
 describe("isRecord", () => {
   it("accepts objects, not arrays, null or primitives", () => {
-    expect(isRecord({})).toBe(true);
+    const emptyObject: unknown = {};
+    expect(isRecord(emptyObject)).toBe(true);
     expect(isRecord([])).toBe(false);
     expect(isRecord(null)).toBe(false);
     expect(isRecord("text")).toBe(false);
@@ -57,8 +61,10 @@ describe("recordFromKeys", () => {
 
 describe("assertKeys", () => {
   it("passes a complete record", () => {
+    // A key beside the listed one, so the record's type is narrower than the one the assertion proves.
+    const record = { a: 1, other: 2 };
     expect(() => {
-      assertKeys({ a: 1 }, ["a"]);
+      assertKeys(record, ["a"]);
     }).not.toThrow();
   });
 });

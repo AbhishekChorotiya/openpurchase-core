@@ -82,6 +82,11 @@ export const RATCHET = {
   eqeqeq: "export const a = (b) => b == 1;",
   "no-param-reassign": "export function a(b) { b = 1; return b; }",
   "max-nested-callbacks": "a(() => a(() => a(() => a(() => a(() => a(() => 1))))));",
+  // Twenty branches are one path more than twenty.
+  complexity: `export function a(b) { ${"if (b) b(); ".repeat(20)}}`,
+  "max-depth": "export function a(b) { if (b) { if (b) { if (b) { if (b) { if (b) b(); } } } } }",
+  "max-params": "export function a(b, c, d, e, f) { return [b, c, d, e, f]; }",
+  "no-nested-ternary": "export const a = (b, c) => (b ? 1 : c ? 2 : 3);",
   "unicorn/catch-error-name": "try { a(); } catch (e) { b(e); }",
   "unicorn/name-replacements": "export const ctx = 1;",
   "unicorn/consistent-compound-words": "export const payPalHost = 1;",
@@ -101,6 +106,8 @@ export const TYPED_RATCHET = {
     "export class A { private b = 1; c(): number { return this.b; } }",
   "@typescript-eslint/require-array-sort-compare":
     "export const a = (list: number[]) => list.sort();",
+  "@typescript-eslint/no-unnecessary-condition":
+    "declare function isText(value: unknown): value is string; export const a = (b: string) => isText(b);",
   "@typescript-eslint/switch-exhaustiveness-check":
     'export function a(b: "c" | "d"): void { switch (b) { case "c": break; } }',
 };

@@ -1,12 +1,13 @@
 // Tests for the payment-method session engine: load, the lifecycle, tokenize, the lost-answer rule, expiry, and that no
 // token or card detail leaves any way but the tokenize reply.
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import {
   PUBLISHABLE_KEY,
   SENSITIVE,
   SESSION_ID,
   SESSION_TOKEN,
+  sdkAuthorization,
   sessionBody,
   tokenWith,
   tokenizedBody,
@@ -537,3 +538,260 @@ function never(request: HttpRequest): Promise<HttpResponse> {
     });
   });
 }
+
+describe("what the engine hands on to its requests", () => {
+  // The first read loads the session; `later` answers every read after it.
+  const afterLoad = (later: Respond): Respond => {
+    let isLoaded = false;
+    return (request) => {
+      if (isLoaded) return later(request);
+      isLoaded = true;
+      return json(200, sessionBody());
+    };
+  };
+
+  it("checks the authorization against its own publishable key", async () => {
+    const { engine } = await open(answers, {
+      publishableKey: "pk_snd_own",
+      credential: {
+        sdkAuthorization: sdkAuthorization({
+          profile_id: "pro_1",
+          publishable_key: "pk_snd_own",
+          client_secret: "cs_v2_marker",
+          payment_method_session_id: SESSION_ID,
+        }),
+      },
+    });
+    expect(engine.snapshot.getState().state).toBe("ready");
+    engine.destroy();
+  });
+
+  it("sends acceptance for the exact consent value only", async () => {
+    const { engine, requests } = await open();
+    const result: unknown = Reflect.apply(engine.tokenize.bind(engine), undefined, [
+      { consent: "declined" },
+    ]);
+    await result;
+    expect(bodyOf(posts(requests)[0])).not.toHaveProperty("customer_acceptance");
+    engine.destroy();
+  });
+
+  it("asks nothing more after a definitive refusal of the card", async () => {
+    const { engine, requests } = await open((request) =>
+      request.method === "GET" ? json(200, sessionBody()) : json(400, { error: { code: "IR_06" } }),
+    );
+    await engine.tokenize();
+    expect(requests.map((request) => request.method)).toEqual(["GET", "POST"]);
+    engine.destroy();
+  });
+
+  it("reads once, without a retry, after a lost answer", async () => {
+    const { engine, requests } = await open(afterLoad(() => json(503, {})));
+    const pending = engine.tokenize();
+    await flush();
+    expect(requests.map((request) => request.method)).toEqual(["GET", "POST", "GET"]);
+    expect(await pending).toMatchObject({ error: { code: "payment_outcome_unknown" } });
+    engine.destroy();
+  });
+
+  it("ends the read after a lost answer when the session is destroyed", async () => {
+    let hasPosted = false;
+    const { engine, requests } = await open((request) => {
+      if (request.method === "POST") {
+        hasPosted = true;
+        return json(503, {});
+      }
+      return hasPosted ? never(request) : json(200, sessionBody());
+    });
+    const pending = engine.tokenize();
+    await flush();
+    expect(requests.map((request) => request.method)).toEqual(["GET", "POST", "GET"]);
+    engine.destroy();
+    expect(await pending).toMatchObject({ error: { code: "payment_outcome_unknown" } });
+  });
+
+  it("is unknown when the read shows the old token beside a new one", async () => {
+    let hasPosted = false;
+    const token = (data: string) => ({ payment_method_token: { type: "single_use", data } });
+    const { engine } = await open((request) => {
+      if (request.method === "POST") {
+        hasPosted = true;
+        return json(503, {});
+      }
+      return json(
+        200,
+        hasPosted
+          ? sessionBody({ associated_payment_methods: [token("token_old"), token("token_lost")] })
+          : sessionBody(),
+      );
+    });
+    expect(await engine.tokenize()).toMatchObject({ error: { code: "payment_outcome_unknown" } });
+    engine.destroy();
+  });
+
+  it("answers an ended session before it asks for a card element", async () => {
+    const { engine, clock } = await open(answers, { secureInput: undefined });
+    clock.advance(15 * 60_000);
+    expect(await engine.tokenize()).toMatchObject({ error: { code: "session_expired" } });
+    engine.destroy();
+  });
+
+  it("names the call that was refused as not ended", async () => {
+    const { engine } = await open((request) =>
+      request.method === "GET" ? json(200, sessionBody()) : never(request),
+    );
+    void engine.tokenize();
+    await expect(engine.tokenize()).rejects.toThrow("tokenize(): a tokenize() or a refresh()");
+    await expect(engine.refresh()).rejects.toThrow("refresh(): a tokenize() or a refresh()");
+    engine.destroy();
+  });
+
+  it("leaves no deadline armed after a tokenize", async () => {
+    const clock = fakeClock(NOW);
+    const armed = new Map<unknown, number>();
+    const { engine } = await open(answers, {
+      ports: {
+        ...configOf(answers).ports,
+        clock: {
+          now: () => clock.now(),
+          setTimeout: (callback, ms) => {
+            const handle = clock.setTimeout(callback, ms);
+            armed.set(handle, ms);
+            return handle;
+          },
+          clearTimeout: (handle) => {
+            armed.delete(handle);
+            clock.clearTimeout(handle);
+          },
+        },
+      },
+    });
+    await engine.tokenize();
+    expect([...armed.values()]).not.toContain(100_000);
+    engine.destroy();
+  });
+
+  it("tells subscribers nothing for a refresh, and logs the state changes a tokenize makes", async () => {
+    const { engine, logs } = await open();
+    const states: string[] = [];
+    engine.snapshot.subscribe((state) => states.push(state.state));
+    await engine.refresh();
+    expect(states).toEqual([]);
+    expect(logs).toEqual([]);
+    await engine.tokenize();
+    expect(logs.filter((log) => log.name === "session.state.changed")).toEqual([
+      {
+        name: "session.state.changed",
+        attributes: {
+          "openpurchase.session.from": "ready",
+          "openpurchase.session.to": "busy",
+        },
+      },
+      {
+        name: "session.state.changed",
+        attributes: {
+          "openpurchase.session.from": "busy",
+          "openpurchase.session.to": "completed",
+        },
+      },
+    ]);
+    engine.destroy();
+  });
+
+  it("adopts the expiry a refresh reads", async () => {
+    const { engine, clock } = await open(
+      afterLoad(() => json(200, sessionBody({ expires_at: "2026-12-20T11:00:00.000Z" }))),
+    );
+    await engine.refresh();
+    clock.advance(15 * 60_000);
+    expect(engine.snapshot.getState().state).toBe("ready");
+    clock.advance(45 * 60_000);
+    expect(engine.snapshot.getState().state).toBe("expired");
+    engine.destroy();
+  });
+
+  it("answers session_expired when the session expires while a refresh reads it", async () => {
+    const gate = deferred<HttpResponse>();
+    const { engine, clock } = await open(afterLoad(() => gate.promise));
+    const pending = engine.refresh();
+    clock.advance(15 * 60_000);
+    gate.resolve(json(200, sessionBody()));
+    expect(await pending).toMatchObject({ error: { code: "session_expired" } });
+    expect(engine.snapshot.getState().state).toBe("expired");
+    engine.destroy();
+  });
+
+  it("aborts the read of a refresh for a signal that is already aborted or aborts meanwhile", async () => {
+    for (const isEarly of [true, false]) {
+      const signals: (AbortSignal | undefined)[] = [];
+      const { engine } = await open(
+        afterLoad((request) => {
+          signals.push(request.signal);
+          return never(request);
+        }),
+      );
+      const caller = new AbortController();
+      const added = vi.spyOn(caller.signal, "addEventListener");
+      const removed = vi.spyOn(caller.signal, "removeEventListener");
+      if (isEarly) caller.abort(new Error("stop"));
+      const pending = engine.refresh({ signal: caller.signal });
+      if (!isEarly) caller.abort(new Error("stop"));
+      await expect(pending).rejects.toThrow("stop");
+      expect(signals.every((signal) => signal?.aborted !== false)).toBe(true);
+      expect(removed.mock.calls.length).toBeGreaterThanOrEqual(added.mock.calls.length);
+      engine.destroy();
+    }
+  });
+
+  it("rejects a refresh that destroy() ends, and aborts its read", async () => {
+    const signals: (AbortSignal | undefined)[] = [];
+    const { engine } = await open(
+      afterLoad((request) => {
+        signals.push(request.signal);
+        return never(request);
+      }),
+    );
+    const pending = engine.refresh();
+    engine.destroy();
+    await expect(pending).rejects.toMatchObject({ code: "session_destroyed" });
+    expect(signals[0]?.aborted).toBe(true);
+  });
+
+  it("never reports success for a read that destroy() overtook before it was adopted", async () => {
+    for (let turns = 0; turns < 30; turns += 1) {
+      const gate = deferred<HttpResponse>();
+      const clock = fakeClock(NOW);
+      const waits: number[] = [];
+      const { engine } = await open(
+        afterLoad(() => gate.promise),
+        {
+          ports: {
+            ...configOf(afterLoad(() => gate.promise)).ports,
+            clock: {
+              now: () => clock.now(),
+              setTimeout: (callback, ms) => {
+                waits.push(ms);
+                return clock.setTimeout(callback, ms);
+              },
+              clearTimeout: (handle) => {
+                clock.clearTimeout(handle);
+              },
+            },
+          },
+        },
+      );
+      const settled = engine.refresh().then(
+        (value) => ({ value }),
+        (error: unknown) => ({ error }),
+      );
+      gate.resolve(json(200, sessionBody({ expires_at: "2026-12-20T11:00:00.000Z" })));
+      for (let turn = 0; turn < turns; turn += 1) await Promise.resolve();
+      engine.destroy();
+      // Adopting the read arms the expiry it brought.
+      const isAdopted = waits.includes(60 * 60_000);
+      expect(await settled).toMatchObject(
+        isAdopted ? { value: {} } : { error: { code: "session_destroyed" } },
+      );
+    }
+  });
+});

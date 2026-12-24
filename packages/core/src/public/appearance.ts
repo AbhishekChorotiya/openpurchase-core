@@ -118,7 +118,11 @@ export interface Appearance {
    * @defaultValue 'above'
    */
   readonly labels?: "above" | "floating" | "hidden";
-  /** @defaultValue 'comfortable' */
+  /**
+   * How tightly the fields are spaced. `'compact'` makes the inputs shorter, for a narrow or dense page; your `tokens`
+   * win over it, and it has no effect with `theme: 'none'`.
+   * @defaultValue 'comfortable'
+   */
   readonly density?: "comfortable" | "compact";
 }
 

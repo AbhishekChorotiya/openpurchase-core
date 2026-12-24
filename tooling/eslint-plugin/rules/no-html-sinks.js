@@ -51,6 +51,42 @@ export const noHtmlSinks = createRule({
       }
     }
 
+    // A method call (`object` is what it is called on).
+    function checkMethodCall(node, name, object) {
+      if (name === "insertAdjacentHTML") {
+        context.report({ node, messageId: "insertAdjacentHtml" });
+      } else if (isHtmlParser(context, name, node.arguments)) {
+        context.report({ node, messageId: "htmlParser", data: { name } });
+      } else if (isSrcdocAttribute(context, name, node.arguments)) {
+        context.report({ node, messageId: "srcdoc" });
+      } else if (name === "set" && isBuiltin(context, object, "Reflect")) {
+        checkProperty(node, staticValue(context, node.arguments[1]));
+      } else if (name === "assign" && isBuiltin(context, object, "Object")) {
+        for (const source of node.arguments.slice(1)) {
+          for (const property of source.type === "ObjectExpression" ? source.properties : []) {
+            if (property.type !== "Property") continue;
+            checkProperty(property, propertyName(context, property));
+          }
+        }
+      } else if (DOCUMENT_WRITES.has(name) && isDocument(context, object)) {
+        context.report({ node, messageId: "documentWrite", data: { name } });
+      }
+    }
+
+    // A call of a global by its name, also through `window`.
+    function checkGlobalCall(node, name) {
+      if (name === "eval") {
+        context.report({ node, messageId: "eval" });
+      } else if (name === "Function") {
+        context.report({ node, messageId: "functionConstructor" });
+      } else if (STRING_TIMERS.has(name)) {
+        const first = node.arguments[0];
+        if (first && isStringLike(context, first)) {
+          context.report({ node: first, messageId: "stringTimer", data: { name } });
+        }
+      }
+    }
+
     return {
       AssignmentExpression(node) {
         if (node.left.type !== "MemberExpression") return;
@@ -59,35 +95,8 @@ export const noHtmlSinks = createRule({
       CallExpression(node) {
         const callee = unwrapGlobal(context, node.callee);
         if (callee === null) return;
-        const { name, object } = callee;
-
-        if (name === "insertAdjacentHTML" && object !== null) {
-          context.report({ node, messageId: "insertAdjacentHtml" });
-        } else if (object !== null && isHtmlParser(context, name, node.arguments)) {
-          context.report({ node, messageId: "htmlParser", data: { name } });
-        } else if (object !== null && isSrcdocAttribute(context, name, node.arguments)) {
-          context.report({ node, messageId: "srcdoc" });
-        } else if (object !== null && name === "set" && isBuiltin(context, object, "Reflect")) {
-          checkProperty(node, staticValue(context, node.arguments[1]));
-        } else if (object !== null && name === "assign" && isBuiltin(context, object, "Object")) {
-          for (const source of node.arguments.slice(1)) {
-            for (const property of source.type === "ObjectExpression" ? source.properties : []) {
-              if (property.type !== "Property") continue;
-              checkProperty(property, propertyName(context, property));
-            }
-          }
-        } else if (DOCUMENT_WRITES.has(name) && object !== null && isDocument(context, object)) {
-          context.report({ node, messageId: "documentWrite", data: { name } });
-        } else if (object === null && name === "eval") {
-          context.report({ node, messageId: "eval" });
-        } else if (object === null && name === "Function") {
-          context.report({ node, messageId: "functionConstructor" });
-        } else if (object === null && STRING_TIMERS.has(name)) {
-          const first = node.arguments[0];
-          if (first && isStringLike(context, first)) {
-            context.report({ node: first, messageId: "stringTimer", data: { name } });
-          }
-        }
+        if (callee.object === null) checkGlobalCall(node, callee.name);
+        else checkMethodCall(node, callee.name, callee.object);
       },
       NewExpression(node) {
         const callee = unwrapGlobal(context, node.callee);

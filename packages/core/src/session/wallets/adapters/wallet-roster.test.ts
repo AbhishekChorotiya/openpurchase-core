@@ -12,10 +12,6 @@ import type { WalletType } from "../../../public/elements.js";
 import { WALLET_ADAPTERS } from "./wallet-adapters.js";
 
 describe("the wallet roster", () => {
-  it("is the public wallet type", () => {
-    expectTypeOf<WalletType>().toEqualTypeOf<SessionTokenWallet>();
-  });
-
   it.each(SESSION_TOKEN_WALLETS)(
     "gives %s an adapter, a method row and a recorded E3 entry",
     (wallet) => {
@@ -25,7 +21,8 @@ describe("the wallet roster", () => {
     },
   );
 
-  it("has no adapter for a wallet outside it", () => {
+  it("is the public wallet type, with no adapter for a wallet outside it", () => {
+    expectTypeOf<WalletType>().toEqualTypeOf<SessionTokenWallet>();
     expect(Object.keys(WALLET_ADAPTERS).sort()).toEqual([...SESSION_TOKEN_WALLETS].sort());
   });
 });

@@ -1,9 +1,7 @@
 // Builds the session engine: gateway, session machine and confirm wiring.
 import type { ClientInfo } from "../../api/http/api-client.js";
 import { type CredentialInput, parseCredential } from "../../api/credential.js";
-import { toOpError } from "../../api/failures/map-api-failure.js";
 import type { OpError } from "../../errors/op-error.js";
-import { IntegrationError } from "../../errors/integration-error.js";
 import { err, ok, type Result } from "../../lib/result.js";
 import { originOf } from "../../lib/url-policy.js";
 import type { ClockPort } from "../../ports/clock.js";
@@ -21,13 +19,8 @@ import { createFormsEngine } from "../form-bridge/forms-engine.js";
 import { createE2FieldConfig } from "../form-bridge/field-config-source.js";
 import { createGateway, messagesEn as messages } from "../gateway/create-gateway.js";
 import type { SecureInputProvider } from "../../ports/secure-input.js";
-import { failureToOpError } from "../../api/failures/failure-outcome.js";
-import {
-  abortable,
-  failedLoadToError,
-  listenerErrorReporter,
-  publicState,
-} from "./engine-common.js";
+import { failedLoadToError, listenerErrorReporter, publicState } from "./engine-common.js";
+import { type RefreshDependencies, refreshSession } from "./refresh-session.js";
 import {
   PAYMENT_LIST_SUBJECT,
   type SessionActor,
@@ -187,71 +180,19 @@ export async function createSessionEngine(
     walletEnvironment: config.walletEnvironment ?? "test",
   });
 
+  const refreshDependencies: RefreshDependencies = {
+    gate,
+    actor,
+    gateway,
+    lifetime: lifetime.signal,
+    sdkConfig,
+    isSdkConfigSkipped,
+    wallets,
+  };
+
   return ok({
     snapshot: store.readable,
-    async refresh(options = {}) {
-      // The same call that checks starts the refresh.
-      const refusal = gate.begin("refresh");
-      switch (refusal) {
-        case "destroyed":
-          throw destroyedError();
-        case "busy":
-        case "refreshing":
-        case "sheet":
-          throw new IntegrationError(
-            "flow_in_progress",
-            "refresh(): a confirm, another refresh or a wallet sheet has not ended.",
-          );
-        case "expired":
-          return { error: toOpError("session_expired", messages) };
-        case "completed":
-          return { error: toOpError("session_completed", messages) };
-        case undefined:
-          break;
-      }
-      // Ends with the caller's signal or with destroy(), and takes the request with it.
-      const request = new AbortController();
-      const handleCallerAbort = (): void => {
-        request.abort(options.signal?.reason);
-      };
-      const handleDestroy = (): void => {
-        request.abort(destroyedError());
-      };
-      if (options.signal?.aborted) handleCallerAbort();
-      else options.signal?.addEventListener("abort", handleCallerAbort, { once: true });
-      lifetime.signal.addEventListener("abort", handleDestroy, { once: true });
-      try {
-        const loadedAgain = await abortable(
-          gateway.loadPaymentMethodList({ signal: request.signal }),
-          request.signal,
-        );
-        // The list can answer in the same tick as destroy(): it is never adopted.
-        if (lifetime.signal.aborted) {
-          if (loadedAgain.ok) loadedAgain.value.prefill.clear();
-          throw destroyedError();
-        }
-        // The expiry timer can end the session while the list loads.
-        if (actor.current().state === "expired")
-          return { error: toOpError("session_expired", messages) };
-        if (loadedAgain.ok) {
-          const previous = actor.current().list;
-          actor.send({ type: "list.refreshed", list: loadedAgain.value });
-          // The new list brings its own prefill; E2 is fetched again with it (doc 10).
-          if (previous !== undefined && previous !== loadedAgain.value) previous.prefill.clear();
-          if (!isSdkConfigSkipped) sdkConfig.start();
-          wallets.restart();
-          return {};
-        }
-        const error = failureToOpError(loadedAgain.error, messages);
-        if (error.code === "session_expired") actor.send({ type: "flow.expired" });
-        return { error };
-      } finally {
-        options.signal?.removeEventListener("abort", handleCallerAbort);
-        lifetime.signal.removeEventListener("abort", handleDestroy);
-        // A failed or aborted refresh leaves the session as it was.
-        if (actor.current().state === "refreshing") actor.send({ type: "refresh.end" });
-      }
-    },
+    refresh: (options) => refreshSession(refreshDependencies, options),
     confirm: (options) => runConfirm(confirmDependencies, options),
     handleNextAction: () => runHandleNextAction(confirmDependencies),
     wallets,
@@ -274,9 +215,6 @@ export async function createSessionEngine(
     },
   });
 }
-
-const destroyedError = (): IntegrationError =>
-  new IntegrationError("session_destroyed", "refresh(): the session was destroyed.");
 
 type SessionMachineView = ReturnType<SessionActor["current"]>;
 type SnapshotStore = ReturnType<typeof createSnapshotStore<SessionSnapshot>>;

@@ -32,13 +32,12 @@ export interface ApiResponse {
 
 // No response arrived: offline, DNS, CORS, or the endpoint's timeout.
 export class ApiTransportError extends Error {
+  readonly reason: "network" | "timeout";
   override readonly name = "ApiTransportError";
 
-  constructor(
-    readonly reason: "network" | "timeout",
-    options?: { cause?: unknown },
-  ) {
+  constructor(reason: "network" | "timeout", options?: { cause?: unknown }) {
     super(reason === "timeout" ? "Request timed out" : "Network request failed", options);
+    this.reason = reason;
   }
 }
 
@@ -83,8 +82,11 @@ const RETRY_BACKOFF: Backoff = { initialMs: 300, factor: 2, maxAttempts: 3 };
 
 // A 5xx status inside a retry loop; after the last attempt it is unwrapped back into a response.
 class RetryableStatus extends Error {
-  constructor(readonly response: ApiResponse) {
+  readonly response: ApiResponse;
+
+  constructor(response: ApiResponse) {
     super(`HTTP ${response.status}`);
+    this.response = response;
   }
 }
 

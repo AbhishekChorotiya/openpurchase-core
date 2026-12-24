@@ -20,6 +20,12 @@ const AUTHORIZE_MESSAGE_TIMEOUT_MS = 10_000;
 // The customer is busy with a challenge: the confirm deadline is paused, this cap bounds the pause.
 const PRESENT_INACTIVITY_CAP_MS = 600_000;
 
+// The authentication under way: what its outcome is polled and logged as, and when it started.
+interface Authentication {
+  readonly target: PollTarget;
+  readonly startedAt: number;
+}
+
 export async function runThreeDs(
   runtime: Runtime,
   plan: Extract<NextActionPlan, { kind: "three_ds" }>,
@@ -51,7 +57,7 @@ export async function runThreeDs(
 
   if (isChallenge) {
     if (challenge === undefined) return malformed(runtime, "three_ds_challenge");
-    return startChallenge(runtime, plan, challenge, target, startedAt);
+    return startChallenge(runtime, plan, challenge, { target, startedAt });
   }
 
   // Frictionless and every other status, decoupled ('D') included: the backend decides on authorize (doc 11 §5).
@@ -76,8 +82,7 @@ function startChallenge(
   runtime: Runtime,
   plan: Extract<NextActionPlan, { kind: "three_ds" }>,
   challenge: { readonly acsUrl: string; readonly fieldName: string; readonly request: string },
-  target: PollTarget,
-  startedAt: number,
+  authentication: Authentication,
 ): Promise<NextActionOutcome> | NextActionOutcome {
   const { context, logger } = runtime;
   const acs = checkBackendUrl(challenge.acsUrl, context.urlPolicy);
@@ -98,15 +103,14 @@ function startChallenge(
     },
     messageOrigins: messageOrigins(runtime, plan.authorizeUrl),
   };
-  return runChallenge(runtime, view, context.presenter, target, startedAt);
+  return runChallenge(runtime, view, context.presenter, authentication);
 }
 
 async function runChallenge(
   runtime: Runtime,
   view: NextActionView,
   presenter: NextActionPresenter,
-  target: PollTarget,
-  startedAt: number,
+  { target, startedAt }: Authentication,
 ): Promise<NextActionOutcome> {
   const { clock, logger } = runtime;
   logger.log("next_action.presented", {

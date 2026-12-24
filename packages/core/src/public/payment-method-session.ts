@@ -37,6 +37,7 @@ export interface TokenizeParams {
 export interface TokenizedCard {
   /** Absent when the backend names no network. */
   readonly brand?: string;
+  /** The last four digits of the card number: show them so the customer knows which card was saved. */
   readonly last4: string;
   /** Two digits, as the backend returns them. */
   readonly expiryMonth: string;

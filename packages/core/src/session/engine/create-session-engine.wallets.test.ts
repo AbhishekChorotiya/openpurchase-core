@@ -207,6 +207,25 @@ describe("a session engine's wallets", () => {
     engine.destroy();
   });
 
+  it.each([
+    { walletEnvironment: undefined, environment: "TEST" },
+    { walletEnvironment: "production", environment: "PRODUCTION" },
+  ] as const)(
+    "opens a live key's sheet in $environment when the build says $walletEnvironment",
+    async ({ walletEnvironment, environment }) => {
+      const { engine } = await start({
+        publishableKey: "pk_prd_123",
+        ...(walletEnvironment && { walletEnvironment }),
+      });
+      engine.wallets.prepare(["google_pay"]);
+      await flush();
+      expect(await engine.wallets.sheet("google_pay", OPTIONS, OWNER)).toMatchObject({
+        sheet: { environment },
+      });
+      engine.destroy();
+    },
+  );
+
   it("fails closed on a surcharge", async () => {
     const { engine } = await start({
       e5: { net_amount: 6740, surcharge_details: { surcharge_amount: 200 } },

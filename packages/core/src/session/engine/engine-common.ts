@@ -1,6 +1,8 @@
 // What the payment engine and the tokenization engine share: how a listener's throw is logged, how the machine's states
-// read to the merchant, what a failed first load resolves with, and a promise that an abort can cut short.
+// read to the merchant, what a failed first load resolves with, the signal of a refresh request and a promise that an
+// abort can cut short.
 import { type ApiFailure, toOpError } from "../../api/failures/map-api-failure.js";
+import { IntegrationError } from "../../errors/integration-error.js";
 import type { OpError } from "../../errors/op-error.js";
 import type { SessionState } from "../../public/payment-session.js";
 import type { Logger } from "../../telemetry/logger.js";
@@ -41,6 +43,34 @@ export function failedLoadToError(
   }
   // A `reconcile` failure (IR_14, which E1 never answers) is a retryable internal error too.
   return failureToOpError(failure, messagesEn);
+}
+
+export const refreshDestroyedError = (): IntegrationError =>
+  new IntegrationError("session_destroyed", "refresh(): the session was destroyed.");
+
+// The signal of one refresh request: it ends with the caller's signal or with destroy() (`lifetime`), and takes the
+// request with it. `release` removes both listeners once the refresh has ended.
+export function refreshSignal(
+  caller: AbortSignal | undefined,
+  lifetime: AbortSignal,
+): { readonly signal: AbortSignal; release(): void } {
+  const request = new AbortController();
+  const handleCallerAbort = (): void => {
+    request.abort(caller?.reason);
+  };
+  const handleDestroy = (): void => {
+    request.abort(refreshDestroyedError());
+  };
+  if (caller?.aborted) handleCallerAbort();
+  else caller?.addEventListener("abort", handleCallerAbort, { once: true });
+  lifetime.addEventListener("abort", handleDestroy, { once: true });
+  return {
+    signal: request.signal,
+    release() {
+      caller?.removeEventListener("abort", handleCallerAbort);
+      lifetime.removeEventListener("abort", handleDestroy);
+    },
+  };
 }
 
 // Rejects with the signal's reason when it aborts first; the request itself keeps running.

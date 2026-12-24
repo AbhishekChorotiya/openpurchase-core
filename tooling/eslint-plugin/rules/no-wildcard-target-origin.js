@@ -15,13 +15,7 @@ export const noWildcardTargetOrigin = createRule({
   create(context) {
     return {
       CallExpression(node) {
-        const name =
-          node.callee.type === "Identifier"
-            ? node.callee.name
-            : node.callee.type === "MemberExpression"
-              ? propertyName(context, node.callee)
-              : null;
-        if (name !== "postMessage") return;
+        if (calleeName(context, node.callee) !== "postMessage") return;
         const target = node.arguments[1];
         if (target && isWildcard(context, target)) {
           context.report({ node: target, messageId: "wildcard" });
@@ -30,6 +24,11 @@ export const noWildcardTargetOrigin = createRule({
     };
   },
 });
+
+function calleeName(context, callee) {
+  if (callee.type === "Identifier") return callee.name;
+  return callee.type === "MemberExpression" ? propertyName(context, callee) : null;
+}
 
 function isWildcard(context, node) {
   if (node.type === "SpreadElement") return false;

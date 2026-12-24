@@ -327,6 +327,9 @@ importers:
       '@repo/tsconfig':
         specifier: workspace:*
         version: link:../../tooling/tsconfig
+      '@repo/vite-config':
+        specifier: workspace:*
+        version: link:../../tooling/vite-config
       eslint:
         specifier: 'catalog:'
         version: 10.16.0(jiti@2.7.0)(supports-color@7.2.0)

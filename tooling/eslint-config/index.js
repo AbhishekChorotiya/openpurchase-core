@@ -170,6 +170,13 @@ export const ratchetRules = {
   eqeqeq: ["error", "always", { null: "ignore" }],
   "no-param-reassign": ["error", { props: false }],
   "max-nested-callbacks": ["error", 5],
+  // Size and shape of one function (doc 03 §4). A `switch` counts once, so a transition table stays one function.
+  complexity: ["error", { max: 20, variant: "modified" }],
+  "max-depth": ["error", 4],
+  "max-params": ["error", 4],
+  "no-nested-ternary": "error",
+  // A condition that repeats what a type guard already proved is reported too.
+  "@typescript-eslint/no-unnecessary-condition": ["error", { checkTypePredicates: true }],
   // Names (doc 04). Only declared names and file names are checked: property names keep their external spelling.
   "unicorn/name-replacements": [
     "error",
@@ -363,6 +370,10 @@ export function createConfig({ tsconfigRootDir }) {
       ignores: sizeExemptFiles,
       rules: {
         "max-lines": ["error", { max: 500, skipBlankLines: true, skipComments: true }],
+        "max-lines-per-function": [
+          "error",
+          { max: 150, skipBlankLines: true, skipComments: true, IIFEs: true },
+        ],
       },
     },
     {

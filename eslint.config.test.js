@@ -1,12 +1,13 @@
 // A bad snippet for every restriction of the presets and of core's package configs, so one that stops firing (a pattern that
 // matches nothing, a later block that replaces the rule) fails `pnpm check`. It runs outside turbo because it reads every package.
 import assert from "node:assert/strict";
-import { globSync } from "node:fs";
+import { globSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 
 import { boundaries, ratchetRules } from "@repo/eslint-config";
 import { createLinter, restrictionIds } from "@repo/eslint-config/linter.fixtures";
+import ts from "typescript";
 
 import { RATCHET, TYPED_RATCHET } from "./eslint.ratchet.fixtures.js";
 
@@ -213,6 +214,9 @@ test("the preset's category rules apply to their files only", async () => {
   const long = "void 0;\n".repeat(501);
   await core.fires("src/lib/base64.ts", "max-lines", long);
   await core.silent("src/lib/narrow.test.ts", "max-lines", long);
+  const longFunction = `export function run() {\n${"void 0;\n".repeat(149)}}`;
+  await core.fires("src/lib/base64.ts", "max-lines-per-function", longFunction);
+  await core.silent("src/lib/narrow.test.ts", "max-lines-per-function", longFunction);
   await core.fires("src/lib/base64.ts", "no-console", "console.log();");
   await core.silent("src/lib/base64.ts", "no-console", "console.warn();");
   await at("packages/assets").silent("scripts/build-tokens.js", "no-console", "console.log();");
@@ -251,7 +255,7 @@ test("a package imports itself by name only from a test", async () => {
     rule,
     'export const load = () => import("@openpurchase/core/public");',
   );
-  await core.silent("src/public/public-types.test.ts", rule, code);
+  await core.silent("src/public/public-types.test-d.ts", rule, code);
 });
 
 test("the spec check imports only the wire types and the endpoints", async () => {
@@ -319,6 +323,25 @@ test("a folder under src/ that is no layer holds no file", async () => {
     "boundaries/no-unknown-files",
     "export const a = 1;",
   );
+});
+
+// Vitest has no lint rule for it: the shared test options make a test that runs no assertion fail.
+test("a core test must assert", async () => {
+  const manifests = globSync("{packages,tooling}/*/package.json", { cwd: import.meta.dirname });
+  const tested = manifests.filter((manifest) => {
+    const { scripts } = JSON.parse(readFileSync(join(import.meta.dirname, manifest), "utf8"));
+    return scripts?.test?.startsWith("vitest");
+  });
+  assert.deepEqual(tested.map(dirname), ["packages/core"]);
+  const { default: config } = await import("./packages/core/vitest.config.js");
+  assert.equal(config.test.expect.requireAssertions, true);
+});
+
+// The compiler has no lint rule for it either: every tsconfig preset takes it from the base.
+test("TypeScript allows only erasable syntax", () => {
+  const base = join(import.meta.dirname, "tooling/tsconfig/base.json");
+  const { config } = ts.readConfigFile(base, ts.sys.readFile);
+  assert.equal(config.compilerOptions.erasableSyntaxOnly, true);
 });
 
 test("boundaries takes no policies", () => {

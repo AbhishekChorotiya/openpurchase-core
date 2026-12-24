@@ -1,4 +1,4 @@
-// Type-level tests for the public session and element types (checked by `tsc`, run by vitest).
+// Type-level tests for the public session and element types (checked by `tsc`; vitest does not run them).
 import { describe, expectTypeOf, it } from "vitest";
 
 import type {

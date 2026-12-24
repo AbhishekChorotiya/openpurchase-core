@@ -12,7 +12,12 @@ import {
 import type { CardFunding } from "../../domain/card/card-funding.js";
 import { revealSensitive } from "../../lib/brand.js";
 import { readPaymentMethodList } from "../../api/readers/payment-method-list.js";
-import { createFormApi } from "../form-bridge/form-api.js";
+import { spec, ZERO_DIAGNOSTICS } from "../../forms/forms.fixtures.js";
+import { planForm } from "../../forms/plan.js";
+import type { CompiledForm, FieldScope } from "../../forms/types.js";
+import type { SessionState } from "../../public/payment-session.js";
+import { createFormApi, type FormApi } from "../form-bridge/form-api.js";
+import type { FormsEngine } from "../form-bridge/forms-engine.js";
 import { e1Body, e2Body, json } from "../form-bridge/e1-e2-bodies.fixtures.js";
 import { startEngine } from "./create-session-engine.fixtures.js";
 
@@ -529,5 +534,215 @@ describe("the saved card's type", () => {
   it("narrows the connectors of the card method only", async () => {
     expect(await compiledWith("card")).toBe("credit");
     expect(await compiledWith("klarna")).toBeUndefined();
+  });
+});
+
+describe("the form calls against the session's state and the compile's answer", () => {
+  // A compiled form with one required field per scope.
+  const scopes: readonly FieldScope[] = ["billing", "shipping", "other"];
+  const scopedForm = (): CompiledForm => {
+    const form = planForm({
+      specs: [spec("billing.address.zip")],
+      paymentMethodType: "card",
+      requiresCardFields: true,
+      prefill: { get: () => undefined, has: () => false },
+      intentHasEmail: false,
+      diagnostics: ZERO_DIAGNOSTICS,
+    });
+    const [field] = form.schema.fields;
+    if (field === undefined) throw new Error("the fake form needs its field");
+    return {
+      ...form,
+      schema: {
+        ...form.schema,
+        fields: scopes.map((scope) => ({ ...field, id: scope, scope })),
+      },
+    };
+  };
+
+  const card = { type: "card", category: "card", kind: "card" } as const;
+
+  function harness(
+    over: {
+      state?: SessionState;
+      hasList?: boolean;
+      e2?: "ready" | "pending";
+      kind?: "payment" | "setup";
+      // Runs while the form compiles.
+      during?: (session: { state: SessionState }) => void;
+    } = {},
+  ) {
+    const session = { state: over.state ?? "ready" };
+    const read = readPaymentMethodList(e1Body({}, [saved]), () => undefined, 0);
+    if (read === undefined) throw new Error("the fake list must parse");
+    const list = {
+      ...read,
+      payment: { ...read.payment, kind: over.kind ?? "payment" },
+    };
+    const compiled: Parameters<FormsEngine["compile"]>[] = [];
+    const logs: { name: string; attributes: unknown }[] = [];
+    const api = createFormApi({
+      forms: {
+        compile: (...args) => {
+          compiled.push(args);
+          over.during?.(session);
+          return Promise.resolve(scopedForm());
+        },
+      },
+      slot: {
+        state: () =>
+          over.e2 === "pending" ? { status: "pending" } : { status: "unavailable", reason: "test" },
+      },
+      getList: () => (over.hasList === false ? undefined : list),
+      state: () => session.state,
+      logger: {
+        log: (name, attributes) => logs.push({ name, attributes }),
+        flush: () => undefined,
+        destroy: () => undefined,
+      },
+    });
+    return { api, compiled, logs };
+  }
+
+  const calls: Record<string, (api: FormApi) => Promise<unknown>> = {
+    fetchFormSchema: (api) => api.formSchema({ paymentMethodType: "card" }),
+    validateForm: (api) => api.validateForm({ paymentMethodType: "card", values: {} }),
+    formProjection: (api) => api.formProjection({ mode: "billing" }),
+  };
+
+  const emptyAnswers = async (api: FormApi): Promise<void> => {
+    expect(await api.formSchema({ paymentMethodType: "card" })).toEqual({
+      version: 1,
+      paymentMethodType: "card",
+      requiresCardFields: true,
+      complete: true,
+      fields: [],
+    });
+    expect(await api.validateForm({ paymentMethodType: "card", values: {} })).toEqual({});
+    const { schema, defaults } = await api.formProjection({ mode: "billing" });
+    expect(schema.fields).toEqual([]);
+    expect(revealSensitive(defaults)).toEqual({});
+  };
+
+  it.each(["expired", "completed"] as const)(
+    "answers empty forms and compiles nothing for a %s session",
+    async (state) => {
+      const { api, compiled } = harness({ state });
+      await emptyAnswers(api);
+      expect(compiled).toEqual([]);
+    },
+  );
+
+  it("answers empty forms, and throws for nothing, without a list", async () => {
+    const { api, compiled } = harness({ hasList: false });
+    await emptyAnswers(api);
+    expect(compiled).toEqual([]);
+  });
+
+  it.each(Object.keys(calls))("%s throws once destroyed, list or none", async (name) => {
+    const { api, compiled } = harness({ state: "destroyed", hasList: false });
+    await expect(calls[name]?.(api)).rejects.toThrow(`${name}(): the session was destroyed.`);
+    expect(compiled).toEqual([]);
+  });
+
+  it.each(Object.keys(calls))("%s throws when destroyed while it compiles", async (name) => {
+    const { api, logs } = harness({
+      during: (session) => {
+        session.state = "destroyed";
+      },
+    });
+    await expect(calls[name]?.(api)).rejects.toThrow(`${name}(): the session was destroyed.`);
+    expect(logs).toEqual([]);
+  });
+
+  it.each(["expired", "completed"] as const)(
+    "answers empty forms when the session is %s while they compile",
+    async (state) => {
+      const during = (session: { state: SessionState }): void => {
+        session.state = state;
+      };
+      const schema = await harness({ during }).api.formSchema({ paymentMethodType: "card" });
+      expect(schema.fields).toEqual([]);
+      const validation = harness({ during });
+      expect(await validation.api.validateForm({ paymentMethodType: "card", values: {} })).toEqual(
+        {},
+      );
+      expect(validation.logs).toEqual([]);
+      const projection = await harness({ during }).api.formProjection({ mode: "billing" });
+      expect(projection.schema.fields).toEqual([]);
+    },
+  );
+
+  it("refuses a malformed country before it looks at the session", async () => {
+    const { api } = harness({ state: "destroyed" });
+    await expect(
+      api.formSchema({ paymentMethodType: "card", billingCountry: "USA" }),
+    ).rejects.toMatchObject({ code: "invalid_option" });
+  });
+
+  it("shows a method's shipping fields, and the address element's form none of them", async () => {
+    const { api } = harness();
+    const billing = await api.formProjection({ mode: "billing" });
+    expect(ids(billing.schema)).toEqual(["billing", "other"]);
+    const method = await api.formProjection({ mode: "method", ...card });
+    expect(ids(method.schema)).toEqual(["billing", "shipping", "other"]);
+  });
+
+  it("compiles nothing for a method listed under another category", async () => {
+    const { api, compiled } = harness();
+    await api.formProjection({ mode: "method", type: "card", category: "wallet" });
+    expect(compiled).toEqual([]);
+  });
+
+  it("leaves a country that is not two letters out of the projection's compile", async () => {
+    const { api, compiled } = harness();
+    await api.formProjection({ mode: "billing", country: "USA" });
+    expect(compiled).toHaveLength(1);
+    expect(compiled[0]?.[0].billingCountry).toBeUndefined();
+  });
+
+  it.each([
+    { kind: "payment", mandateType: "non_mandate" },
+    { kind: "setup", mandateType: "mandate" },
+  ] as const)(
+    "compiles every call for a $kind with its mandate type and card type",
+    async ({ kind, mandateType }) => {
+      const { api, compiled } = harness({ kind });
+      await api.formSchema({ paymentMethodType: "card", savedPaymentMethodId: "token_1" });
+      await api.validateForm({
+        paymentMethodType: "card",
+        savedPaymentMethodId: "token_1",
+        values: {},
+      });
+      await api.formProjection({ mode: "billing" });
+      expect(compiled.map(([request]) => request.mandateType)).toEqual([
+        mandateType,
+        mandateType,
+        mandateType,
+      ]);
+      expect(compiled.map(([, options]) => options)).toEqual([
+        { cardType: "credit", forSchema: true },
+        { cardType: "credit", forSchema: true },
+        { cardType: undefined, forSchema: true },
+      ]);
+    },
+  );
+
+  it("logs a validation with its counts, incomplete while E2 is not read", async () => {
+    const { api, logs } = harness({ e2: "pending" });
+    const errors = await api.validateForm({ paymentMethodType: "card", values: {} });
+    expect(Object.keys(errors)).toEqual(scopes);
+    expect(logs).toEqual([
+      {
+        name: "forms.api_called",
+        attributes: {
+          method: "validate",
+          field_count: 3,
+          error_count: 3,
+          is_complete: false,
+          is_country_override_ignored: false,
+        },
+      },
+    ]);
   });
 });
