@@ -31,6 +31,10 @@ catalog:
 
 catalogMode: strict
 
+# A script never installs by itself. Inside the web repo that install would link these packages to core's own `node_modules`,
+# and the web SDK would bundle their dependencies twice.
+verifyDepsBeforeRun: false
+
 minimumReleaseAge: 4320
 blockExoticSubdeps: true
 strictDepBuilds: true

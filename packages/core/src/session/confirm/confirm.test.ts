@@ -2119,6 +2119,69 @@ describe("how an open outcome is asked about", () => {
     expect(retrieveCalls).toHaveLength(1);
   });
 
+  describe("when the payment still waits for a confirm", () => {
+    const timedOut: ApiFailure = {
+      kind: "error",
+      error: { type: "network_error", code: "network_timeout", message: "x", isRetryable: true },
+    };
+    const waiting = (status: PaymentUpdate["status"]): PaymentUpdate => ({ ...SUCCESS, status });
+    const lost = (failure: ApiFailure, answers: readonly PaymentUpdate[]) => {
+      const queue = [...answers];
+      const stub = stubGateway({
+        confirmPayment: () => Promise.resolve(err(failure)),
+        retrievePayment: () => {
+          const answer = queue.length > 1 ? queue.shift() : queue[0];
+          return Promise.resolve(answer === undefined ? err(OPEN_FAILURE) : ok(answer));
+        },
+      });
+      const harness = confirmDependencies({
+        gateway: stub.gateway,
+        secureInput: fakeSecureInput(ok(CARD)),
+      });
+      return { ...harness, ...stub };
+    };
+
+    it.each(["requires_payment_method", "requires_confirmation"] as const)(
+      "reports the lost call as retryable, never a decline (%s)",
+      async (status) => {
+        const { dependencies, confirmCalls, retrieveCalls } = lost(timedOut, [waiting(status)]);
+        await expect(runConfirm(dependencies)).resolves.toMatchObject({
+          status: "requires_payment_method",
+          payment: { status },
+          error: { code: "network_timeout", isRetryable: true },
+        });
+        expect(confirmCalls).toHaveLength(1);
+        expect(retrieveCalls).toHaveLength(5);
+      },
+    );
+
+    it("reports a retryable internal_error when the backend itself left the outcome open", async () => {
+      const { dependencies } = lost(OPEN_FAILURE, [waiting("requires_payment_method")]);
+      await expect(runConfirm(dependencies)).resolves.toMatchObject({
+        status: "requires_payment_method",
+        error: { code: "internal_error", isRetryable: true },
+      });
+    });
+
+    it("keeps asking, so a request that arrives late still settles the payment", async () => {
+      const { dependencies, retrieveCalls } = lost(timedOut, [
+        waiting("requires_payment_method"),
+        SUCCESS,
+      ]);
+      await expect(runConfirm(dependencies)).resolves.toMatchObject({ status: "succeeded" });
+      expect(retrieveCalls).toHaveLength(2);
+    });
+
+    it("still reports a decline the backend recorded", async () => {
+      const { dependencies, retrieveCalls } = lost(timedOut, [waiting("failed")]);
+      await expect(runConfirm(dependencies)).resolves.toMatchObject({
+        status: "failed",
+        error: { code: "card_declined" },
+      });
+      expect(retrieveCalls).toHaveLength(1);
+    });
+  });
+
   it("does not ask again after an error that is not an open outcome, and rethrows it", async () => {
     const broken = new TypeError("broken");
     const { dependencies, retrieveCalls, events } = open(() => Promise.reject(broken));

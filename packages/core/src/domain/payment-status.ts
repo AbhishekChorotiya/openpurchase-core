@@ -50,6 +50,11 @@ export function classifyPaymentStatus(status: PaymentStatus): PaymentStatusClass
   return STATUS_CLASSES[status];
 }
 
+// No confirm has taken effect: the backend reports `processing` while one runs and `failed` after a decline.
+export function isAwaitingConfirm(status: PaymentStatus): boolean {
+  return status === "requires_payment_method" || status === "requires_confirmation";
+}
+
 // `requires_payment_method` is NOT terminal: the customer can retry after a failed attempt.
 export function isTerminalPaymentStatus(status: PaymentStatus): boolean {
   const statusClass = STATUS_CLASSES[status];

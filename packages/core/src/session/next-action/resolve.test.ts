@@ -17,7 +17,12 @@ describe("resolveNextAction", () => {
   it("navigates to the normalized redirect_to_url", () => {
     expect(
       resolve({ type: "redirect_to_url", redirect_to_url: "HTTPS://Bank.test/a b" }, {}),
-    ).toEqual({ kind: "navigate", url: "https://bank.test/a%20b", target: "page" });
+    ).toEqual({
+      kind: "navigate",
+      type: "redirect_to_url",
+      url: "https://bank.test/a%20b",
+      target: "page",
+    });
   });
 
   it("treats a missing next_action as unsupported", () => {
@@ -115,6 +120,30 @@ describe("redirect_to_url target", () => {
     const page = resolve(payload, {}, false);
     expect(planIdentity(frame)).not.toBe(planIdentity(page));
     expect(planIdentity(page)).toBe(planIdentity(resolve(payload, {}, false)));
+  });
+});
+
+describe("redirect_inside_popup", () => {
+  const popup = (url: string) => ({ type: "redirect_inside_popup", popup_url: url });
+
+  it("always targets a frame, whatever the payment's flag says", () => {
+    const expected = {
+      kind: "navigate",
+      type: "redirect_inside_popup",
+      url: "https://bank.test/a",
+      target: "frame",
+    };
+    expect(resolve(popup("https://bank.test/a"), {}, true)).toEqual(expected);
+    expect(resolve(popup("https://bank.test/a"), {}, false)).toEqual(expected);
+  });
+
+  it("rejects a URL the policy refuses", () => {
+    expect(resolve(popup("javascript:alert(1)"), {})).toEqual({
+      kind: "rejected",
+      type: "redirect_inside_popup",
+      context: "redirect_inside_popup",
+      reason: "scheme",
+    });
   });
 });
 

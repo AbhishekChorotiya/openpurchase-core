@@ -2,7 +2,7 @@
 // matches nothing, a later block that replaces the rule) fails `pnpm check`. It runs outside turbo because it reads every package.
 import assert from "node:assert/strict";
 import { globSync, readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname, join, sep } from "node:path";
 import { test } from "node:test";
 
 import { boundaries, ratchetRules } from "@repo/eslint-config";
@@ -134,9 +134,12 @@ const TYPED = {
   "no-debugger": ["// eslint-disable-next-line no-debugger\ndebugger;"],
 };
 
+// The folder of a globbed file, with `/` on Windows too.
+const folderOf = (file) => dirname(file).replaceAll(sep, "/");
+
 test("every lint root is listed and applies the preset", async () => {
   const roots = globSync("packages/*/eslint.config.js", { cwd: import.meta.dirname });
-  assert.deepEqual([".", ...roots.map(dirname)].sort(), Object.keys(ROOTS).sort());
+  assert.deepEqual([".", ...roots.map(folderOf)].sort(), Object.keys(ROOTS).sort());
   for (const [directory, file] of Object.entries(ROOTS)) {
     await at(directory).fires(file, "openpurchase/no-html-sinks", 'eval("1");');
   }
@@ -339,7 +342,7 @@ test("a core test must assert", async () => {
     const { scripts } = JSON.parse(readFileSync(join(import.meta.dirname, manifest), "utf8"));
     return scripts?.test?.startsWith("vitest");
   });
-  assert.deepEqual(tested.map(dirname), ["packages/core"]);
+  assert.deepEqual(tested.map(folderOf), ["packages/core"]);
   const { default: config } = await import("./packages/core/vitest.config.js");
   assert.equal(config.test.expect.requireAssertions, true);
 });

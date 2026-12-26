@@ -8,7 +8,7 @@ import { failure, logCompleted, unknownOutcome } from "./outcome.js";
 import { pollById, pollByRetrieve, type PollTarget } from "./poll.js";
 import { present } from "./present-view.js";
 import { reconcileAfterDismissal } from "./reconcile.js";
-import { type NextActionPlan, planIdentity } from "./resolve.js";
+import { type NavigatePlan, type NextActionPlan, planIdentity } from "./resolve.js";
 import type { NextActionOutcome } from "./run-next-actions.js";
 
 // If the page is still alive this long after an accepted navigation, the navigation did not happen.
@@ -84,17 +84,13 @@ export async function runDdc(
 
 export async function runFrameRedirect(
   runtime: Runtime,
-  url: string,
+  plan: NavigatePlan,
   presenter: NextActionPresenter,
 ): Promise<NextActionOutcome> {
   const { context, clock, logger } = runtime;
   const startedAt = clock.now();
-  const type = safe("redirect_to_url");
-  const target: PollTarget = {
-    kind: "iframe_redirect",
-    identity: planIdentity({ kind: "navigate", url, target: "frame" }),
-    type,
-  };
+  const type = safe(plan.type);
+  const target: PollTarget = { kind: "iframe_redirect", identity: planIdentity(plan), type };
   logger.log("next_action.presented", {
     "openpurchase.next_action.type": type,
     presenter: "overlay",
@@ -103,7 +99,7 @@ export async function runFrameRedirect(
     runtime,
     {
       type: "redirect",
-      url,
+      url: plan.url,
       target: "frame",
       messageOrigins: context.apiOrigin === undefined ? [] : [context.apiOrigin],
     },

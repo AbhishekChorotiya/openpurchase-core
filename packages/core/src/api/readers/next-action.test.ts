@@ -10,6 +10,16 @@ describe("readNextAction", () => {
     ).toEqual({ kind: "redirect", url: "https://bank.test/" });
   });
 
+  it("reads a redirect the backend wants in a frame", () => {
+    expect(
+      readNextAction({
+        type: "redirect_inside_popup",
+        popup_url: "https://bank.test/",
+        redirect_response_url: "https://api.test/response",
+      }),
+    ).toEqual({ kind: "framedRedirect", url: "https://bank.test/" });
+  });
+
   it.each([
     [
       { iframe_url: "https://ddc.test/f" },
@@ -53,6 +63,7 @@ describe("readNextAction", () => {
 
   it.each([
     [{ type: "redirect_to_url", redirect_to_url: 5 }],
+    [{ type: "redirect_inside_popup", redirect_response_url: "https://api.test/response" }],
     [{ type: "invoke_ddc", ddc_data: "x" }],
     [{ type: "three_ds_invoke", three_ds_data: 5 }],
     [{ type: "invoke_hidden_iframe" }],

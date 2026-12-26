@@ -1,2 +1,5 @@
+# LF on every system: the checks compare text exactly, and Git for Windows checks out CRLF by default.
+* text=auto eol=lf
+
 # Generated from the backend OpenAPI spec (used only by the wire checks); collapse in diffs and keep out of language stats.
 packages/wire/src/generated/** linguist-generated=true -diff

@@ -17,8 +17,16 @@ export interface MethodPlan {
   readonly completion: "message" | "load";
 }
 
+export interface NavigatePlan {
+  readonly kind: "navigate";
+  // The backend's name of the step, for telemetry.
+  readonly type: "redirect_to_url" | "redirect_inside_popup";
+  readonly url: string;
+  readonly target: "page" | "frame";
+}
+
 export type NextActionPlan =
-  | { readonly kind: "navigate"; readonly url: string; readonly target: "page" | "frame" }
+  | NavigatePlan
   | { readonly kind: "ddc"; readonly url: string; readonly timeoutMs: number }
   | {
       readonly kind: "three_ds";
@@ -36,7 +44,8 @@ export type NextActionPlan =
   | {
       readonly kind: "rejected";
       readonly type: string;
-      readonly context: "redirect_to_url" | "ddc" | "three_ds" | "hidden_iframe";
+      readonly context:
+        "redirect_to_url" | "redirect_inside_popup" | "ddc" | "three_ds" | "hidden_iframe";
       readonly reason: UrlRejection;
     };
 
@@ -49,6 +58,9 @@ export function nextActionLabel(action: NextAction): string {
   switch (action.kind) {
     case "redirect": {
       return "redirect_to_url";
+    }
+    case "framedRedirect": {
+      return "redirect_inside_popup";
     }
     case "deviceDataCollection": {
       return "invoke_ddc";
@@ -141,14 +153,26 @@ export function resolveNextAction(
   if (action === undefined) return { kind: "unsupported", type: "unknown" };
   switch (action.kind) {
     case "redirect": {
-      const checked = checkBackendUrl(action.url, options);
+      const checked = checkedUrl(action.url, options);
       return checked.ok
         ? {
             kind: "navigate",
-            url: checked.url.href,
+            type: "redirect_to_url",
+            url: checked.value,
             target: context.isIframeRedirectionEnabled ? "frame" : "page",
           }
         : rejected(action, "redirect_to_url", checked.reason);
+    }
+    case "framedRedirect": {
+      const checked = checkedUrl(action.url, options);
+      return checked.ok
+        ? {
+            kind: "navigate",
+            type: "redirect_inside_popup",
+            url: checked.value,
+            target: "frame",
+          }
+        : rejected(action, "redirect_inside_popup", checked.reason);
     }
     case "deviceDataCollection": {
       const checked = checkBackendUrl(action.iframeUrl, options);
