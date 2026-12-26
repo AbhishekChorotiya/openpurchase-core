@@ -971,6 +971,57 @@ describe("frame redirect", () => {
   });
 });
 
+describe("redirect_inside_popup", () => {
+  const popup = (url = "https://psp.test/pay") =>
+    update("requires_customer_action", {
+      type: "redirect_inside_popup",
+      popup_url: url,
+      redirect_response_url: `${API_ORIGIN}/payments/pay_123/response`,
+    });
+
+  it("presents the page in a frame and settles after the backend's message", async () => {
+    const harness = start({
+      confirm: popup(),
+      present: [{ type: "completed", message: { kind: "openurl_if_required" } }],
+      // The same action again is no progress: the page is not shown twice.
+      retrieve: [ok(popup()), done],
+    });
+    await harness.clock.advance(1000);
+    expect(await harness.result).toMatchObject({ status: "succeeded" });
+    expect(harness.navigations).toEqual([]);
+    expect(harness.presented.map(({ view }) => view)).toEqual([
+      {
+        type: "redirect",
+        url: "https://psp.test/pay",
+        target: "frame",
+        messageOrigins: [API_ORIGIN],
+      },
+    ]);
+    expect(logged(harness, "next_action.presented")).toEqual([
+      { "openpurchase.next_action.type": "redirect_inside_popup", presenter: "overlay" },
+    ]);
+    expect(logged(harness, "next_action.unsupported")).toEqual([]);
+  });
+
+  it("asks the backend after the customer closes it, then reports authentication_cancelled", async () => {
+    const harness = start({
+      confirm: popup(),
+      present: [{ type: "dismissed", reason: "close" }],
+      retrieve: [ok(popup())],
+    });
+    expect(await harness.result).toMatchObject({ error: { code: "authentication_cancelled" } });
+    expect(harness.retrieves).toEqual([{ forceSync: true }]);
+  });
+
+  it("redirects the page when the platform has no presenter", async () => {
+    const harness = start({ confirm: popup() });
+    await harness.clock.advance(30_000);
+    expect(harness.navigations).toEqual([
+      { url: "https://psp.test/pay", reason: "redirect_to_url" },
+    ]);
+  });
+});
+
 describe("telemetry", () => {
   it("never logs a URL, creq, method data or poll id", async () => {
     const target = `${RETURN_URL}?payment_intent_client_secret=pay_123_secret_sss`;

@@ -112,13 +112,14 @@ async function runPlan(runtime: Runtime, plan: NextActionPlan): Promise<NextActi
     case "navigate": {
       // Without a presenter the platform cannot show a frame: the flag is advisory, so the page redirects.
       if (plan.target === "frame" && context.presenter !== undefined) {
-        return runFrameRedirect(runtime, plan.url, context.presenter);
+        return runFrameRedirect(runtime, plan, context.presenter);
       }
+      const type = safe(plan.type);
       logger.log("next_action.presented", {
-        "openpurchase.next_action.type": safe("redirect_to_url"),
+        "openpurchase.next_action.type": type,
         presenter: "navigation",
       });
-      return navigate(runtime, plan.url, "redirect_to_url", safe("redirect_to_url"));
+      return navigate(runtime, plan.url, "redirect_to_url", type);
     }
     case "ddc": {
       return runDdc(runtime, plan);

@@ -13,6 +13,7 @@ import type {
   ConfirmMethodInput,
   WalletToken,
 } from "../../api/requests/confirm/confirm-request-input.js";
+import { isAwaitingConfirm } from "../../domain/payment-status.js";
 import type { PaymentSummary } from "../../domain/payment.js";
 import type { OpErrorCode } from "../../errors/codes.js";
 import { IntegrationError } from "../../errors/integration-error.js";
@@ -38,7 +39,7 @@ import {
 } from "./collect-method.js";
 import { compileConfirmForm, type ConfirmFormValues } from "./confirm-form.js";
 import type { FormsEngine } from "../form-bridge/forms-engine.js";
-import { isOutcomeOpen } from "../../api/failures/failure-outcome.js";
+import { failureToOpError, isOutcomeOpen } from "../../api/failures/failure-outcome.js";
 import type { SecureInputProvider } from "../../ports/secure-input.js";
 import { type Flow, runFlow } from "./run-flow.js";
 import type { SessionFlowEvent } from "../state/session-table.js";
@@ -244,8 +245,12 @@ async function submitConfirm(submission: Submission, flow: Flow): Promise<Confir
   if (!response.ok && isOutcomeOpen(response.error)) {
     // The flow already ended (destroyed or past its deadline): nothing left to ask.
     if (hasEnded()) return outcomeUnknown(payment, messages);
+    const lost = response.error;
     response = await reconcile(dependencies, deadline);
     if (!response.ok && hasEnded()) return outcomeUnknown(payment, messages);
+    if (response.ok && isAwaitingConfirm(response.value.status)) {
+      return notConfirmed(response.value, lost, { payment, messages });
+    }
   }
   if (!response.ok) return failureResult(response.error, payment, messages);
   return settleUpdate(response.value, {
@@ -324,7 +329,22 @@ function outcomeUnknown(
   return { status: "unknown", payment, error: toOpError("payment_outcome_unknown", messages) };
 }
 
-// Only the payment itself settles an open outcome; any other answer leaves it unknown.
+// The request was lost and the payment still waits for a confirm: nothing was declined, so the customer sees why the call
+// failed and can press pay again. A first request that lands after all makes the backend refuse the second one (IR_16).
+function notConfirmed(
+  { status, amount, currency }: PaymentUpdate,
+  lost: ApiFailure,
+  { payment, messages }: Pick<Submission, "payment"> & Pick<ConfirmDependencies, "messages">,
+): ConfirmResult {
+  return {
+    status: "requires_payment_method",
+    payment: { ...payment, status, amount, currency },
+    error: failureToOpError(lost, messages),
+  };
+}
+
+// Only the payment itself settles an open outcome; any other answer leaves it unknown. A payment that still waits for a
+// confirm is asked again to the last attempt: the lost request may yet arrive.
 async function reconcile(
   { gateway, clock, messages }: ConfirmDependencies,
   deadline: Flow["deadline"],
@@ -335,13 +355,15 @@ async function reconcile(
   });
   try {
     const retrieved = await retry(
-      async () => {
+      async (index) => {
         // Without force_sync a `processing` payment returns the stored status, not the connector's.
         const attempt = await gateway.retrievePayment(
           { forceSync: true },
           { signal: deadline.signal },
         );
         if (!attempt.ok && isOutcomeOpen(attempt.error)) throw OUTCOME_OPEN;
+        const isLast = index + 1 >= RECONCILE_BACKOFF.maxAttempts;
+        if (attempt.ok && isAwaitingConfirm(attempt.value.status) && !isLast) throw OUTCOME_OPEN;
         return attempt;
       },
       {

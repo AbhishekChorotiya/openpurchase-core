@@ -12,6 +12,9 @@ import {
 // SECURITY: every URL is the backend's and not yet checked; the session resolver applies the URL policy.
 export type NextAction =
   | { readonly kind: "redirect"; readonly url: string }
+  // The same redirect for a payment with `is_iframe_redirection_enabled`: the page is meant for a frame. The backend
+  // names it `redirect_inside_popup`; its page reports to the parent window, as in a frame.
+  | { readonly kind: "framedRedirect"; readonly url: string }
   // Device data collection: a hidden frame the backend's page reports from.
   | {
       readonly kind: "deviceDataCollection";
@@ -27,6 +30,9 @@ export type NextAction =
   | { readonly kind: "invalid"; readonly type: string };
 
 const redirectSchema = z.looseObject({ redirect_to_url: z.string() });
+
+// `redirect_response_url` is not read: after the page closes, a force-synced retrieve asks the connector instead.
+const framedRedirectSchema = z.looseObject({ popup_url: z.string() });
 
 const deviceDataSchema = z.looseObject({
   ddc_data: z.looseObject({
@@ -46,6 +52,12 @@ export function readNextAction(wire: NextActionWire): NextAction {
       const parsed = redirectSchema.safeParse(wire);
       return parsed.success
         ? { kind: "redirect", url: parsed.data.redirect_to_url }
+        : { kind: "invalid", type };
+    }
+    case "redirect_inside_popup": {
+      const parsed = framedRedirectSchema.safeParse(wire);
+      return parsed.success
+        ? { kind: "framedRedirect", url: parsed.data.popup_url }
         : { kind: "invalid", type };
     }
     case "invoke_ddc": {
