@@ -1,6 +1,6 @@
 {
   "repository": "juspay/hyperswitch",
-  "tag": "2026.12.04.0",
+  "tag": "v1.132.1",
   "v1": {
     "specPath": "api-reference/v1/openapi_spec_v1.json",
     "sha256": "8f44a9a59337645aa5759ea7a133ddc0aab61299ae190b08abd169279c284fe4"
